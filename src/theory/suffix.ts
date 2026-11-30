@@ -55,8 +55,18 @@ export function withoutParentheses(suffix: string): string | null {
     return suffix.replace(/[(),\s]/g, '')
 }
 
+/**
+ * Lead sheets write minor as `mi` and major as `ma`, in capitals too (Cmi7, CMA7): the suffix with
+ * `m` and `maj` instead, so they read and draw like the other spellings (#157). `min` before an
+ * alteration reads the same way (Cmin7b5 = Cm7b5).
+ */
+export const leadSheetSuffix = (suffix: string): string =>
+    suffix.replace(/^(?:mi|MI|min|MIN)(?![A-Za-z])/, 'm').replace(/^(?:ma|MA)(?![A-Za-z])/, 'maj')
+
 /** The canonical suffix (m(maj7) has its own entry; other parentheses are dropped first). */
 export function canonicalSuffix(suffix: string): string {
+    const lead = leadSheetSuffix(suffix)
+    if (lead !== suffix) return canonicalSuffix(lead)
     const direct = CANONICAL.get(suffix)
     if (direct !== undefined) return direct
     const flat = withoutParentheses(suffix)

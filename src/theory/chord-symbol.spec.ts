@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import { parseChord } from './chord-symbol.js'
+import { readChord } from './chord-name.js'
+import { toLetters } from './naming.js'
+import { chordNoteSet } from './note-set.js'
 
 describe('parseChord', () => {
     it('spells chord symbols out in ASCII', () => {
@@ -35,6 +38,50 @@ describe('parseChord', () => {
         // The longest accidental is the root's, as a single flat is (Cb5 is a C♭ power chord).
         expect(parseChord('Cbb5')?.name).toBe('C Double Flat 5')
         expect(parseChord('C(#5)')?.root).toBe('C')
+    })
+
+    it('reads the mi and ma of lead sheets as minor and major, the symbol as typed (#157)', () => {
+        const qualities: [string, string][] = [
+            ['Cmi', 'Minor'],
+            ['Dmi', 'Minor'],
+            ['Cmi7', 'Minor 7'],
+            ['Cmi7b5', 'Minor 7 flat 5'],
+            ['Cmi9', 'Minor 9'],
+            ['Cmi6', 'Minor 6'],
+            ['Cma', 'Major'],
+            ['Cma7', 'Major 7'],
+            ['Cma9', 'Major 9'],
+            ['Cmin7b5', 'Minor 7 flat 5'],
+            ['Cmi(maj7)', 'Minor major 7']
+        ]
+        for (const [symbol, quality] of qualities) {
+            expect(parseChord(symbol)?.quality).toBe(quality)
+            const capitals = symbol.replace(
+                /^([A-G])(mi|ma)(?![a-z])/,
+                (_, r: string, s: string) => r + s.toUpperCase()
+            )
+            expect(parseChord(capitals)?.quality).toBe(quality)
+        }
+        expect(parseChord('Cmi7')).toMatchObject({ symbol: 'Cmi7', name: 'C Minor 7' })
+        expect(parseChord('F#mi7/E')).toMatchObject({ root: 'F#', bass: 'E', quality: 'Minor 7' })
+        // Other suffixes tonal knows get the m spelling as their quality, as Cm11 does.
+        expect(parseChord('Cmi11')?.quality).toBe('m11')
+        // The same notes; the title keeps the spelling as typed.
+        const notes = (symbol: string) => ({ ...chordNoteSet(symbol)!, title: '' })
+        expect(notes('Cmi7')).toEqual(notes('Cm7'))
+        expect(notes('Cma7')).toEqual(notes('Cmaj7'))
+        expect(chordNoteSet('Cmi7')?.title).toBe('Cmi7')
+        // Words that start with mi or ma are not these spellings.
+        expect(parseChord('Cmaj7')?.quality).toBe('Major 7')
+        expect(parseChord('Cmix')).toBeNull()
+    })
+
+    it('reads solfège: a capital Mi is the note E, a lowercase mi the minor (#157)', () => {
+        const solfege = (text: string) => readChord(toLetters(text, 'solfege', { chord: true }))
+        expect(solfege('Do mi')).toMatchObject({ root: 'C', quality: 'Minor' })
+        expect(solfege('Do mi7')).toMatchObject({ root: 'C', quality: 'Minor 7' })
+        expect(toLetters('Do Mi', 'solfege', { chord: true })).toBe('C E')
+        expect(solfege('Do Mi')).toBeNull()
     })
 
     it('rejects what is not a chord symbol', () => {
