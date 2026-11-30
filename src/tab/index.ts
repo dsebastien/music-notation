@@ -27,6 +27,7 @@ import { followScroll } from './follow-scroll.js'
 import { nameNotes, namesOf } from './note-names.js'
 import { namingOf, type Naming } from '../theory/naming.js'
 import { scoreFit } from './score-fit.js'
+import { withAlphaTabSheets } from './style-sheets.js'
 import { tempoAt, tempoControl, type TempoUnit } from './tempo.js'
 import {
     instrumentSounds,
@@ -504,7 +505,11 @@ const PRINT_COLORS = {
 /** Prints a drawn score in black on white, whatever the theme. Throws when the app can't print. */
 export function printTab(result: TabResult): void {
     if (!result.api) throw new Error('The score is not drawn yet')
-    result.api.print(undefined, { display: { resources: PRINT_COLORS } })
+    const api = result.api
+    // The print window's own API adds alphaTab's shared style to this page's head (#164).
+    withAlphaTabSheets(result.el.ownerDocument, () =>
+        api.print(undefined, { display: { resources: PRINT_COLORS } })
+    )
 }
 
 /**
@@ -892,7 +897,8 @@ export function renderTab(
                     scrollMode: at.ScrollMode.Off
                 }
             }
-            const current = new at.AlphaTabApi(surface, settings)
+            // Its styles as constructed stylesheets: no <style> element for a strict CSP (#164).
+            const current = withAlphaTabSheets(doc, () => new at.AlphaTabApi(surface, settings))
             api = current
             // Its sound goes through the room and the ceiling (#103); a score has its own tracks,
             // so no amplifier.
@@ -1356,23 +1362,28 @@ export function createSoundfontPlayer(
         host.setAttribute('aria-hidden', 'true')
         doc.body.appendChild(host)
         const made = local(doc)
-        api = new alphaTab.AlphaTabApi(host, {
-            core: {
-                useWorkers: Boolean(assets.scriptFile),
-                ...(assets.scriptFile ? { scriptFile: assets.scriptFile } : {}),
-                smuflFontSources: made.map([[alphaTab.FontFileFormat.Woff2, assets.font]])
-            },
-            player: {
-                playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
-                // Nothing to follow on a hidden instance: with its cursor on, alphaTab scrolled the
-                // page to it (the host is at the end of the page) at every diagram played.
-                enableCursor: false,
-                scrollMode: alphaTab.ScrollMode.Off,
-                ...(typeof assets.soundFont === 'string' && !assets.instruments
-                    ? { soundFont: assets.soundFont }
-                    : {})
-            }
-        })
+        const hidden = host
+        api = withAlphaTabSheets(
+            doc,
+            () =>
+                new alphaTab.AlphaTabApi(hidden, {
+                    core: {
+                        useWorkers: Boolean(assets.scriptFile),
+                        ...(assets.scriptFile ? { scriptFile: assets.scriptFile } : {}),
+                        smuflFontSources: made.map([[alphaTab.FontFileFormat.Woff2, assets.font]])
+                    },
+                    player: {
+                        playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
+                        // Nothing to follow on a hidden instance: with its cursor on, alphaTab scrolled the
+                        // page to it (the host is at the end of the page) at every diagram played.
+                        enableCursor: false,
+                        scrollMode: alphaTab.ScrollMode.Off,
+                        ...(typeof assets.soundFont === 'string' && !assets.instruments
+                            ? { soundFont: assets.soundFont }
+                            : {})
+                    }
+                })
+        )
         const current = api
         // Its sound goes through the room and the ceiling, and an electric guitar's amplifier
         // when one is asked for (#103): what the play in progress asked.
