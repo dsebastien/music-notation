@@ -728,8 +728,9 @@ describe('renderTab, drums (#37)', () => {
     const band = `\\track "Guitar"\n:4 3.3 0.2 1.2 0.1\n\\track "Drums"\n${drums}`
 
     it('draws drums as notation in a tab block, staff by staff: drums have no tablature', async () => {
+        // No stave profile: alphaTab's default leaves each staff to say what it shows.
         expect(await stavesOf('tab', drums)).toMatchObject({
-            profile: 'Default',
+            profile: undefined,
             staves: ['score']
         })
         expect((await stavesOf('tab', ':8 0.1 3.1')).staves).toEqual(['tab'])

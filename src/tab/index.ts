@@ -874,8 +874,9 @@ export function renderTab(
                     enableLazyLoading: false
                 },
                 display: {
-                    // Default: what each staff shows is set when the score loads (chooseStaves).
-                    staveProfile: 'Default',
+                    // No stave profile (alphaTab deprecated it; its default shows each staff as
+                    // the staff says): what each staff shows is set when the score loads
+                    // (chooseStaves).
                     resources: colorsOf(el),
                     ...(line ? { layoutMode: at.LayoutMode?.Horizontal ?? 1 } : {})
                 },
