@@ -70,7 +70,7 @@ const DETECTED = new Set(
 )
 
 /** Suffixes of the database the library doesn't read: no block can ask for them. */
-const UNREAD = new Set(['aug9', 'mmaj11', 'mmaj7b5', '7sg'])
+const UNREAD = new Set(['aug9', 'mmaj11', '7sg'])
 
 describe('every database voicing (#62)', () => {
     it('plays its chord, with the root or the slash bass lowest, and fingers a hand can use', () => {
