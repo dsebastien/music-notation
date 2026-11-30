@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import * as alphaTab from '@coderline/alphatab'
 import { withAlphaTabSheets } from './style-sheets.js'
 import { adoptedSheet } from '../styles.js'
@@ -18,18 +18,33 @@ const environment = (alphaTab as unknown as { Environment: { webPlatform: number
 type Fonts = { fonts?: unknown }
 
 /**
- * A real alphaTab API in the test DOM: alphaTab refuses to run outside a browser (it tells by its
- * platform) and checks its font through `document.fonts`, which happy-dom lacks.
+ * alphaTab checks its fonts through `document.fonts`, which happy-dom lacks. The fonts answer at
+ * once, so alphaTab's checks end (each one clears its "Could not load font" interval) before the
+ * stub goes.
+ */
+let fonts: unknown
+beforeAll(() => {
+    fonts = (document as Fonts).fonts
+    ;(document as Fonts).fonts = {
+        ready: Promise.resolve(),
+        check: () => true,
+        load: () => Promise.resolve([])
+    }
+})
+afterAll(async () => {
+    // One tick: the checks of the last API run on `fonts.ready`.
+    await new Promise((done) => setTimeout(done, 0))
+    ;(document as Fonts).fonts = fonts
+})
+
+/**
+ * A real alphaTab API in the test DOM. alphaTab refuses to run outside a browser (it tells by its
+ * platform): the platform is a browser's while the constructor runs only, so the font checks
+ * after it measure without a canvas (happy-dom has none), as in Node.
  */
 function realApi(host: HTMLElement): alphaTab.AlphaTabApi {
     const platform = environment.webPlatform
-    const fonts = (document as Fonts).fonts
     environment.webPlatform = 0
-    ;(document as Fonts).fonts = {
-        ready: new Promise(() => {}),
-        check: () => false,
-        load: () => Promise.resolve([])
-    }
     try {
         return new alphaTab.AlphaTabApi(host, {
             core: {
@@ -42,13 +57,15 @@ function realApi(host: HTMLElement): alphaTab.AlphaTabApi {
         })
     } finally {
         environment.webPlatform = platform
-        ;(document as Fonts).fonts = fonts
     }
 }
 
 const hostIn = (doc: Document) => doc.body.appendChild(doc.createElement('div'))
 const styleIds = (doc: Document) => Array.from(doc.querySelectorAll('style'), (s) => s.id)
 const ownAppend = (doc: Document) => Object.prototype.hasOwnProperty.call(doc.head, 'appendChild')
+/** The head's own `appendChild`, if any (another spec may have left one on the global head). */
+const ownAppendOf = (head: HTMLHeadElement): unknown =>
+    Object.getOwnPropertyDescriptor(head, 'appendChild')?.value
 
 afterEach(() => {
     // alphaTab's shared style stays in the global document: each test starts without it.
@@ -71,6 +88,7 @@ describe('alphaTab 1.9 adds its styles the way withAlphaTabSheets expects', () =
 
 describe('withAlphaTabSheets', () => {
     it("adopts alphaTab's styles as sheets of the block's document, with no <style> element", () => {
+        const globalAppend = ownAppendOf(document.head)
         const doc = sheetPage()
         const first = withAlphaTabSheets(doc, () => realApi(hostIn(doc)))
         expect(styleIds(doc)).toEqual([])
@@ -82,7 +100,7 @@ describe('withAlphaTabSheets', () => {
         expect(font.cssRules.length).toBeGreaterThan(0)
         expect(Array.from(font.cssRules, (r) => r.cssText).join('')).toContain('.at-surface')
         expect(ownAppend(doc)).toBe(false)
-        expect(Object.prototype.hasOwnProperty.call(document.head, 'appendChild')).toBe(false)
+        expect(ownAppendOf(document.head)).toBe(globalAppend)
 
         // A second block: alphaTab counts it on the font's entry, no second sheet.
         const second = withAlphaTabSheets(doc, () => realApi(hostIn(doc)))
@@ -123,6 +141,7 @@ describe('withAlphaTabSheets', () => {
     })
 
     it('restores the heads after a throw, and after nested calls only once the outer one ends', () => {
+        const globalAppend = ownAppendOf(document.head)
         const doc = sheetPage()
         expect(() =>
             withAlphaTabSheets(doc, () => {
@@ -130,12 +149,20 @@ describe('withAlphaTabSheets', () => {
             })
         ).toThrow('alphaTab failed')
         expect(ownAppend(doc)).toBe(false)
-        expect(Object.prototype.hasOwnProperty.call(document.head, 'appendChild')).toBe(false)
+        expect(ownAppendOf(document.head)).toBe(globalAppend)
 
         withAlphaTabSheets(doc, () => {
             withAlphaTabSheets(doc, () => expect(ownAppend(doc)).toBe(true))
             expect(ownAppend(doc)).toBe(true)
         })
         expect(ownAppend(doc)).toBe(false)
+    })
+
+    it("puts back an own appendChild the head had before (someone else's)", () => {
+        const doc = sheetPage()
+        const theirs = <T extends Node>(node: T): T => node
+        doc.head.appendChild = theirs
+        withAlphaTabSheets(doc, () => expect(ownAppendOf(doc.head)).not.toBe(theirs))
+        expect(ownAppendOf(doc.head)).toBe(theirs)
     })
 })

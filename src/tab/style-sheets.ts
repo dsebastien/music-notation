@@ -26,6 +26,8 @@ interface Watch {
     real: Append
     /** The block documents of the calls watching it, the innermost last. */
     blocks: Document[]
+    /** The head's own `appendChild` before (someone else's), put back at the end; none mostly. */
+    before: PropertyDescriptor | undefined
 }
 
 const watched = new WeakMap<HTMLHeadElement, Watch>()
@@ -76,7 +78,11 @@ function watch(head: HTMLHeadElement, block: Document): void {
         known.blocks.push(block)
         return
     }
-    const state: Watch = { real: head.appendChild.bind(head), blocks: [block] }
+    const state: Watch = {
+        real: head.appendChild.bind(head),
+        blocks: [block],
+        before: Object.getOwnPropertyDescriptor(head, 'appendChild')
+    }
     watched.set(head, state)
     Object.defineProperty(head, 'appendChild', {
         configurable: true,
@@ -95,7 +101,8 @@ function unwatch(head: HTMLHeadElement): void {
     state.blocks.pop()
     if (state.blocks.length) return
     watched.delete(head)
-    delete (head as { appendChild?: unknown }).appendChild
+    if (state.before) Object.defineProperty(head, 'appendChild', state.before)
+    else delete (head as { appendChild?: unknown }).appendChild
 }
 
 /**

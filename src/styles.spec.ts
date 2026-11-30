@@ -49,6 +49,15 @@ describe('injectStyles', () => {
         expect(text(sheet)).toContain('.mn-tab')
     })
 
+    it('adds the sheet again when it was taken out', () => {
+        const doc = sheetPage()
+        injectStyles(doc)
+        dropSheet(doc, doc.adoptedStyleSheets[0]!)
+        injectStyles(doc)
+        expect(doc.adoptedStyleSheets).toHaveLength(1)
+        expect(adoptedSheet(doc, 'music-notation-styles')).not.toBeNull()
+    })
+
     it("finds another copy's sheet (the Publish and tab bundles on one page) and adds no second", () => {
         const doc = sheetPage()
         // As the other bundle's copy of the library does, with its own module state.

@@ -14,9 +14,6 @@ const SHEET_NAME = Symbol.for('music-notation.sheet')
 
 type Named = CSSStyleSheet & { [SHEET_NAME]?: string }
 
-/** The documents whose library stylesheet this copy of the library adopted. */
-const styled = new WeakMap<Document, CSSStyleSheet>()
-
 /**
  * The window's `CSSStyleSheet` constructor when the document takes constructed stylesheets
  * (`adoptedStyleSheets`), else null. Always the document's own window: a sheet made by another
@@ -66,10 +63,10 @@ export function dropSheet(doc: Document, sheet: CSSStyleSheet): void {
  * (its own `<link>` to the stylesheet).
  */
 export function injectStyles(doc: Document): void {
-    if (styled.has(doc) || doc.getElementById(STYLE_ID)) return
+    if (doc.getElementById(STYLE_ID)) return
     if (adoptsSheets(doc)) {
-        const sheet = adoptedSheet(doc, STYLE_ID) ?? adoptSheet(doc, STYLE_ID, STYLES)
-        if (sheet) styled.set(doc, sheet)
+        // Found by its name: a sheet taken out (by the host) is added again.
+        if (!adoptedSheet(doc, STYLE_ID)) adoptSheet(doc, STYLE_ID, STYLES)
         return
     }
     const style = doc.createElement('style')
