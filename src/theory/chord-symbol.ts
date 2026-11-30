@@ -4,7 +4,7 @@
  */
 import { splitChordSymbol } from './pitch.js'
 import { chordNoteSet } from './note-set.js'
-import { withoutParentheses } from './suffix.js'
+import { leadSheetSuffix, withoutParentheses } from './suffix.js'
 
 /** Suffix → quality name. Order matters: the first match wins. */
 const QUALITY_SUFFIXES: [RegExp, string][] = [
@@ -60,13 +60,13 @@ export function parseChord(symbol: string): ParsedChord | null {
     if (!parts) return null
     const trimmed = symbol.trim()
     const { root, bass } = parts
+    // Lead sheets' `mi` and `ma` read as `m` and `maj` (Cmi7 is Minor 7); the symbol stays as typed.
+    const lead = leadSheetSuffix(parts.suffix)
     // Alterations in parentheses read like the same symbol without them: C7(b9) is C7b9. The
     // written suffix is tried first, for spellings with their own name (C-(maj7)).
-    const suffix = withoutParentheses(parts.suffix)
+    const suffix = withoutParentheses(lead)
     let quality: string | null = null
-    for (const written of suffix === null || suffix === parts.suffix
-        ? [parts.suffix]
-        : [parts.suffix, suffix]) {
+    for (const written of suffix === null || suffix === lead ? [lead] : [lead, suffix]) {
         for (const [re, label] of QUALITY_SUFFIXES) {
             const hit = re.exec(written)
             if (hit) {
