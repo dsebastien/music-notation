@@ -51,10 +51,29 @@ export const alphaTabCdn = (version = ALPHATAB_VERSION) => {
     }
 }
 
+declare const __MUSIC_NOTATION_VERSION__: string | undefined
+
+/** This library's version, set by the build; `latest` when the code runs from its source. */
+export const MUSIC_NOTATION_VERSION: string =
+    typeof __MUSIC_NOTATION_VERSION__ === 'string' ? __MUSIC_NOTATION_VERSION__ : 'latest'
+
+/**
+ * The music font subset (#164) inside the npm package: Bravura cut to the glyphs alphaTab draws,
+ * named MusicNotationGlyphs (Bravura is a Reserved Font Name of its license, the SIL OFL 1.1; the
+ * license and the FONTLOG are next to it). An app that serves files from `node_modules` passes
+ * this file's URL as `assets.font`; the package exports it as
+ * `@dsebastien/music-notation/font/MusicNotationGlyphs.woff2`.
+ */
+export const MUSIC_FONT_SUBSET = 'dist/font/MusicNotationGlyphs.woff2'
+
+/** jsDelivr URL of the music font subset, at this library's version by default. */
+export const musicFontSubsetCdn = (version = MUSIC_NOTATION_VERSION) =>
+    `https://cdn.jsdelivr.net/npm/@dsebastien/music-notation@${version}/${MUSIC_FONT_SUBSET}`
+
 export interface TabAssets {
     /** A URL of alphaTab's script (UMD) to run it in workers; null renders on the main thread. */
     scriptFile?: string | null
-    /** The Bravura music font (woff2): a URL or a data URL. */
+    /** The music font (woff2): Bravura or its subset (`musicFontSubsetCdn`), a URL or a data URL. */
     font: string
     /** The soundfont: its bytes or a URL. */
     soundFont: Uint8Array | string

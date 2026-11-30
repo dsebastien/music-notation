@@ -8,6 +8,7 @@
 import {
     alphaTabCdn,
     createSoundfontPlayer,
+    musicFontSubsetCdn,
     renderTab,
     type AlphaTabModule,
     type TabResult
@@ -15,6 +16,7 @@ import {
 import type { TempoUnit } from './tempo.js'
 import { alphaTabLoader } from './load.js'
 import { pageInstruments } from './instruments.js'
+import { pageTabFont } from './font.js'
 import { pageEngine } from '../playback/engine.js'
 import { namingOf } from '../theory/naming.js'
 import { pageLanguage } from '../i18n/page.js'
@@ -41,6 +43,7 @@ declare global {
             createSoundfontPlayer: typeof createSoundfontPlayer
             loadAlphaTab: () => Promise<AlphaTabModule>
             alphaTabCdn: typeof alphaTabCdn
+            musicFontSubsetCdn: typeof musicFontSubsetCdn
         }
     }
 }
@@ -106,9 +109,11 @@ function renderAllTabs(doc: Document): void {
             const cdn = alphaTabCdn()
             // One soundfont per instrument when the page says where its folder is (#108).
             const instruments = pageInstruments(window.musicNotationOptions)
+            // The music font (#164): alphaTab's Bravura, or the subset when the page asks.
+            const font = pageTabFont(window.musicNotationOptions) ?? cdn.font
             const assets = {
                 scriptFile: null,
-                font: cdn.font,
+                font,
                 soundFont: cdn.soundFont,
                 ...(instruments ? { instruments } : {})
             }
@@ -124,7 +129,7 @@ function renderAllTabs(doc: Document): void {
             win.musicNotationSonivoxPlayer ??= instruments
                 ? createSoundfontPlayer(
                       alphaTab,
-                      { scriptFile: null, font: cdn.font, soundFont: cdn.soundFont },
+                      { scriptFile: null, font, soundFont: cdn.soundFont },
                       doc,
                       lightPlayer(win)
                   )
@@ -181,7 +186,8 @@ if (!window.musicNotationTabLoaded) {
         renderTab,
         createSoundfontPlayer,
         loadAlphaTab: () => alphaTabOf(document),
-        alphaTabCdn
+        alphaTabCdn,
+        musicFontSubsetCdn
     }
     const start = () => {
         injectStyles(document)

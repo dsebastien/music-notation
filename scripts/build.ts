@@ -6,9 +6,12 @@
  *   (publish.js loads it from jsDelivr).
  * - dist/music-notation.css: the stylesheet, for hosts that ship their own CSS file.
  * - dist/cli.js: the `music-notation` command (Node, linkedom bundled).
+ * - dist/font/: the music font subset, MusicNotationGlyphs (Bravura cut to alphaTab's glyphs, SIL
+ *   OFL 1.1), with its license and FONTLOG (scripts/font/subset.ts).
  */
 import { $, type BunPlugin } from 'bun'
 import { chmod, cp, readdir, rm } from 'node:fs/promises'
+import { musicNotationGlyphs, writeMusicNotationGlyphs } from './font/subset.ts'
 
 await rm('dist', { recursive: true, force: true })
 
@@ -19,6 +22,8 @@ const pkg = (await Bun.file('package.json').json()) as {
 // Runtime dependencies stay external; the voicing data (a dev dependency) is inlined as a JS
 // object, so `./voicings` loads in Node and every bundler without JSON import attributes.
 const external = Object.keys(pkg.dependencies ?? {}).flatMap((d) => [d, `${d}/*`])
+// The library's own version (MUSIC_NOTATION_VERSION: the music font subset's jsDelivr URL).
+const define = { __MUSIC_NOTATION_VERSION__: JSON.stringify(pkg.version) }
 
 /** Third-party code shipped inside dist/ (minifiers strip the notices from the code). */
 const BUNDLED = [
@@ -46,6 +51,7 @@ const library = await Bun.build({
     // them from its chunk (0.1.2). Each entry is self-contained; check-dist.ts guards the output.
     splitting: false,
     external,
+    define,
     sourcemap: 'linked'
 })
 if (!library.success) throw new AggregateError(library.logs, 'Library build failed')
@@ -60,6 +66,7 @@ const bundle = await Bun.build({
     target: 'browser',
     format: 'iife',
     minify: true,
+    define,
     banner: `/*! @dsebastien/music-notation ${pkg.version} | MIT | includes tonal (MIT) and chords-db (MIT): see THIRD_PARTY_LICENSES.md */`
 })
 if (!bundle.success) throw new AggregateError(bundle.logs, 'Publish bundle build failed')
@@ -72,6 +79,7 @@ const tabBundle = await Bun.build({
     target: 'browser',
     format: 'iife',
     minify: true,
+    define,
     banner: `/*! @dsebastien/music-notation ${pkg.version} tab bundle | MIT | loads alphaTab (MPL-2.0) from jsDelivr */`
 })
 if (!tabBundle.success) throw new AggregateError(tabBundle.logs, 'Tab bundle build failed')
@@ -99,6 +107,7 @@ const cli = await Bun.build({
     splitting: false,
     external,
     plugins: [builtEntries],
+    define,
     minify: { whitespace: true, syntax: true, identifiers: false },
     banner: '#!/usr/bin/env node',
     metafile: true
@@ -123,6 +132,10 @@ for (const name of cliPackages.sort()) {
 }
 
 await cp('src/styles.css', 'dist/music-notation.css')
+
+// The music font subset (#164): cut from the installed alphaTab's Bravura at each build (a quarter
+// of a second, the same bytes every time), with its license and FONTLOG.
+console.log(await writeMusicNotationGlyphs('dist/font', await musicNotationGlyphs()))
 
 /** A package's license text: LICENSE, LICENSE.md, license.txt… */
 async function licenseOf(dir: string): Promise<string> {
