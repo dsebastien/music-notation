@@ -28,6 +28,8 @@ import { nameNotes, namesOf } from './note-names.js'
 import { namingOf, type Naming } from '../theory/naming.js'
 import { scoreFit } from './score-fit.js'
 import { withAlphaTabSheets } from './style-sheets.js'
+import { withSameOriginWorker } from './worker.js'
+import { alphaTabFiles } from './folder.js'
 import { tempoAt, tempoControl, type TempoUnit } from './tempo.js'
 import {
     instrumentSounds,
@@ -42,14 +44,8 @@ export type AlphaTabModule = typeof AT
 export const ALPHATAB_VERSION = '1.9.0'
 
 /** jsDelivr URLs of alphaTab's script, music font and soundfont, for web pages. */
-export const alphaTabCdn = (version = ALPHATAB_VERSION) => {
-    const base = `https://cdn.jsdelivr.net/npm/@coderline/alphatab@${version}/dist`
-    return {
-        script: `${base}/alphaTab.min.js`,
-        font: `${base}/font/Bravura.woff2`,
-        soundFont: `${base}/soundfont/sonivox.sf3`
-    }
-}
+export const alphaTabCdn = (version = ALPHATAB_VERSION) =>
+    alphaTabFiles(`https://cdn.jsdelivr.net/npm/@coderline/alphatab@${version}/dist/`)
 
 declare const __MUSIC_NOTATION_VERSION__: string | undefined
 
@@ -73,6 +69,12 @@ export const musicFontSubsetCdn = (version = MUSIC_NOTATION_VERSION) =>
 export interface TabAssets {
     /** A URL of alphaTab's script (UMD) to run it in workers; null renders on the main thread. */
     scriptFile?: string | null
+    /**
+     * A URL of alphaTab's UMD script on the page's own origin (#164): alphaTab's synthesizer worker
+     * starts from it instead of a blob URL, so a policy with `worker-src 'self'` lets it run.
+     * Rendering stays on the main thread (that is `scriptFile`).
+     */
+    synthWorker?: string
     /** The music font (woff2): Bravura or its subset (`musicFontSubsetCdn`), a URL or a data URL. */
     font: string
     /** The soundfont: its bytes or a URL. */
@@ -606,7 +608,9 @@ function playerBar(
                 api.playerReady.on(() => resolve(true))
                 if (typeof assets.soundFont === 'string')
                     api.settings.player.soundFont = assets.soundFont
-                api.updateSettings()
+                withSameOriginWorker(doc.defaultView, assets.synthWorker, () =>
+                    api.updateSettings()
+                )
                 if (assets.soundFont instanceof Uint8Array)
                     api.loadSoundFont(local(doc).bytes(assets.soundFont), false)
                 return
@@ -622,7 +626,7 @@ function playerBar(
                 ready = true
                 settle()
             })
-            api.updateSettings()
+            withSameOriginWorker(doc.defaultView, assets.synthWorker, () => api.updateSettings())
             const sounds = api.score ? soundsOfScore(api.score) : { programs: [], drums: false }
             loadSounds(api, doc, assets, sounds, false, tr).then(
                 () => {
@@ -1382,26 +1386,31 @@ export function createSoundfontPlayer(
         doc.body.appendChild(host)
         const made = local(doc)
         const hidden = host
-        api = withAlphaTabSheets(
-            doc,
-            () =>
-                new alphaTab.AlphaTabApi(hidden, {
-                    core: {
-                        useWorkers: Boolean(assets.scriptFile),
-                        ...(assets.scriptFile ? { scriptFile: assets.scriptFile } : {}),
-                        smuflFontSources: made.map([[alphaTab.FontFileFormat.Woff2, assets.font]])
-                    },
-                    player: {
-                        playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
-                        // Nothing to follow on a hidden instance: with its cursor on, alphaTab scrolled the
-                        // page to it (the host is at the end of the page) at every diagram played.
-                        enableCursor: false,
-                        scrollMode: alphaTab.ScrollMode.Off,
-                        ...(typeof assets.soundFont === 'string' && !assets.instruments
-                            ? { soundFont: assets.soundFont }
-                            : {})
-                    }
-                })
+        api = withAlphaTabSheets(doc, () =>
+            withSameOriginWorker(
+                doc.defaultView,
+                assets.synthWorker,
+                () =>
+                    new alphaTab.AlphaTabApi(hidden, {
+                        core: {
+                            useWorkers: Boolean(assets.scriptFile),
+                            ...(assets.scriptFile ? { scriptFile: assets.scriptFile } : {}),
+                            smuflFontSources: made.map([
+                                [alphaTab.FontFileFormat.Woff2, assets.font]
+                            ])
+                        },
+                        player: {
+                            playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
+                            // Nothing to follow on a hidden instance: with its cursor on, alphaTab scrolled the
+                            // page to it (the host is at the end of the page) at every diagram played.
+                            enableCursor: false,
+                            scrollMode: alphaTab.ScrollMode.Off,
+                            ...(typeof assets.soundFont === 'string' && !assets.instruments
+                                ? { soundFont: assets.soundFont }
+                                : {})
+                        }
+                    })
+            )
         )
         const current = api
         // Its sound goes through the room and the ceiling, and an electric guitar's amplifier
@@ -1592,5 +1601,6 @@ export function exportMidi(alphaTab: AlphaTabModule, music: string | Uint8Array)
     return midi.toBinary()
 }
 
+export { alphaTabFiles, type AlphaTabFiles } from './folder.js'
 export { textTabToAlphaTex } from '../convert/text-tab.js'
 export { chordSheetToChordPro } from '../convert/chord-sheet.js'
