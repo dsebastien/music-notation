@@ -79,6 +79,7 @@ export const enPlay = {
 
     // tab/index.ts: the player bar
     'tab.player.cantPlay': "Can't play: {message}",
+    'tab.player.workerBlocked': "the page blocked alphaTab's sound engine (its worker)",
     'tab.player.metronome': 'Metronome',
     'tab.player.pause': 'Pause',
     'tab.names': 'Note names',

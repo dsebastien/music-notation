@@ -1,8 +1,8 @@
 /**
  * The tab bundle for web pages (`music-notation.tab.min.js`): draws ```tab and ```score blocks,
  * now and as the page changes (Obsidian Publish swaps content as you navigate). Loads alphaTab, its
- * music font and soundfont from jsDelivr the first time a page has such a block, renders on the
- * main thread (web workers can't start from another origin), and gives the diagrams a soundfont
+ * music font and soundfont from jsDelivr (or the page's own folder, `tab: { alphaTab }`) the first
+ * time a page has such a block, renders on the main thread, and gives the diagrams a soundfont
  * player of their own.
  */
 import {
@@ -16,7 +16,7 @@ import {
 import type { TempoUnit } from './tempo.js'
 import { alphaTabLoader } from './load.js'
 import { pageInstruments } from './instruments.js'
-import { pageTabFont } from './font.js'
+import { pageAlphaTabAssets } from './page-assets.js'
 import { pageEngine } from '../playback/engine.js'
 import { namingOf } from '../theory/naming.js'
 import { pageLanguage } from '../i18n/page.js'
@@ -78,8 +78,13 @@ const SELECTOR = 'pre > code.language-tab, pre > code.language-score'
 /** What each block drew, and from what source, to redraw an edited block and free a removed one. */
 const drawn = new Map<HTMLElement, { result: TabResult; source: string; holder: HTMLElement }>()
 
-/** alphaTab, from the page or jsDelivr; a failed load is tried again at the next change (#38). */
-const alphaTabOf = alphaTabLoader()
+/**
+ * alphaTab, from the page, its folder or jsDelivr; a failed load is tried again at the next change
+ * (#38).
+ */
+const alphaTabOf = alphaTabLoader(
+    () => pageAlphaTabAssets(window.musicNotationOptions, document.baseURI).script
+)
 
 function renderAllTabs(doc: Document): void {
     // Blocks gone from the page (Publish navigated away): free them.
@@ -106,17 +111,12 @@ function renderAllTabs(doc: Document): void {
     for (const code of blocks) code.parentElement!.dataset['mpRendered'] = 'pending'
     void alphaTabOf(doc)
         .then((alphaTab) => {
-            const cdn = alphaTabCdn()
+            // alphaTab's font and soundfont from jsDelivr or the page's folder, the font the page
+            // asks for, the worker's file on the page's origin (#164).
+            const own = pageAlphaTabAssets(window.musicNotationOptions, doc.baseURI).assets
             // One soundfont per instrument when the page says where its folder is (#108).
             const instruments = pageInstruments(window.musicNotationOptions)
-            // The music font (#164): alphaTab's Bravura, or the subset when the page asks.
-            const font = pageTabFont(window.musicNotationOptions) ?? cdn.font
-            const assets = {
-                scriptFile: null,
-                font,
-                soundFont: cdn.soundFont,
-                ...(instruments ? { instruments } : {})
-            }
+            const assets = { ...own, ...(instruments ? { instruments } : {}) }
             const win = doc.defaultView!
             win.musicNotationSoundfontPlayer ??= createSoundfontPlayer(
                 alphaTab,
@@ -127,12 +127,7 @@ function renderAllTabs(doc: Document): void {
             // The engine choice (#124): sonivox for the diagrams too. With a folder it is a second
             // player (it makes its alphaTab instance at its first play only), else the same one.
             win.musicNotationSonivoxPlayer ??= instruments
-                ? createSoundfontPlayer(
-                      alphaTab,
-                      { scriptFile: null, font, soundFont: cdn.soundFont },
-                      doc,
-                      lightPlayer(win)
-                  )
+                ? createSoundfontPlayer(alphaTab, own, doc, lightPlayer(win))
                 : win.musicNotationSoundfontPlayer
             const engine = pageEngine(window.musicNotationOptions)
             // Note names on tabs (#112): the page's naming (as for the diagrams) and its default.
