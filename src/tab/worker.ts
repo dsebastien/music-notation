@@ -1,32 +1,62 @@
 /**
- * alphaTab's synthesizer worker from a same-origin file (#164). alphaTab's UMD build makes the
- * worker from a blob URL (`importScripts('<scriptFile>')`) and starts `new Worker(scriptFile)`
- * only when that constructor throws. A Content Security Policy without `blob:` in `worker-src`
- * doesn't make it throw: Chrome blocks the blob worker later (an `error` event), so the fallback
- * never runs and nothing plays. While `run` makes alphaTab's player, a classic worker asked for
- * from a blob URL starts from `script` instead: the same file the blob would import, on the
- * page's own origin, so `worker-src 'self'` is enough.
+ * alphaTab's synthesizer worker (#164). alphaTab's UMD build (the classic script the tab bundle
+ * loads) makes the worker from a blob URL (`importScripts('<scriptFile>')`) and starts
+ * `new Worker(scriptFile)` only when that constructor throws. A Content Security Policy without
+ * `blob:` in `worker-src` doesn't make it throw: Chrome blocks the blob worker later (an `error`
+ * event), so the fallback never runs and nothing plays.
+ *
+ * While alphaTab makes its player (`run`), `withAlphaTabWorker`:
+ * - with `sameOrigin`, starts a classic blob worker from the file the blob would import (alphaTab's
+ *   own `scriptFile`, so the worker runs the same alphaTab as the page), when that file is on the
+ *   document's own origin: `worker-src 'self'` is then enough;
+ * - reports an `error` event of a worker made then (`onError`), so Play can say it can't play.
+ * alphaTab's ES module builds make their workers otherwise and are not affected.
  */
 
-/** Runs `run` with `win.Worker` making blob workers from `script`; as it was when undefined. */
-export function withSameOriginWorker<T>(
+export interface AlphaTabWorkerWatch {
+    /** Start a classic blob worker from `scriptFile` when it is on the document's origin. */
+    sameOrigin?: boolean
+    /** The URL alphaTab's blob imports: its `settings.core.scriptFile`. */
+    scriptFile?: string | null
+    /** Called once when a worker made during the call fails (an `error` event). */
+    onError?: () => void
+}
+
+/** True when `url` (read against the window's address) is on the window's own origin. */
+export function onOwnOrigin(win: Window, url: string): boolean {
+    try {
+        const origin = win.location.origin
+        return origin !== 'null' && new URL(url, win.location.href).origin === origin
+    } catch {
+        return false
+    }
+}
+
+/** Runs `run` with `win.Worker` watched as `watch` says; as it was after, even after a throw. */
+export function withAlphaTabWorker<T>(
     win: (Window & typeof globalThis) | null | undefined,
-    script: string | undefined,
+    watch: AlphaTabWorkerWatch,
     run: () => T
 ): T {
     const Original = win?.Worker
-    if (!win || !script || typeof Original !== 'function') return run()
-    class SameOriginWorker extends Original {
+    if (!win || typeof Original !== 'function') return run()
+    const file =
+        watch.sameOrigin && watch.scriptFile && onOwnOrigin(win, watch.scriptFile)
+            ? watch.scriptFile
+            : undefined
+    if (!file && !watch.onError) return run()
+    const onError = watch.onError
+    class AlphaTabWorker extends Original {
         constructor(url: string | URL, options?: WorkerOptions) {
             const blob = String(url).startsWith('blob:') && options?.type !== 'module'
-            if (blob) super(script!, options)
-            else super(url, options)
+            super(blob && file ? file : url, options)
+            if (onError) this.addEventListener('error', () => onError(), { once: true })
         }
     }
-    win.Worker = SameOriginWorker
+    win.Worker = AlphaTabWorker
     try {
         return run()
     } finally {
-        if (win.Worker === SameOriginWorker) win.Worker = Original
+        if (win.Worker === AlphaTabWorker) win.Worker = Original
     }
 }

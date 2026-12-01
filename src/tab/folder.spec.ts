@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { alphaTabFiles, pageAlphaTabFolder, sameOrigin } from './folder.js'
+import { alphaTabFiles, pageAlphaTabFolder } from './folder.js'
 import { ALPHATAB_VERSION, alphaTabCdn } from './index.js'
 
 const PAGE = 'https://example.com/notes/page.html'
@@ -65,14 +65,5 @@ describe("alphaTab from the host's own folder (#164)", () => {
             { tab: { alphaTab: 'http://[' } }
         ])
             expect(pageAlphaTabFolder(options, PAGE)).toBeUndefined()
-    })
-
-    it("knows when a file is on the page's own origin", () => {
-        expect(sameOrigin('https://example.com/at/alphaTab.min.js', PAGE)).toBe(true)
-        expect(sameOrigin('/at/alphaTab.min.js', PAGE)).toBe(true)
-        expect(sameOrigin('https://cdn.example.org/at/alphaTab.min.js', PAGE)).toBe(false)
-        expect(sameOrigin('http://example.com/at/alphaTab.min.js', PAGE)).toBe(false)
-        expect(sameOrigin('https://example.com:8443/at/alphaTab.min.js', PAGE)).toBe(false)
-        expect(sameOrigin('/at/', 'not a url')).toBe(false)
     })
 })

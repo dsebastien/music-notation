@@ -81,6 +81,7 @@ export const frPlay = {
 
     // tab/index.ts: the player bar
     'tab.player.cantPlay': 'Lecture impossible : {message}',
+    'tab.player.workerBlocked': "la page a bloqué le moteur de sons d'alphaTab (son worker)",
     'tab.player.metronome': 'Métronome',
     'tab.player.pause': 'Pause',
     'tab.names': 'Noms des notes',

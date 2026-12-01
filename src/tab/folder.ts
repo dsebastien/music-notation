@@ -42,12 +42,3 @@ export function pageAlphaTabFolder(options: unknown, base: string): AlphaTabFile
     if (!url.pathname.endsWith('/')) url.pathname += '/'
     return alphaTabFiles(url.href)
 }
-
-/** True when `url` is on the page's own origin (a worker can start from it). */
-export function sameOrigin(url: string, base: string): boolean {
-    try {
-        return new URL(url, base).origin === new URL(base).origin
-    } catch {
-        return false
-    }
-}

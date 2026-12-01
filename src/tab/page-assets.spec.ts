@@ -22,7 +22,7 @@ describe('what the tab bundle loads for a page (#164)', () => {
                 scriptFile: null,
                 font: `${FOLDER}font/Bravura.woff2`,
                 soundFont: `${FOLDER}soundfont/sonivox.sf3`,
-                synthWorker: `${FOLDER}alphaTab.min.js`
+                sameOriginWorker: true
             }
         })
     })
@@ -41,10 +41,18 @@ describe('what the tab bundle loads for a page (#164)', () => {
         expect(own.assets.font).toBe('/fonts/glyphs.woff2')
     })
 
-    it('keeps the blob worker for a folder on another origin (no worker starts from there)', () => {
+    it('asks for the same-origin worker with any folder: where it starts, the origin decides', () => {
         const other = pageAlphaTabAssets({ tab: { alphaTab: 'https://cdn.example.org/at/' } }, PAGE)
         expect(other.script).toBe('https://cdn.example.org/at/alphaTab.min.js')
-        expect(other.assets.synthWorker).toBeUndefined()
+        expect(other.assets.sameOriginWorker).toBe(true)
         expect(other.assets.scriptFile).toBeNull()
+    })
+
+    it('reads the folder against the base address (a <base href> elsewhere moves it there)', () => {
+        const moved = pageAlphaTabAssets(
+            { tab: { alphaTab: 'alphatab/' } },
+            'https://cdn.example.org/site/'
+        )
+        expect(moved.script).toBe('https://cdn.example.org/site/alphatab/alphaTab.min.js')
     })
 })

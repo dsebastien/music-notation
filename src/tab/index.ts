@@ -28,7 +28,7 @@ import { nameNotes, namesOf } from './note-names.js'
 import { namingOf, type Naming } from '../theory/naming.js'
 import { scoreFit } from './score-fit.js'
 import { withAlphaTabSheets } from './style-sheets.js'
-import { withSameOriginWorker } from './worker.js'
+import { withAlphaTabWorker } from './worker.js'
 import { alphaTabFiles } from './folder.js'
 import { tempoAt, tempoControl, type TempoUnit } from './tempo.js'
 import {
@@ -70,11 +70,12 @@ export interface TabAssets {
     /** A URL of alphaTab's script (UMD) to run it in workers; null renders on the main thread. */
     scriptFile?: string | null
     /**
-     * A URL of alphaTab's UMD script on the page's own origin (#164): alphaTab's synthesizer worker
-     * starts from it instead of a blob URL, so a policy with `worker-src 'self'` lets it run.
-     * Rendering stays on the main thread (that is `scriptFile`).
+     * Start alphaTab's synthesizer worker from alphaTab's own script file instead of a blob URL
+     * (#164), when that file is on the document's origin: a policy with `worker-src 'self'` (no
+     * `blob:`) then lets playback run. For alphaTab's UMD build (a classic script) only; rendering
+     * stays on the main thread (that is `scriptFile`).
      */
-    synthWorker?: string
+    sameOriginWorker?: boolean
     /** The music font (woff2): Bravura or its subset (`musicFontSubsetCdn`), a URL or a data URL. */
     font: string
     /** The soundfont: its bytes or a URL. */
@@ -602,15 +603,22 @@ function playerBar(
     const start = () => {
         started ??= new Promise<boolean>((resolve) => {
             cantStart = () => resolve(false)
+            // alphaTab's worker, and Play says when the page blocks it (#164): alphaTab doesn't.
+            const watch = () => ({
+                sameOrigin: Boolean(assets.sameOriginWorker),
+                scriptFile: assets.sameOriginWorker ? api.settings.core.scriptFile : null,
+                onError: () => {
+                    resolve(false)
+                    cant(tr('tab.player.workerBlocked'))
+                }
+            })
             api.settings.player.playerMode = alphaTab.PlayerMode.EnabledSynthesizer
             api.settings.player.enableCursor = true
             if (!assets.instruments) {
                 api.playerReady.on(() => resolve(true))
                 if (typeof assets.soundFont === 'string')
                     api.settings.player.soundFont = assets.soundFont
-                withSameOriginWorker(doc.defaultView, assets.synthWorker, () =>
-                    api.updateSettings()
-                )
+                withAlphaTabWorker(doc.defaultView, watch(), () => api.updateSettings())
                 if (assets.soundFont instanceof Uint8Array)
                     api.loadSoundFont(local(doc).bytes(assets.soundFont), false)
                 return
@@ -626,7 +634,7 @@ function playerBar(
                 ready = true
                 settle()
             })
-            withSameOriginWorker(doc.defaultView, assets.synthWorker, () => api.updateSettings())
+            withAlphaTabWorker(doc.defaultView, watch(), () => api.updateSettings())
             const sounds = api.score ? soundsOfScore(api.score) : { programs: [], drums: false }
             loadSounds(api, doc, assets, sounds, false, tr).then(
                 () => {
@@ -1368,6 +1376,9 @@ export function createSoundfontPlayer(
     let api: AT.AlphaTabApi | null = null
     let host: HTMLElement | null = null
     let ready: Promise<boolean> | null = null
+    /** alphaTab's worker failed (a policy that blocks it), and what settles `ready` then. */
+    let workerFailed = false
+    let workerFails: (() => void) | null = null
     /**
      * With instrument files (#108), a sound's files are read at its first use: a page of guitar
      * chords never reads the piano. The sounds the player has, and the ones being read.
@@ -1387,9 +1398,19 @@ export function createSoundfontPlayer(
         const made = local(doc)
         const hidden = host
         api = withAlphaTabSheets(doc, () =>
-            withSameOriginWorker(
+            withAlphaTabWorker(
                 doc.defaultView,
-                assets.synthWorker,
+                {
+                    sameOrigin: Boolean(assets.sameOriginWorker),
+                    // What the blob would import: the script given, else alphaTab's own.
+                    scriptFile: assets.sameOriginWorker
+                        ? (assets.scriptFile ?? new alphaTab.Settings().core.scriptFile)
+                        : null,
+                    onError: () => {
+                        workerFailed = true
+                        workerFails?.()
+                    }
+                },
                 () =>
                     new alphaTab.AlphaTabApi(hidden, {
                         core: {
@@ -1427,6 +1448,9 @@ export function createSoundfontPlayer(
         // then; playing before that is silent, and the song loading later cuts it). A player that
         // never says it's ready plays anyway after a few seconds.
         ready = new Promise<boolean>((resolve) => {
+            // A blocked worker (#164): the notes play through the fallback.
+            workerFails = () => resolve(false)
+            if (workerFailed) resolve(false)
             let soundFont = false
             let player = !current.playerReady
             const settle = () => {
