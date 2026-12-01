@@ -28,7 +28,9 @@ const expect: Record<string, string[]> = {
         'exportMidi',
         'textTabToAlphaTex',
         'chordSheetToChordPro',
-        'ALPHATAB_VERSION'
+        'ALPHATAB_VERSION',
+        'MUSIC_NOTATION_VERSION',
+        'musicFontSubsetCdn'
     ]
 }
 
@@ -51,6 +53,35 @@ if (JSON.stringify(voicings.lookupGuitarVoicing('A', 0)?.frets) !== '[null,0,2,2
     failed = true
     console.error('✗ voicings: A did not resolve to x02220')
 }
+// The music font subset (#164): its files ship, and its jsDelivr URL names this version.
+const tab = (await import(pathToFileURL(resolve('dist/tab/index.js')).href)) as {
+    MUSIC_NOTATION_VERSION: string
+    musicFontSubsetCdn: () => string
+}
+const pkg = JSON.parse(await readFile('package.json', 'utf8')) as { version: string }
+const fonts = [
+    'MusicNotationGlyphs.woff2',
+    'MusicNotationGlyphs-OFL.txt',
+    'MusicNotationGlyphs-FONTLOG.txt'
+]
+const fontSizes = await Promise.all(
+    fonts.map((f) =>
+        readFile(`dist/font/${f}`).then(
+            (b) => b.length,
+            () => 0
+        )
+    )
+)
+if (
+    fontSizes.some((size) => size === 0) ||
+    tab.MUSIC_NOTATION_VERSION !== pkg.version ||
+    !tab.musicFontSubsetCdn().includes(`@dsebastien/music-notation@${pkg.version}/dist/font/`)
+) {
+    failed = true
+    console.error(
+        `✗ dist/font: ${fontSizes.join(', ')} bytes, version ${tab.MUSIC_NOTATION_VERSION}`
+    )
+} else console.log('✓ dist/font')
 // The command line (bin): runs in Node on the fixture, reports its mistakes, exits with 1.
 const cli = spawnSync(process.execPath, ['dist/cli.js', 'check', 'src/cli/fixtures/notes.md'], {
     encoding: 'utf8'

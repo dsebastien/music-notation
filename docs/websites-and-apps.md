@@ -100,6 +100,7 @@ window.musicNotationOptions = {
 | `play.dry`                         | `true` leaves out the room, the ceiling and the amplifier.                                                                                                           |
 | `copy: false`, `fullScreen: false` | Leave out the **Copy as image** and **Full screen** buttons.                                                                                                         |
 | `tab: { names: true }`             | The name of every note on the tabs and scores that have no `names:` line.                                                                                            |
+| `tab: { font: 'subset' }`          | The music font subset (MusicNotationGlyphs) for tabs and scores, from jsDelivr; a URL instead uses that file. alphaTab's full Bravura by default.                    |
 | `properties`                       | A function that returns the page's properties, so empty blocks draw from them.                                                                                       |
 
 These are the same page options as on Obsidian Publish, and [Obsidian Publish](publish.md) explains each one. The sounds and the engines are on [Sounds](sounds.md#which-one-plays-on-your-pages).
@@ -186,6 +187,7 @@ const { ok, error } = await result.ready
 ```
 
 - `alphaTabCdn()` gives the jsDelivr URLs of the files of alphaTab 1.9.0. For an app that works offline, serve `dist/font/Bravura.woff2` and `dist/soundfont/sonivox.sf3` of the alphaTab package yourself and pass their URLs. `soundFont` can also be the file's bytes.
+- A smaller music font: `musicFontSubsetCdn()` gives the jsDelivr URL of `MusicNotationGlyphs.woff2` (Bravura cut to the glyphs alphaTab draws, 12% of its size), at the library's own version. It is in the package at `dist/font/` (export `@dsebastien/music-notation/font/MusicNotationGlyphs.woff2`), with its license: serve it from there to pass your own URL. On a web page, `tab: { font: 'subset' }` (or a URL). The subset holds the glyphs of alphaTab `ALPHATAB_VERSION` (1.9.0): with a newer alphaTab, use its full font, or symbols added since then may be missing.
 - `scriptFile: null` draws and plays on the main thread.
 - Every option of `renderTab` is in [Tabs and scores](api.md#tabs-and-scores).
 
