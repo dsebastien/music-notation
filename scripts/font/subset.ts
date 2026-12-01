@@ -197,7 +197,8 @@ What was cut
 - Renamed: "Bravura" is a Reserved Font Name, so the family, full, unique and
   PostScript names (name IDs 1, 3, 4 and 6, and the CFF FontName, FullName and
   FamilyName) are MusicNotationGlyphs. The trademark notice (name ID 7) and
-  the CFF Notice, which name Bravura, are removed. The copyright notice and the
+  the CFF Notice entry, which name Bravura, are removed (the Notice text stays,
+  unreferenced, in the CFF String INDEX). The copyright notice and the
   license (name IDs 0 and 13, the CFF Copyright) are unchanged.
 
 How

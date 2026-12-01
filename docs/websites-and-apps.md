@@ -187,7 +187,7 @@ const { ok, error } = await result.ready
 ```
 
 - `alphaTabCdn()` gives the jsDelivr URLs of the files of alphaTab 1.9.0. For an app that works offline, serve `dist/font/Bravura.woff2` and `dist/soundfont/sonivox.sf3` of the alphaTab package yourself and pass their URLs. `soundFont` can also be the file's bytes.
-- A smaller music font: `musicFontSubsetCdn()` gives the jsDelivr URL of `MusicNotationGlyphs.woff2` (Bravura cut to the glyphs alphaTab draws, 12% of its size), at the library's own version. It is in the package at `dist/font/` (export `@dsebastien/music-notation/font/MusicNotationGlyphs.woff2`), with its license: serve it from there to pass your own URL. On a web page, `tab: { font: 'subset' }` (or a URL).
+- A smaller music font: `musicFontSubsetCdn()` gives the jsDelivr URL of `MusicNotationGlyphs.woff2` (Bravura cut to the glyphs alphaTab draws, 12% of its size), at the library's own version. It is in the package at `dist/font/` (export `@dsebastien/music-notation/font/MusicNotationGlyphs.woff2`), with its license: serve it from there to pass your own URL. On a web page, `tab: { font: 'subset' }` (or a URL). The subset holds the glyphs of alphaTab `ALPHATAB_VERSION` (1.9.0): with a newer alphaTab, use its full font, or symbols added since then may be missing.
 - `scriptFile: null` draws and plays on the main thread.
 - Every option of `renderTab` is in [Tabs and scores](api.md#tabs-and-scores).
 
