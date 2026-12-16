@@ -38,19 +38,7 @@ Load them from a script that your pages load (a file of your site, or your page 
 - Both bundles add the library's stylesheet to the page. You don't have to link a stylesheet.
 - The loader of [Obsidian Publish](publish.md) downloads each bundle only on the pages that have its blocks. It works on any site. It watches `document.body`, so load it with `defer` or at the end of the page.
 - Pin `VERSION`: a release never changes your site until you change it.
-- If your site sets a Content Security Policy, allow `https://cdn.jsdelivr.net`: the bundles come from there, and so do alphaTab and its files for tabs. In current browsers, a strict `style-src` (without `'unsafe-inline'`) doesn't block the library's styles: the bundles add them as a constructed stylesheet, not as a `<style>` element. Tabs and scores need `style-src-attr 'unsafe-inline'`: alphaTab writes inline `style` attributes in its drawings.
-
-For older browsers, which add a `<style>` element that such a policy blocks, link the stylesheet file instead: `music-notation.css`, in the same `dist` folder as the bundles. The bundles add no `<style>` element when the page already has an element with the id `music-notation-styles`. Add these lines to the loader, right after the `CDN` line, so they run before the bundles load, and allow `https://cdn.jsdelivr.net` in `style-src`:
-
-```js
-const link = document.createElement('link')
-link.id = 'music-notation-styles'
-link.rel = 'stylesheet'
-link.href = `${CDN}/music-notation.css`
-document.head.appendChild(link)
-```
-
-The stylesheet then comes from the same `VERSION` as the bundles. This covers every block of the main bundle. In those browsers, tabs and scores still need `'unsafe-inline'` in `style-src`: alphaTab adds style elements of its own, its music font among them.
+- If your site sets a Content Security Policy, allow `https://cdn.jsdelivr.net`: the bundles come from there, and so do alphaTab and its files for tabs. For a strict policy, see [A strict Content Security Policy](#a-strict-content-security-policy).
 
 ### What the page must have
 
@@ -86,25 +74,132 @@ window.musicNotationOptions = {
 }
 ```
 
-| Option                                   | What it sets                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `language`                               | The language of the bars, the messages and what screen readers read: `'en'` or `'fr'`. Without it, the page's `<html lang>`, else English.                                                                                                                                                                                                                                                                      |
-| `naming`                                 | How note names show: `'letters'` (the default), `'solfege'` or `'german'`.                                                                                                                                                                                                                                                                                                                                      |
-| `rootMark`                               | How diagrams mark the root: `'color'` (the default) or `'shape'`.                                                                                                                                                                                                                                                                                                                                               |
-| `orientation`, `hand`                    | The layout of diagrams. `orientation` is `{ chord, keyboard, fretboard }`, each `'vertical'` or `'horizontal'`. `hand: 'left'` mirrors guitar chords and fretboards.                                                                                                                                                                                                                                            |
-| `play`                                   | `false` turns playback off. `{ volume, bpm, strum, sound, tempoUnit }` sets its defaults.                                                                                                                                                                                                                                                                                                                       |
-| `play.instruments`                       | The URL of a folder of instrument files, so GeneralUser GS plays, one small file per instrument.                                                                                                                                                                                                                                                                                                                |
-| `play.engine`                            | The engine to try first: `'generaluser'`, `'sonivox'` or `'light'`.                                                                                                                                                                                                                                                                                                                                             |
-| `play.reverb`, `play.room`               | The room every block plays in: its level, 0 (off) to 1 (0.125 by default), and how long it rings, 0.2 to 3 seconds (1.2 by default).                                                                                                                                                                                                                                                                            |
-| `play.amp`                               | An amplifier for the two electric guitars, `{ drive, cabinet }`. Off by default.                                                                                                                                                                                                                                                                                                                                |
-| `play.dry`                               | `true` leaves out the room, the ceiling and the amplifier.                                                                                                                                                                                                                                                                                                                                                      |
-| `copy: false`, `fullScreen: false`       | Leave out the **Copy as image** and **Full screen** buttons.                                                                                                                                                                                                                                                                                                                                                    |
-| `tab: { names: true }`                   | The name of every note on the tabs and scores that have no `names:` line.                                                                                                                                                                                                                                                                                                                                       |
-| `tab: { font: 'subset' }`                | The music font subset (MusicNotationGlyphs) for tabs and scores, from jsDelivr; a URL instead uses that file. alphaTab's full Bravura by default.                                                                                                                                                                                                                                                               |
-| `tab: { alphaTab: '/assets/alphatab/' }` | A folder on your site with a copy of alphaTab's `dist` files (`alphaTab.min.js`, `font/`, `soundfont/`): the tab bundle loads alphaTab, its font and its soundfont from there, not from jsDelivr. On your own origin, playback then needs no `blob:` in `worker-src` (this bundle loads alphaTab's UMD build; apps that bundle alphaTab's ES modules are not affected). `tab: { font }` still chooses the font. |
-| `properties`                             | A function that returns the page's properties, so empty blocks draw from them.                                                                                                                                                                                                                                                                                                                                  |
+| Option                                   | What it sets                                                                                                                                                                                                                                                                                                                                                |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `language`                               | The language of the bars, the messages and what screen readers read: `'en'` or `'fr'`. Without it, the page's `<html lang>`, else English.                                                                                                                                                                                                                  |
+| `naming`                                 | How note names show: `'letters'` (the default), `'solfege'` or `'german'`.                                                                                                                                                                                                                                                                                  |
+| `rootMark`                               | How diagrams mark the root: `'color'` (the default) or `'shape'`.                                                                                                                                                                                                                                                                                           |
+| `orientation`, `hand`                    | The layout of diagrams. `orientation` is `{ chord, keyboard, fretboard }`, each `'vertical'` or `'horizontal'`. `hand: 'left'` mirrors guitar chords and fretboards.                                                                                                                                                                                        |
+| `play`                                   | `false` turns playback off. `{ volume, bpm, strum, sound, tempoUnit }` sets its defaults.                                                                                                                                                                                                                                                                   |
+| `play.instruments`                       | The URL of a folder of instrument files, so GeneralUser GS plays, one small file per instrument.                                                                                                                                                                                                                                                            |
+| `play.engine`                            | The engine to try first: `'generaluser'`, `'sonivox'` or `'light'`.                                                                                                                                                                                                                                                                                         |
+| `play.reverb`, `play.room`               | The room every block plays in: its level, 0 (off) to 1 (0.125 by default), and how long it rings, 0.2 to 3 seconds (1.2 by default).                                                                                                                                                                                                                        |
+| `play.amp`                               | An amplifier for the two electric guitars, `{ drive, cabinet }`. Off by default.                                                                                                                                                                                                                                                                            |
+| `play.dry`                               | `true` leaves out the room, the ceiling and the amplifier.                                                                                                                                                                                                                                                                                                  |
+| `copy: false`, `fullScreen: false`       | Leave out the **Copy as image** and **Full screen** buttons.                                                                                                                                                                                                                                                                                                |
+| `tab: { names: true }`                   | The name of every note on the tabs and scores that have no `names:` line.                                                                                                                                                                                                                                                                                   |
+| `tab: { font: 'subset' }`                | The music font subset (MusicNotationGlyphs, 12% of the full font's size) for tabs and scores, from jsDelivr; a URL instead uses that file. alphaTab's full Bravura by default. See [The smaller music font](#the-smaller-music-font).                                                                                                                       |
+| `tab: { alphaTab: '/assets/alphatab/' }` | A folder on your site with alphaTab's `alphaTab.min.js`, `font/Bravura.woff2` and `soundfont/sonivox.sf3`: the tab bundle loads alphaTab, its font and its soundfont from there, not from jsDelivr, and playback needs no `blob:` in `worker-src`. `tab: { font }` still chooses the font. See [alphaTab from your own site](#alphatab-from-your-own-site). |
+| `properties`                             | A function that returns the page's properties, so empty blocks draw from them.                                                                                                                                                                                                                                                                              |
 
 These are the same page options as on Obsidian Publish, and [Obsidian Publish](publish.md) explains each one. The sounds and the engines are on [Sounds](sounds.md#which-one-plays-on-your-pages).
+
+### A strict Content Security Policy
+
+A strict policy allows files from your own site only (`'self'`), and no `'unsafe-inline'`. The blocks draw and play under such a policy, with one exception for tabs and scores. This section goes through what each piece of the library needs, and ends with a policy to copy.
+
+#### Styles
+
+In current browsers, `style-src 'self'` doesn't block the styles. The bundles add the library's stylesheet and alphaTab's styles (its cursor, its music font) as constructed stylesheets, not as `<style>` elements, and the policy doesn't apply to those. You have nothing to do.
+
+Older browsers have no constructed stylesheets. There, the bundles add a `<style>` element, which the policy blocks. For them, link the stylesheet file: `music-notation.css`, in the same `dist` folder as the bundles. The bundles add no `<style>` element when the page already has an element with the id `music-notation-styles`. Add these lines to the loader, right after the `CDN` line, so they run before the bundles load, and allow the file's origin in `style-src`:
+
+```js
+const link = document.createElement('link')
+link.id = 'music-notation-styles'
+link.rel = 'stylesheet'
+link.href = `${CDN}/music-notation.css`
+document.head.appendChild(link)
+```
+
+The stylesheet then comes from the same `VERSION` as the bundles. This covers every block of the main bundle. In those browsers, tabs and scores still need `'unsafe-inline'` in `style-src`: alphaTab adds style elements of its own, its music font among them.
+
+#### Style attributes in tabs and scores
+
+alphaTab writes `style` attributes into the SVG of each tab and score (`stroke: none`, the font of each text). A strict `style-src` blocks them, and the fret numbers, the title and the tempo disappear. Allow these attributes, and only them:
+
+```text
+style-src-attr 'unsafe-inline'
+```
+
+The risk is small: this allows inline `style` attributes, not `<style>` elements and not scripts, so markup injected into your page can change how it looks but can't run code. A site without tabs and scores doesn't need this line.
+
+#### The smaller music font
+
+Tabs and scores draw their symbols with a music font. alphaTab's full Bravura is 313,348 bytes. The library ships a subset, MusicNotationGlyphs: Bravura cut to the glyphs alphaTab draws, 37,772 bytes. The drawing is the same.
+
+```js
+window.musicNotationOptions = {
+    tab: { font: 'subset' }
+}
+```
+
+- `'subset'` loads the file from jsDelivr, at the version of the tab bundle. Your policy then needs `https://cdn.jsdelivr.net` in `font-src`.
+- To serve it from your site, copy `MusicNotationGlyphs.woff2` from the `dist/font` folder of the `@dsebastien/music-notation` package, with its license (`MusicNotationGlyphs-OFL.txt`), and give its URL: `tab: { font: '/assets/fonts/MusicNotationGlyphs.woff2' }`.
+- The subset holds the glyphs of alphaTab 1.9.0, the version the tab bundle loads. With another version of alphaTab, use its full font: symbols added since 1.9.0 may be missing.
+
+#### alphaTab from your own site
+
+By default, the tab bundle loads alphaTab from jsDelivr. alphaTab then makes its sound engine (a worker) from a `blob:` address, so the policy needs `worker-src blob:`. Without it, the browser blocks the worker, and Play on a tab says "Can't play: the page blocked alphaTab's sound engine (its worker)". Diagrams that play through alphaTab's soundfont fall back to the light synthesizer.
+
+To drop `blob:`, serve alphaTab from a folder of your site:
+
+1. Copy three files from the `dist` folder of the `@coderline/alphatab` package, version 1.9.0, into that folder. Keep their paths:
+
+    ```bash
+    npm install --no-save @coderline/alphatab@1.9.0
+    DIST=node_modules/@coderline/alphatab/dist
+    DEST=public/assets/alphatab # the folder your site serves as /assets/alphatab/
+    mkdir -p "$DEST/font" "$DEST/soundfont"
+    cp "$DIST/alphaTab.min.js" "$DEST/"
+    cp "$DIST/font/Bravura.woff2" "$DEST/font/"
+    cp "$DIST/soundfont/sonivox.sf3" "$DEST/soundfont/"
+    ```
+
+2. Name the folder in the page options:
+
+    ```js
+    window.musicNotationOptions = {
+        tab: { alphaTab: '/assets/alphatab/' }
+    }
+    ```
+
+- The tab bundle loads alphaTab's script, its font and its soundfont from the folder, not from jsDelivr. A relative path reads against the page's address.
+- `tab: { font }` still chooses the font. With it, the folder doesn't need `font/Bravura.woff2`.
+- The sound engine starts from the folder's `alphaTab.min.js`, so `worker-src 'self'` is enough. The sound then plays through the audio worklet, the browser's current audio output, with no `blob:` worker.
+- The audio worklet needs a secure context: HTTPS, or `localhost`. On plain HTTP, alphaTab uses the older script processor output.
+- The folder must be on the page's origin. On another origin, the sound engine comes from a `blob:` address again.
+- This is for the tab bundle, which loads alphaTab's UMD build. Apps that bundle alphaTab's ES modules make their workers another way.
+
+#### The policy
+
+With the bundles, alphaTab and the music font all on your site (copy the two bundles from the `dist` folder of `@dsebastien/music-notation`, and set `CDN` in the loader to their folder), the policy is:
+
+```text
+Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; font-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'
+```
+
+| Directive                        | Why                                                                                                                                                         |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `script-src 'self'`              | The bundles, and alphaTab's `alphaTab.min.js`: the script, the file its sound engine starts from, and the module of the audio worklet.                      |
+| `worker-src 'self'`              | alphaTab's sound engine, a worker started from `alphaTab.min.js`.                                                                                           |
+| `connect-src 'self'`             | The soundfont, and the instrument files of `play.instruments`.                                                                                              |
+| `font-src 'self'`                | The music font of tabs and scores.                                                                                                                          |
+| `style-src 'self'`               | Your own stylesheets, and `music-notation.css` for older browsers. The library's and alphaTab's styles are constructed stylesheets, which it doesn't check. |
+| `style-src-attr 'unsafe-inline'` | The `style` attributes in alphaTab's SVG. Only for tabs and scores.                                                                                         |
+
+- If the bundles stay on jsDelivr, add `https://cdn.jsdelivr.net` to `script-src`.
+- With `tab: { font: 'subset' }`, add `https://cdn.jsdelivr.net` to `font-src`. With `play.instruments` on jsDelivr, add it to `connect-src`.
+
+When alphaTab stays on jsDelivr, its script, the module of the audio worklet, the font and the soundfont come from there, and its sound engine is a `blob:` worker:
+
+```text
+Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; worker-src blob:; connect-src 'self' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; style-src 'self'; style-src-attr 'unsafe-inline'
+```
+
+#### Not covered
+
+alphaTab's print preview (`printTab`, for apps) still adds its own `<style>` elements, which a strict `style-src` blocks.
 
 ### Light and dark
 

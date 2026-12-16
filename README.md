@@ -225,11 +225,11 @@ Add this to your site's `publish.js`. It loads the bundle only on pages that hav
 
 The bundle renders every block, now and as you navigate, and hides a block's source only once it rendered.
 
-The same bundles work on any other website, and the package in an app: see [Websites and apps](https://dsebastien.github.io/music-notation/websites-and-apps.html).
+The same bundles work on any other website, and the package in an app: see [Websites and apps](https://dsebastien.github.io/music-notation/websites-and-apps.html). Under a strict Content Security Policy, the bundles add their styles with no `<style>` element, and a site can serve alphaTab and a smaller music font from its own folder, with no `blob:` worker: see [A strict Content Security Policy](https://dsebastien.github.io/music-notation/websites-and-apps.html#a-strict-content-security-policy).
 
 ## Credits and licenses
 
-MIT. Built on [tonal](https://github.com/tonaljs/tonal) (MIT) for music theory and [chords-db](https://github.com/tombatossals/chords-db) (MIT) for guitar voicings. The `check` command bundles [linkedom](https://github.com/WebReflection/linkedom) (ISC) for the DOM in Node. Tabs and scores use [alphaTab](https://alphatab.net) (MPL-2.0), which the app passes in. The tab bundle loads it from jsDelivr.
+MIT. Built on [tonal](https://github.com/tonaljs/tonal) (MIT) for music theory and [chords-db](https://github.com/tombatossals/chords-db) (MIT) for guitar voicings. The `check` command bundles [linkedom](https://github.com/WebReflection/linkedom) (ISC) for the DOM in Node. Tabs and scores use [alphaTab](https://alphatab.net) (MPL-2.0), which the app passes in. The tab bundle loads it from jsDelivr, or from the site's own folder.
 
 ## News & support
 
