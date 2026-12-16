@@ -1,6 +1,6 @@
 # AGENTS.md
 
-`@dsebastien/music-notation`: parsers and renderers for music notation blocks (chord diagrams, keyboards, fretboards, ChordPro charts; tabs and scores with alphaTab in 0.5). Consumed by the Music Practice Obsidian plugin (`github.com/dsebastien/obsidian-music-practice`) through npm, and by Obsidian Publish sites through the browser bundle on jsDelivr.
+`@dsebastien/music-notation`: parsers and renderers for music notation blocks (chord diagrams, keyboards, fretboards, ChordPro charts; tabs and scores with alphaTab in 0.5). Consumed through npm by the Music Practice Obsidian plugin (`github.com/dsebastien/obsidian-music-practice`) and by the notes website (`github.com/dsebastien/dsebastien-website`, notes.dsebastien.net), and by Obsidian Publish sites through the browser bundle on jsDelivr.
 
 ## Session-start checklist
 
@@ -34,7 +34,7 @@
 
 1. Write the version's section in `CHANGELOG.md` (`## X.Y.Z (yyyy-mm-dd)`, plain language for users), commit, push, wait for CI to be green.
 2. `gh workflow run release.yml -f version=X.Y.Z`: bumps `package.json`, commits `chore(release): X.Y.Z` and tags locally, publishes to npm with provenance (trusted publishing, no token), then pushes the commit and tag and creates the GitHub release with the browser bundle. A failed publish leaves nothing on GitHub: fix and re-run.
-3. Publish sites pin the version in their `publish.js`: bump it there to roll out.
+3. Roll out to the consumers once npm has the version: the notes website pins the exact version in `apps/site/package.json` of `dsebastien/dsebastien-website` (bump it with its lockfile on a branch, so that its CI runs the music pages before the merge), and an Obsidian Publish site pins it in its `publish.js`.
 4. Bump this repo's own pins once npm has the version: the docs site (`docs/_includes/head_custom.html`, the exact `@X.Y.Z`: a range such as `@0.19` reached browsers late, through jsDelivr's and the browser's caches) and the loader examples (`VERSION` in `docs/publish.md`, `docs/websites-and-apps.md` and `README.md`). The site stayed on 0.14 through 0.15 and 0.16.
 5. Purge jsDelivr's cache of the range files (`@X.Y`, for sites that load a range), or browsers get the old release for up to 12 hours: jsDelivr keeps a compressed copy apart, and a plain `curl` sees the new version while browsers don't. `curl -s https://purge.jsdelivr.net/npm/@dsebastien/music-notation@X.Y/dist/<file>` for `music-notation.publish.min.js`, `music-notation.tab.min.js` and `music-notation.css`; check with `curl -sI -H 'Accept-Encoding: br' …` (`x-jsd-version`). Readers' browsers may keep a file 7 days (`max-age`).
 
