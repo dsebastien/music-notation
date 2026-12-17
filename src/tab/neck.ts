@@ -159,9 +159,13 @@ function* notesOf(track: TrackView, staff: number | null): Generator<NoteView> {
 
 /**
  * The frets a neck shows: 0 to the highest fret the staff plays, at least 5 (the inlays of 3 and
- * 5 give the hand its place), at most 24: a song in the first position stays large on a phone.
+ * 5 give the hand its place): a song in the first position stays large on a phone. A note above
+ * fret 24 (a 27-fret guitar) gets its frets drawn, where it is: the neck is that much longer for
+ * that track only (its dots about 11 % smaller at fret 27 than at 24), rather than a mark at the
+ * end that would show the note away from its place. 36 at most, the library's highest fret
+ * (`MAX_FRET`, not imported: it would bring the scales into the tab bundle); no instrument has more.
  */
-export const fretsOf = (highest: number): number => Math.min(24, Math.max(5, highest))
+export const fretsOf = (highest: number): number => Math.min(36, Math.max(5, highest))
 
 /** The keys a keyboard shows: whole octaves around the track's notes (C4 to B4 without notes). */
 export function keysOf(low: number, high: number): [number, number] {

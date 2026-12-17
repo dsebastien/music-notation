@@ -177,10 +177,23 @@ describe('what the neck draws for a track (#100)', () => {
         expect(piano).toMatchObject({ kind: 'keyboard', staff: null, keys: [48, 83] })
     })
 
-    it('shows at least 5 frets and at most 24, and whole octaves of keys', () => {
-        expect([0, 3, 5, 12, 24, 30].map(fretsOf)).toEqual([5, 5, 5, 12, 24, 24])
+    it('shows at least 5 frets, up to the highest played (36 at most), and whole octaves of keys', () => {
+        expect([0, 3, 5, 12, 24, 27, 36, 40].map(fretsOf)).toEqual([5, 5, 5, 12, 24, 27, 36, 36])
         expect(keysOf(62, 70)).toEqual([60, 71])
         expect(keysOf(Infinity, -Infinity)).toEqual([60, 71])
+    })
+
+    it('draws and lights a note above fret 24 where it is (fret 27)', async () => {
+        const stand = standIn('\\tempo 120\n.\n:4 12.1 27.1 24.2 r')
+        expect(neckTrackOf(stand.score.tracks[0] as never)!.frets).toBe(27)
+        const { neck, lit } = neckOn(stand)
+        neck.show(true)
+        expect(neck.el.querySelectorAll('.mn-live-cell[data-mn-string="1"]').length).toBe(28)
+        stand.start(0.005)
+        stand.state(PLAYING)
+        stand.position(Q + 5)
+        await wait(30)
+        expect(lit()).toEqual(['1:27'])
     })
 
     it('names its notes in every naming as withNaming does, without the chord reading', () => {
