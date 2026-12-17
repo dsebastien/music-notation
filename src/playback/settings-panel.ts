@@ -15,9 +15,10 @@
  * screen, and the bar closes the panel then. It only listens to its own document (popout
  * windows), and only while it is open.
  *
- * An app closes it too (#201): `close(false)`, which the tab's `closeSettings()` calls, or a click
- * on a button it put in the panel with `data-mn-close-settings` (`CLOSE_SETTINGS`), at any time
- * after the draw. Neither chooses a new place for the focus. When the focus was in the panel, the
+ * An app closes it too (#201): `close(false)`, which the tab's `closeSettings()` and
+ * `closePanels()` call, or a click on a button it put in the panel with `data-mn-close-settings`
+ * (`CLOSE_SETTINGS`), at any time after the draw; the attribute works the same in every panel made
+ * with `barPanel` (a tab's Tracks panel, #96) and closes the panel it sits in. Neither chooses a new place for the focus. When the focus was in the panel, the
  * browser drops it to the page's body (about a frame after the panel hides) unless the app moves
  * it, for example to the Settings button or to its own control.
  */
@@ -99,41 +100,46 @@ export const CLOSE_SETTINGS = 'data-mn-close-settings'
 const MARGIN = 8
 
 /**
- * A Settings button and its panel, in `doc` (the block's document), with the texts of `tr` (the
- * block's language, kept for what changes after the draw). `cls` is added to the button.
+ * A panel of a play bar opened by its button (the Settings panel, a tab's track mixer, #96): what
+ * every such panel does, written once. It opens above the bar (below when there is more room),
+ * within the block's width, and puts the focus on its first control; Escape, a press outside, the
+ * button again or the focus leaving close it, and the focus goes back to the button (or to the
+ * control that opened it, `open(from)`). It listens to its own document only, and only while
+ * open (popout windows).
  */
-export function settingsPanel(doc: Document, tr: Translator, cls?: string): SettingsPanel {
+export interface BarPanel {
+    isOpen: () => boolean
+    /**
+     * Opens it; `from` is the control that asked (another panel's row) when it is not the button:
+     * the focus goes back there on close.
+     */
+    open: (from?: HTMLElement) => void
+    /** Closes it; the focus goes back unless `focusBack` is false. */
+    close: (focusBack?: boolean) => void
+    /** The panel's controls that take the focus, in order. */
+    focusables: () => HTMLElement[]
+}
+
+/**
+ * Makes `panel` (put in the bar, after `button`) a panel of `button`: the dialog's role, the
+ * button's ARIA states, and the open and close handling. `opened` runs as it opens, before it is
+ * placed (to show its state again): `onOpen`.
+ */
+export function barPanel(
+    doc: Document,
+    button: HTMLButtonElement,
+    panel: HTMLElement,
+    label: string,
+    onOpen: () => void = () => {}
+): BarPanel {
     const win = doc.defaultView
-    const label = tr('playback.settings')
-    const button = html(doc, 'button', cls ? `mn-settings-button ${cls}` : 'mn-settings-button')
-    button.type = 'button'
-    button.append(icon(doc, 'settings'), html(doc, 'span', 'mn-settings-word', label))
     button.setAttribute('aria-haspopup', 'dialog')
     button.setAttribute('aria-expanded', 'false')
-    const panel = html(doc, 'div', 'mn-settings-panel')
     panel.id = uniqueId()
     panel.hidden = true
     panel.setAttribute('role', 'dialog')
     panel.setAttribute('aria-label', label)
     button.setAttribute('aria-controls', panel.id)
-    const plain = html(doc, 'div', 'mn-settings-rows')
-    const footer = html(doc, 'div', 'mn-settings-footer')
-    const reset = html(doc, 'button', 'mn-settings-reset', tr('playback.settings.reset'))
-    reset.type = 'button'
-    reset.title = tr('playback.settings.resetTitle')
-    footer.appendChild(reset)
-    panel.append(plain, footer)
-
-    const rows: (RowHooks & { show(): void })[] = []
-    const refresh = () => {
-        for (const row of rows) row.show()
-        const changed = rows.some((row) => row.changed())
-        button.classList.toggle('mn-settings-changed', changed)
-        const name = changed ? tr('playback.settings.changed') : label
-        button.title = name
-        button.setAttribute('aria-label', name)
-        reset.disabled = !changed
-    }
 
     const focusables = () =>
         [...panel.querySelectorAll<HTMLElement>('button, select, input, [tabindex]')].filter(
@@ -170,6 +176,8 @@ export function settingsPanel(doc: Document, tr: Translator, cls?: string): Sett
     }
 
     let opened = false
+    /** Where the focus goes back on close: the button, or the control that opened the panel. */
+    let back: HTMLElement = button
     /** A press outside the panel and its button closes it. */
     const outside = (event: Event) => {
         const target = event.target as Node | null
@@ -177,25 +185,30 @@ export function settingsPanel(doc: Document, tr: Translator, cls?: string): Sett
         // The focus was in the panel: back to the button, not to nowhere.
         close(panel.contains(doc.activeElement))
     }
-    const open = () => {
+    const open = (from?: HTMLElement) => {
         if (opened) return
         opened = true
+        back = from ?? button
         panel.hidden = false
         button.setAttribute('aria-expanded', 'true')
-        refresh()
+        onOpen()
         place()
         doc.addEventListener('pointerdown', outside, true)
         win?.addEventListener('resize', place)
         focusables()[0]?.focus({ preventScroll: true })
     }
-    function close(focusButton = true) {
+    function close(focusBack = true) {
         if (!opened) return
         opened = false
         panel.hidden = true
         button.setAttribute('aria-expanded', 'false')
         doc.removeEventListener('pointerdown', outside, true)
         win?.removeEventListener('resize', place)
-        if (focusButton) button.focus({ preventScroll: true })
+        // The button may be hidden (a narrow bar opens the panel from another one's row).
+        if (focusBack)
+            (back.isConnected && back.offsetParent !== null ? back : button).focus({
+                preventScroll: true
+            })
     }
     button.addEventListener('click', () => (opened ? close() : open()))
     const escape = (event: KeyboardEvent) => {
@@ -214,11 +227,10 @@ export function settingsPanel(doc: Document, tr: Translator, cls?: string): Sett
         if (!opened || !to || panel.contains(to) || to === button) return
         close(false)
     })
-    // A control of the caller's own (the view of a tab) changed something: the mark follows.
-    panel.addEventListener('click', () => refresh())
-    // A button of the app with `data-mn-close-settings` closes it (#201). On the way down
-    // (capture): an app's button often keeps its click to itself (an editor takes a click on a
-    // block as a wish to edit it), so it never comes back up to the panel.
+    // A button of the app with `data-mn-close-settings` closes the panel it sits in (#201; the
+    // Settings panel or a tab's Tracks panel, #96). On the way down (capture): an app's button
+    // often keeps its click to itself (an editor takes a click on a block as a wish to edit it),
+    // so it never comes back up to the panel.
     panel.addEventListener(
         'click',
         (event) => {
@@ -230,11 +242,46 @@ export function settingsPanel(doc: Document, tr: Translator, cls?: string): Sett
         },
         true
     )
+    return { isOpen: () => opened, open, close, focusables }
+}
+
+/**
+ * A Settings button and its panel, in `doc` (the block's document), with the texts of `tr` (the
+ * block's language, kept for what changes after the draw). `cls` is added to the button.
+ */
+export function settingsPanel(doc: Document, tr: Translator, cls?: string): SettingsPanel {
+    const label = tr('playback.settings')
+    const button = html(doc, 'button', cls ? `mn-settings-button ${cls}` : 'mn-settings-button')
+    button.type = 'button'
+    button.append(icon(doc, 'settings'), html(doc, 'span', 'mn-settings-word', label))
+    const panel = html(doc, 'div', 'mn-settings-panel')
+    const plain = html(doc, 'div', 'mn-settings-rows')
+    const footer = html(doc, 'div', 'mn-settings-footer')
+    const reset = html(doc, 'button', 'mn-settings-reset', tr('playback.settings.reset'))
+    reset.type = 'button'
+    reset.title = tr('playback.settings.resetTitle')
+    footer.appendChild(reset)
+    panel.append(plain, footer)
+
+    const rows: (RowHooks & { show(): void })[] = []
+    const refresh = () => {
+        for (const row of rows) row.show()
+        const changed = rows.some((row) => row.changed())
+        button.classList.toggle('mn-settings-changed', changed)
+        const name = changed ? tr('playback.settings.changed') : label
+        button.title = name
+        button.setAttribute('aria-label', name)
+        reset.disabled = !changed
+    }
+    const { isOpen, open, close, focusables } = barPanel(doc, button, panel, label, refresh)
+
+    // A control of the caller's own (the view of a tab) changed something: the mark follows.
+    panel.addEventListener('click', () => refresh())
     reset.addEventListener('click', () => {
         for (const row of rows) if (row.changed()) row.reset()
         refresh()
         // Reset is disabled now: the focus goes to the first row.
-        if (opened) focusables()[0]?.focus({ preventScroll: true })
+        if (isOpen()) focusables()[0]?.focus({ preventScroll: true })
     })
 
     /** A row with its label, named for screen readers by it. */
@@ -335,8 +382,8 @@ export function settingsPanel(doc: Document, tr: Translator, cls?: string): Sett
             return section(el)
         },
         refresh,
-        isOpen: () => opened,
-        open,
+        isOpen,
+        open: () => open(),
         close,
         destroy: () => close(false)
     }

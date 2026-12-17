@@ -9,6 +9,10 @@
 import { parseChord } from './chord-symbol.js'
 import { midiOf } from './pitch.js'
 import { currentLanguage, t } from '../i18n/translate.js'
+import { drawShown } from './shown.js'
+
+/** What a drawing shows (`shown.ts`), here too for the library's users. */
+export { shown } from './shown.js'
 
 export type Naming = 'letters' | 'solfege' | 'german'
 export const NAMINGS: readonly Naming[] = ['letters', 'solfege', 'german']
@@ -505,33 +509,24 @@ export function shownText(text: string, naming: Naming): string {
 }
 
 let current: Naming = 'letters'
-let verbatim: readonly string[] = []
+
+/** The naming of the drawing in progress: letters outside `withNaming`. */
+export const currentNaming = (): Naming => current
 
 /**
  * Draws under a naming: what `shown` gives inside `draw`. `titles` written by hand are never
  * rewritten (nor a name that starts with one). Letters again after, even on a throw.
  */
 export function withNaming<T>(naming: Naming, draw: () => T, titles: readonly string[] = []): T {
-    const before = [current, verbatim] as const
+    const before = current
     current = naming
-    verbatim = titles.filter(Boolean)
     try {
-        return draw()
+        return drawShown(
+            naming === 'letters' ? null : (text) => shownText(text, naming),
+            draw,
+            titles
+        )
     } finally {
-        ;[current, verbatim] = before
+        current = before
     }
-}
-
-/**
- * A text as the drawing in progress shows it (letters outside `withNaming`). A title written by
- * hand, or the start of a name that is one, stays as written.
- */
-export function shown(text: string): string {
-    if (current === 'letters' || !text) return text
-    for (const title of verbatim) {
-        if (text === title) return text
-        if (text.startsWith(`${title},`))
-            return title + shownText(text.slice(title.length), current)
-    }
-    return shownText(text, current)
 }

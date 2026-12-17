@@ -8,7 +8,7 @@
 import { t } from '../i18n/translate.js'
 import { shown } from '../theory/naming.js'
 import { html, svg, svgLabel, svgLine, svgRoot } from '../render/dom.js'
-import { parseTuning } from '../fretboard/tuning.js'
+import { parseTuning, unknownTuning } from '../fretboard/tuning.js'
 import type { RenderOptions } from '../blocks/renderers.js'
 import { countOf, formatStrum, parseStrum, type StrumPattern, type StrumSlot } from './pattern.js'
 import { strumVoicing } from './voicing.js'
@@ -259,8 +259,7 @@ export function renderStrum(
 export function renderStrumBlock(doc: Document, source: string, options: RenderOptions): Element {
     const pattern = parseStrum(source)
     const tuning = pattern.tuning ? parseTuning(pattern.tuning) : undefined
-    if (tuning === null)
-        throw new Error(t('strum.tuning.unknown', { tuning: pattern.tuning ?? '' }))
+    if (tuning === null) throw new Error(unknownTuning(pattern.tuning ?? ''))
     if (tuning && tuning.length > 12) throw new Error(t('strum.tuning.tooManyStrings'))
     // The app's bpm counts quarters: the same speed in the beat the pattern counts.
     const bpm = countedTempoOf(

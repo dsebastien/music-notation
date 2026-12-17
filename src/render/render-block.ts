@@ -65,7 +65,7 @@ import { parseFingers, parseFrets } from '../chord/guitar.js'
 import { smoothProgression, transition } from '../chord/transitions.js'
 import type { VoicingLookup } from '../voicings/index.js'
 import { inversionName, keyTriads, triadVoicings, type Triad } from '../chord/triads.js'
-import { parseTuning } from '../fretboard/tuning.js'
+import { parseTuning, unknownTuning } from '../fretboard/tuning.js'
 import { readChord, suggestChords } from '../theory/chord-name.js'
 
 export const LANGUAGES = Object.keys(RENDERERS) as NotationLanguage[]
@@ -618,7 +618,7 @@ function voicingParts(language: DiagramLanguage, source: string): string[] | nul
         throw new Error(t('render.voicings.instrument', { instrument }))
     }
     const tuning = tuningText ? parseTuning(tuningText) : null
-    if (tuningText && !tuning) throw new Error(t('render.tuning', { text: tuningText }))
+    if (tuningText && !tuning) throw new Error(unknownTuning(tuningText))
     const count = tuning?.length ?? 6
     if (count > MAX_GENERATED_STRINGS) {
         throw new Error(t('render.voicings.maxStrings', { max: MAX_GENERATED_STRINGS }))
@@ -745,7 +745,7 @@ function triadParts(language: DiagramLanguage, source: string): string[] | null 
     }
     const tuningText = fields.get('tuning')
     const tuning = tuningText ? parseTuning(tuningText) : null
-    if (tuningText && !tuning) throw new Error(t('render.tuning', { text: tuningText }))
+    if (tuningText && !tuning) throw new Error(unknownTuning(tuningText))
     const count = tuning?.length ?? 6
     const strings = parseStrings(value, count)
     const sorted = [...strings].sort((a, b) => a - b)
@@ -904,7 +904,7 @@ function transitionParts(
         )
     const tuningText = fields.get('tuning')
     const tuning = tuningText ? parseTuning(tuningText) : null
-    if (tuningText && !tuning) throw new Error(t('render.tuning', { text: tuningText }))
+    if (tuningText && !tuning) throw new Error(unknownTuning(tuningText))
     const count = tuning?.length ?? 6
     if (count > MAX_GENERATED_STRINGS) {
         throw new Error(t('render.transitions.maxStrings', { max: MAX_GENERATED_STRINGS }))

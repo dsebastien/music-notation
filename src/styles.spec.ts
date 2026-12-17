@@ -221,7 +221,14 @@ const ACCENTS: [string, number[]][] = [
     ['near black', hex('#111111')],
     ['near white', hex('#f5f5f5')],
     ['blue', hex('#0000ff')],
-    ['cyan', hex('#00ffff')]
+    ['cyan', hex('#00ffff')],
+    // #100: the neck's lit notes take a fill of their own from the accent.
+    ['lime', hex('#a3e635')],
+    ['magenta', hex('#d6336c')],
+    ['grey', hex('#868e96')],
+    ['navy', hex('#1b2a4a')],
+    ['brown', hex('#8b5a2b')],
+    ['pale blue', hex('#a5d8ff')]
 ]
 
 /**
@@ -477,5 +484,78 @@ describe('the container of the tab bar (#185)', () => {
             area.some(([, body]) => /container\s*:\s*mn-tab\s*\/\s*inline-size/.test(body))
         ).toBe(true)
         expect(STYLES).toContain('@container mn-tab (max-width: 520px)')
+    })
+})
+
+describe('the neck that follows the music (#100): lit notes in any accent', () => {
+    const RELATIVE = 'color: oklch(from red l c h)'
+    const NECK = '.mn-tab .mn-neck'
+    const fillOf = (property: string, accent: number[]) =>
+        paint(valueOf(NECK, property, RELATIVE)!, accent, WHITE)
+
+    it('holds both fills in bands under relative colors, after a share of black, after the accent', () => {
+        for (const property of ['--mn-play-fill', '--mn-live-fill']) {
+            expect(valueOf(NECK, property)).toBe('var(--mn-accent)')
+            expect(valueOf(NECK, property, 'color: color-mix(in srgb, red 50%, blue)')).toMatch(
+                /^color-mix\(in srgb, var\(--mn-accent\) \d+%, #000\)$/
+            )
+            expect(valueOf(NECK, property, RELATIVE)).toMatch(
+                /^oklch\(from var\(--mn-accent\) clamp\(/
+            )
+        }
+        // The neck's ring of where the play is uses the bar's own fill.
+        expect(valueOf(NECK, '--mn-play-fill', RELATIVE)).toBe(
+            valueOf('.mn-play', '--mn-play-fill', RELATIVE)
+        )
+    })
+
+    it("keeps 4.5:1 for a lit note's white name with every accent", () => {
+        expect(valueOf('.mn-svg .mn-live-now .mn-live-dot', 'fill')).toBe('var(--mn-live-fill)')
+        expect(valueOf('.mn-svg .mn-live-now .mn-dot-text', 'fill')).toBe('#fff')
+        for (const [name, accent] of ACCENTS) {
+            const ratio = contrast(WHITE, fillOf('--mn-live-fill', accent))
+            expect({ name, ok: ratio >= 4.5 }).toEqual({ name, ok: true })
+        }
+    })
+
+    it("keeps 4.5:1 for a lit note's white name with every accent without relative colors too", () => {
+        // A browser with color-mix but no relative colors (Safari before 18, Firefox before
+        // 128) takes a share of black: the name on a lit dot (and a lit key) keeps 4.5:1 there.
+        const MIX = 'color: color-mix(in srgb, red 50%, blue)'
+        expect(valueOf('.mn-svg .mn-key-white.mn-live-now', 'fill')).toBe('var(--mn-live-fill)')
+        for (const [name, accent] of ACCENTS) {
+            const fill = paint(valueOf(NECK, '--mn-live-fill', MIX)!, accent, WHITE)
+            const ratio = Math.round(contrast(WHITE, fill) * 100) / 100
+            expect({ name, ok: ratio >= 4.5 }).toEqual({ name, ok: true })
+        }
+    })
+
+    it('sets every mark apart from the neck at 3:1, light, dark and black, with every accent', () => {
+        // A lit note: its ring in the text color. Where the play is and the bar: a ring of the
+        // bar's fill (Play's, 3:1 against the page with any accent).
+        expect(valueOf('.mn-svg .mn-live-now .mn-live-dot', 'stroke')).toBe('var(--mn-fg)')
+        expect(valueOf('.mn-svg .mn-live-at .mn-live-dot', 'stroke')).toBe('var(--mn-play-fill)')
+        expect(valueOf('.mn-svg .mn-live-bar .mn-live-dot', 'stroke')).toBe('var(--mn-play-fill)')
+        expect(valueOf('.mn-svg .mn-live-cell .mn-dot-text', 'fill')).toBe('var(--mn-fg)')
+        for (const { name: bar, bar: page, fg } of BARS) {
+            expect({ bar, ring: contrast(fg, page) >= 3 }).toEqual({ bar, ring: true })
+            for (const [name, accent] of ACCENTS) {
+                const ring = contrast(fillOf('--mn-play-fill', accent), page)
+                expect({ name, bar, ok: ring >= 3 }).toEqual({ name, bar, ok: true })
+            }
+        }
+    })
+
+    it('hides every mark until a class lights it, and stops the attack mark without motion', () => {
+        expect(valueOf('.mn-svg .mn-live-cell', 'display')).toBe('none')
+        expect(valueOf('.mn-svg .mn-live-cell.mn-live-now', 'display')).toBe('inline')
+        expect(STYLES).toContain('@media (prefers-reduced-motion: reduce)')
+        expect(
+            valueOf(
+                '.mn-svg .mn-live-now.mn-live-hit-a .mn-live-dot',
+                'animation',
+                'prefers-reduced-motion'
+            )
+        ).toBe('none')
     })
 })

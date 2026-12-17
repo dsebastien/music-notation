@@ -31,7 +31,10 @@ const SAME_IN_BOTH = new Set<string>([
     'playback.copy.bar',
     'tab.player.pause',
     'tab.view.whatTab',
-    'tab.tempo.group'
+    'tab.tempo.group',
+    'tab.mixer.row',
+    'tab.instrument.piano',
+    'tab.instrument.ensemble'
 ])
 
 describe('catalog', () => {
