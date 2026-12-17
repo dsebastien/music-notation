@@ -418,19 +418,20 @@ export function trackMixer(
         const shows = tracks.map((t, i) => {
             const row = html(doc, 'div', 'mn-mixer-row')
             row.setAttribute('role', 'group')
-            row.setAttribute(
-                'aria-label',
-                t.instrument
-                    ? tr('tab.mixer.row', { name: t.name, instrument: t.instrument })
-                    : t.name
-            )
+            const rowLabel = t.instrument
+                ? tr('tab.mixer.row', { name: t.name, instrument: t.instrument })
+                : t.name
+            row.setAttribute('aria-label', rowLabel)
             const head = html(doc, 'div', 'mn-mixer-head')
             const name = html(doc, 'button', 'mn-mixer-name')
             name.type = 'button'
-            name.append(
-                html(doc, 'span', 'mn-mixer-track', t.name),
-                html(doc, 'span', 'mn-mixer-instrument', t.instrument)
-            )
+            // "Not heard" in words under the name, not by the dimming alone; the row's name says
+            // it to a screen reader (the button's own name is what it does).
+            const silent = html(doc, 'span', 'mn-mixer-state', tr('tab.mixer.notHeard'))
+            silent.hidden = true
+            const detail = html(doc, 'span', 'mn-mixer-detail')
+            detail.append(html(doc, 'span', 'mn-mixer-instrument', t.instrument), silent)
+            name.append(html(doc, 'span', 'mn-mixer-track', t.name), detail)
             const pickLabel = tr('tab.mixer.pick', { name: t.name })
             name.title = pickLabel
             name.setAttribute('aria-label', pickLabel)
@@ -521,7 +522,13 @@ export function trackMixer(
                 playAlongButton.title = alongLabel
                 playAlongButton.setAttribute('aria-label', alongLabel)
                 level.show(percent(t.level))
-                row.classList.toggle('mn-mixer-silent', !heard(i))
+                const notHeard = !heard(i)
+                row.classList.toggle('mn-mixer-silent', notHeard)
+                silent.hidden = !notHeard
+                row.setAttribute(
+                    'aria-label',
+                    notHeard ? tr('tab.mixer.rowNotHeard', { row: rowLabel }) : rowLabel
+                )
             }
         })
         const mark = button

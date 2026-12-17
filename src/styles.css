@@ -1795,6 +1795,29 @@
     opacity: 0.75;
 }
 
+/* The instrument, then "Not heard" in words (not the dimming alone), on the line under the name. */
+.mn-mixer-detail {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.4em;
+    align-items: baseline;
+}
+
+.mn-mixer-state {
+    font-size: 0.9em;
+    font-style: italic;
+    font-weight: 600;
+}
+
+.mn-mixer-state[hidden] {
+    display: none;
+}
+
+.mn-mixer-instrument:not(:empty) + .mn-mixer-state::before {
+    content: '· ';
+    font-weight: 400;
+}
+
 .mn-mixer-buttons {
     display: inline-flex;
     flex: none;

@@ -1243,7 +1243,7 @@ A song with several tracks (a guitar, a bass, drums) has a **Tracks** button on 
 - The level, 0 to 100 % of the track's own volume: a quieter drum track, for example.
 - A click on a track's name draws that track alone (a bass track draws as a 4-string tab). The other tracks still play.
 
-You can set it all before the first Play: nothing loads until then, and the first Play starts with what you chose. A dot on the **Tracks** button shows that a track differs from the block's own, and **Reset** in the panel goes back to it. The **Reset** of **Settings** doesn't change the tracks. A track that is not heard is dimmed in the panel. The panel works with the keyboard (Tab, Space or Enter, Escape closes it), a screen reader and a touch screen, as the Settings panel does.
+You can set it all before the first Play: nothing loads until then, and the first Play starts with what you chose. A dot on the **Tracks** button shows that a track differs from the block's own, and **Reset** in the panel goes back to it. The **Reset** of **Settings** doesn't change the tracks. A track that is not heard (muted, or another track is in solo) says **Not heard** under its name and is dimmed; a screen reader hears it in the row's name. The panel works with the keyboard (Tab, Space or Enter, Escape closes it), a screen reader and a touch screen, as the Settings panel does.
 
 `mute:` and `solo:` keep a start in the note: the tracks, from 1, as `tracks:` writes them. `tracks:` chooses the tracks drawn at the start.
 
@@ -1253,7 +1253,7 @@ mute: 1
 file: [[Song.gp]]
 ```
 
-This draws the guitar of track 1 and mutes it: you play it, the band plays the rest. A wrong value shows a message above the music, which is still drawn: `mute: use track numbers from 1, such as 2 3, got "bass"`, or `solo: this score has tracks 1 to 3, got "5"`. On top of a text tab pasted from the web, a line such as `Solo:` or `Solo: (bars 9-16)` stays the label of that part of the tab. A track muted or in solo in a Guitar Pro file starts that way too.
+This draws the guitar of track 1 and mutes it: you play it, the band plays the rest. A wrong value shows a message above the music, which is still drawn: `mute: use track numbers from 1, such as 2 3, got "bass"`, or `solo: this score has tracks 1 to 3, got "5"`. On top of a text tab pasted from the web, a line such as `Solo:` or `Solo: (bars 9-16)` stays the label of that part of the tab. A track muted or in solo in a Guitar Pro file starts that way too. When `mute:` and `solo:` name the same track, mute wins: that track is silent, with no message. It is still in solo, so the tracks that are not in solo stay silent too.
 
 When two tracks of a file share their sound channels, a change to one changes the other too: the player can't tell them apart.
 

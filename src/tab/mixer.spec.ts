@@ -477,6 +477,57 @@ describe('trackMixer (#96)', () => {
         expect(calls).toEqual([])
     })
 
+    it('lets mute win when mute: and solo: name the same track: silent, with no message', () => {
+        const { api, calls } = standIn()
+        const lines = { tracks: null, mute: [2], solo: [2] }
+        const { mixer } = mixerOn(api, lines)
+        expect(mixerProblems(lines, 3, translatorFor('en'))).toEqual([])
+        // Muted and in solo: not heard; its solo still keeps the others silent.
+        expect(mixer.state().tracks.map((t) => [t.muted, t.solo, t.heard])).toEqual([
+            [false, false, false],
+            [true, true, false],
+            [false, false, false]
+        ])
+        start(api)
+        // Both flags reach alphaTab, whose synthesizer silences a muted channel, solo or not.
+        expect(calls).toContainEqual(['mute', [1], true])
+        expect(calls).toContainEqual(['solo', [1], true])
+    })
+
+    it('says in words, not by color alone, that a track is not heard', () => {
+        const { api } = standIn()
+        const { control, rows } = mixerOn(api)
+        const said = () => rows().map((r) => r.getAttribute('aria-label'))
+        const shown = () =>
+            rows().map((r) => {
+                const state = r.querySelector<HTMLElement>('.mn-mixer-state')!
+                return state.hidden ? '' : state.textContent
+            })
+        expect(said()).toEqual([
+            'Lead guitar, Electric guitar, clean',
+            'Bass, Electric bass, finger',
+            'Drums, Drums'
+        ])
+        expect(shown()).toEqual(['', '', ''])
+        control(1, 'mn-mixer-mute').click()
+        expect(said()[1]).toBe('Bass, Electric bass, finger, not heard')
+        expect(shown()).toEqual(['', 'Not heard', ''])
+        control(2, 'mn-mixer-solo').click()
+        expect(said()).toEqual([
+            'Lead guitar, Electric guitar, clean, not heard',
+            'Bass, Electric bass, finger, not heard',
+            'Drums, Drums'
+        ])
+        expect(shown()).toEqual(['Not heard', 'Not heard', ''])
+        expect(rows()[0]!.classList.contains('mn-mixer-silent')).toBe(true)
+        // In French.
+        const fr = mixerOn(standIn().api, { tracks: null, mute: [1], solo: null }, 'fr')
+        expect(fr.rows()[0]!.getAttribute('aria-label')).toBe(
+            'Lead guitar, Guitare électrique, son clair, inaudible'
+        )
+        expect(fr.rows()[0]!.querySelector('.mn-mixer-state')!.textContent).toBe('Inaudible')
+    })
+
     it('marks its button while a track differs from the block, and Reset goes back', () => {
         const { api, calls } = standIn()
         const { mixer, control } = mixerOn(api, { tracks: null, mute: [3], solo: null })

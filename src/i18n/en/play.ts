@@ -139,6 +139,8 @@ export const enPlay = {
     'tab.mixer.along': 'Play along: mute {name}, hear the others',
     'tab.mixer.alongBack': 'Stop playing along: {name} and the others back as before',
     'tab.mixer.alongOff': 'Stop playing along: hear {name} again',
+    'tab.mixer.notHeard': 'Not heard',
+    'tab.mixer.rowNotHeard': '{row}, not heard',
     'tab.mixer.level': 'Level of {name}',
     'tab.instrument.drums': 'Drums',
     'tab.instrument.voice': 'Voice',
