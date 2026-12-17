@@ -18,6 +18,7 @@ import {
     type PlayHandle,
     type Sound
 } from '../playback/player.js'
+import { withClickSound, type ClickSound } from '../playback/click.js'
 import { sawStart, startsReported } from '../playback/follow.js'
 import { followVolume } from '../playback/live-volume.js'
 import {
@@ -197,7 +198,8 @@ export function strumEvents(
                 time: b * beat,
                 duration: CLICK.duration,
                 velocity: b === 0 ? 115 : b % perPulse === 0 ? 95 : 75,
-                kind: 'click'
+                kind: 'click',
+                countIn: true
             })
         start = score.beatsPerBar * beat
     }
@@ -433,6 +435,11 @@ export interface PlayStrumOptions {
     loop?: boolean
     /** The light synthesizer of `window` by default. */
     player?: NotePlayer
+    /**
+     * The app's click (#212), in place of the library's tick for the count-in and the clicks:
+     * see `PlayOptions.clickSound`.
+     */
+    clickSound?: ClickSound
     /** The window to play in (popouts have their own); the global one by default. */
     window?: Window
     sound?: Sound
@@ -473,7 +480,8 @@ export function playStrum(
             symbol === GIVEN && fixed ? fixed : strumVoicing(symbol, tuning, options.voicings)
     )
     const win = options.window ?? (typeof window === 'undefined' ? undefined : window)
-    const player = options.player ?? (win ? lightPlayer(win) : null)
+    const chosen = options.player ?? (win ? lightPlayer(win) : null)
+    const player = chosen && withClickSound(chosen, options.clickSound)
     if (!player) throw new Error('playStrum needs a player or a window')
     const settings: StrumSettings = {
         bpm: tempoOf(options.bpm ?? parsed.tempo, parsed.compound),

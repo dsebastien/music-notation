@@ -94,7 +94,13 @@ export function barPlayer(wrap: Element, win: Window, options: PlayOptions): Not
     const chosen = playerFor(here, options, wrap)
     return {
         reportsStart: startsReported(chosen),
-        play(events: NoteEvent[], opts: Parameters<NotePlayer['play']>[1]) {
+        play(events: NoteEvent[], asked: Parameters<NotePlayer['play']>[1]) {
+            // The app's click (#212), when it gives one and the pass has clicks.
+            const clickSound = options.clickSound
+            const opts =
+                typeof clickSound === 'function' && events.some((e) => e.kind === 'click')
+                    ? { ...asked, clickSound }
+                    : asked
             const onStart = opts.onStart
             const given = onStart
                 ? {

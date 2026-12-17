@@ -6,6 +6,7 @@
 
 import { DEFAULT_GUITAR_TONE, type GuitarTone } from './guitar-tone.js'
 import { ampFor, outputFor, type PlayEffects } from './effects.js'
+import { handClicks, type ClickSound } from './click.js'
 
 export type Sound = 'guitar' | 'piano'
 
@@ -23,6 +24,8 @@ export interface NoteEvent {
      * don't know it play the note as written (short).
      */
     kind?: 'muted' | 'click'
+    /** A click of the count-in (#212), for an app's click sound (`clickSound`). */
+    countIn?: boolean
 }
 
 export interface PlayHandle {
@@ -54,6 +57,12 @@ export interface NotePlayer {
              * default. A player that doesn't know them plays as it always did.
              */
             effects?: PlayEffects
+            /**
+             * The app's click (#212): called for each `click` event in place of the player's
+             * tick, with the time on the clock the notes play on. A player that doesn't know it
+             * plays its own tick.
+             */
+            clickSound?: ClickSound
         }
     ): PlayHandle
     /**
@@ -512,7 +521,7 @@ export function lightPlayer(win: Window, random: () => number = Math.random): No
     }
     return {
         reportsStart: true,
-        play(events, { sound, volume, onEnd, onStart, guitar, effects }) {
+        play(events, { sound, volume, onEnd, onStart, guitar, effects, clickSound }) {
             const ctx = contextFor(win)
             if (!ctx || !events.length) return { stop() {} }
             const tone = guitar ?? DEFAULT_GUITAR_TONE
@@ -535,11 +544,17 @@ export function lightPlayer(win: Window, random: () => number = Math.random): No
             gain.gain.value = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 0.8
             const letGo = sendOut(ctx, gain, sound === 'guitar' ? tone : null, effects)
             const start = ctx.currentTime + 0.05
-            const sources = events.map((e, i) => {
+            // The app's clicks (#212), on this clock and into this play's volume; the library's
+            // tick for those it couldn't take.
+            const mine = clickSound ? handClicks(events, clickSound, ctx, gain, start) : null
+            const sources = events.flatMap((e, i) => {
+                if (mine && e.kind === 'click' && !mine.has(e)) return []
                 if (e.kind)
-                    return percussive(ctx, gain, e, start, sound, (c, m) =>
-                        stringBuffer(c, m, 0, tone)
-                    )
+                    return [
+                        percussive(ctx, gain, e, start, sound, (c, m) =>
+                            stringBuffer(c, m, 0, tone)
+                        )
+                    ]
                 const touch = touches[i]!
                 const at = start + e.time
                 const end = at + e.duration
@@ -577,7 +592,7 @@ export function lightPlayer(win: Window, random: () => number = Math.random): No
                 source.connect(env)
                 source.start(at)
                 source.stop(Math.max(at + 0.006, end) + release)
-                return source
+                return [source]
             })
             const finish = () => letGo()
             let stopped = false

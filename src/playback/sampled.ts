@@ -19,6 +19,7 @@ import {
     type PlayHandle,
     type Sound
 } from './player.js'
+import { handClicks } from './click.js'
 import { readSoundfont, regionsFor, type Region, type SoundPreset } from './soundfont.js'
 import { DEFAULT_GUITAR_TONE, GUITAR_PROGRAMS, type GuitarTone } from './guitar-tone.js'
 
@@ -249,11 +250,15 @@ export function sampledPlayer(
     }
     return {
         reportsStart: true,
-        play(events, { sound: instrument, volume, onEnd, onStart, guitar, effects }) {
+        play(events, { sound: instrument, volume, onEnd, onStart, guitar, effects, clickSound }) {
             const ctx = contextOf()
             const tone = guitar ?? DEFAULT_GUITAR_TONE
-            // The fallback plays the same guitar, in the same room.
-            const same = { ...(guitar ? { guitar } : {}), ...(effects ? { effects } : {}) }
+            // The fallback plays the same guitar, in the same room, with the app's click.
+            const same = {
+                ...(guitar ? { guitar } : {}),
+                ...(effects ? { effects } : {}),
+                ...(clickSound ? { clickSound } : {})
+            }
             if (!ctx)
                 return fallback.play(events, {
                     sound: instrument,
@@ -288,7 +293,11 @@ export function sampledPlayer(
                 const start = ctx.currentTime + 0.05
                 const sources: AudioBufferSourceNode[] = []
                 let tail = 0
+                // The app's clicks (#212), on this clock and into this play's volume; the kit's
+                // click for those it couldn't take.
+                const mine = clickSound ? handClicks(events, clickSound, ctx, master, start) : null
                 for (const e of events) {
+                    if (mine && e.kind === 'click' && !mine.has(e)) continue
                     const kind = kindOf(e, instrument, tone)
                     const voice = byKind.get(kind)!
                     const velocity =

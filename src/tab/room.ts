@@ -42,6 +42,11 @@ export interface RoomOf {
     effects: () => PlayEffects | null | undefined
     /** The one guitar that plays (the diagrams' player); none for a score with its own tracks. */
     guitar?: () => GuitarTone | null | undefined
+    /**
+     * alphaTab is connecting the output node of a play to `entry` (#212), right after making it.
+     * Only when the context's `destination` could be taken.
+     */
+    connected?: (entry: AudioNode) => void
 }
 
 /** When to look for alphaTab's node after it says it plays (ms): it makes the node a bit later. */
@@ -151,7 +156,16 @@ export function throughRoom(
     const take = (): boolean => {
         const ctx = contextOf(api.player)
         if (!ctx) return false
-        const entry = (speakers: AudioNode) => entryFor(ctx, speakers)
+        const entry = (speakers: AudioNode) => {
+            const node = entryFor(ctx, speakers)
+            // alphaTab made its output node for a new play (#212): it connects it now.
+            try {
+                room.connected?.(node)
+            } catch {
+                // The sound goes on.
+            }
+            return node
+        }
         const had = taken.get(ctx)
         if (had) {
             // A context two players share: the last one to play answers for it.

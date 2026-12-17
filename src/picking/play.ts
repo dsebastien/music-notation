@@ -9,6 +9,7 @@ import { STANDARD_TUNING } from '../chord/guitar.js'
 import { parseTuning } from '../fretboard/tuning.js'
 import type { VoicingLookup } from '../voicings/index.js'
 import { lightPlayer, type NoteEvent, type NotePlayer, type Sound } from '../playback/player.js'
+import { withClickSound, type ClickSound } from '../playback/click.js'
 import { startsReported, START_WAIT } from '../playback/follow.js'
 import {
     followTimes,
@@ -138,7 +139,9 @@ export function pickingEvents(score: PickingScore, options: PickingEventOptions 
             velocity: loud
                 ? { first: 115, beat: 95, other: 75 }[level]
                 : { first: 92, beat: 76, other: 62 }[level],
-            kind: 'click'
+            kind: 'click',
+            // The count-in's clicks are the loud ones (#212).
+            ...(loud ? { countIn: true } : {})
         })
     }
     let start = 0
@@ -216,6 +219,11 @@ export interface PlayPickingOptions {
     click?: boolean
     /** The light synthesizer of `window` by default. */
     player?: NotePlayer
+    /**
+     * The app's click (#212), in place of the library's tick for the count-in and the clicks:
+     * see `PlayOptions.clickSound`.
+     */
+    clickSound?: ClickSound
     window?: Window
     sound?: Sound
     /** 0 to 1, 0.8 by default. */
@@ -251,7 +259,8 @@ export function playPicking(
         tuning
     })
     const win = options.window ?? (typeof window === 'undefined' ? undefined : window)
-    const player = options.player ?? (win ? lightPlayer(win) : null)
+    const chosen = options.player ?? (win ? lightPlayer(win) : null)
+    const player = chosen && withClickSound(chosen, options.clickSound)
     if (!player) throw new Error('playPicking needs a player or a window')
     const settings: ProgressionSettings = {
         bpm: tempoOf(options.bpm ?? parsed.tempo, parsed.compound),

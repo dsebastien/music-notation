@@ -444,3 +444,28 @@ describe('a loop inside the decoded sample (#128)', () => {
         expect(s.loopEnd).toBeCloseTo(0.19)
     })
 })
+
+describe("the sample player with the app's click (#212)", () => {
+    it("gives the app each click on its clock, into the play's volume, and plays no kit click", async () => {
+        const { ctx, log } = fakeContext()
+        const { source } = folder()
+        const got: { time: number; kind: string; destination: unknown }[] = []
+        const player = sampledPlayer(window, source, fallback().player, { context: () => ctx })
+        player.play(
+            [
+                { midi: 52, time: 0, duration: 0.04, kind: 'muted' },
+                { midi: 88, time: 0, duration: 0.05, kind: 'click', countIn: true },
+                { midi: 84, time: 0.5, duration: 0.05, kind: 'click' }
+            ],
+            { sound: 'guitar', volume: 0.8, clickSound: (c) => got.push(c) }
+        )
+        await wait()
+        // The muted string only; the play's master gain is the first gain made.
+        expect(log.sources.length).toBe(1)
+        expect(got.map((c) => [c.kind, c.time])).toEqual([
+            ['count', 10.05],
+            ['beat', 10.55]
+        ])
+        expect(got[0]!.destination).toBe(log.gains[0])
+    })
+})
