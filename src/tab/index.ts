@@ -996,7 +996,12 @@ export function renderTab(
                         )
                         unbar = bar.destroy
                         speedOf = bar.speed
-                        el.appendChild(bar.bar)
+                        // In a full-width area of its own, the container its narrow rules read
+                        // (#185): the block itself can't be one, its width would no longer come
+                        // from the score (0 px in a parent sized by its content).
+                        const area = html(doc, 'div', 'mn-tab-bar-area')
+                        area.appendChild(bar.bar)
+                        el.appendChild(area)
                         const played = bar
                         // The options you rarely change, in words, in a panel (#185): the view,
                         // Note names, Follow the music and Count-in. The bar keeps what you use

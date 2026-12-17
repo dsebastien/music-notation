@@ -914,6 +914,21 @@ describe('the tab and score bar looks and works like the other bars (#82)', () =
         result.destroy()
     })
 
+    it("sits alone in a full-width area of the block, the container its narrow rules read (#185): the block's width still comes from the score", async () => {
+        const h = host()
+        const result = renderTab('tab', ':4 3.3', h, { alphaTab: fakeAlphaTab(), assets })
+        await result.ready
+        const bar = h.querySelector<HTMLElement>('.mn-tab-bar')!
+        const area = bar.parentElement!
+        expect(area.classList.contains('mn-tab-bar-area')).toBe(true)
+        expect(area.parentElement).toBe(result.el)
+        expect([...area.children]).toEqual([bar])
+        // The panel and the app's buttons stay in the bar.
+        expect(bar.querySelector('.mn-settings-panel')).not.toBeNull()
+        expect(bar.querySelector('.mn-tab-views')).not.toBeNull()
+        result.destroy()
+    })
+
     it("plays at the app's volume, and follows it while it plays", async () => {
         const mod = fakeAlphaTab()
         const made: { masterVolume: number; player: unknown; playerReady: { fire(): void } }[] = []
