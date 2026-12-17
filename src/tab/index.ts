@@ -610,6 +610,13 @@ export interface TabResult {
      */
     closeSettings(): void
     /**
+     * Closes whichever panel of the player bar is open (#96): the Settings panel or the Tracks
+     * panel of the track mixer, as `closeSettings()` does (no new place for the focus). Does
+     * nothing when both are closed, before the bar is drawn, without a bar, and after `destroy`.
+     * `closeSettings()` keeps to the Settings panel.
+     */
+    closePanels(): void
+    /**
      * Gives the focus to the Settings button of the player bar (#201): for an app that draws the
      * block again after **Keep this view** (`onKeepView`), on the new block once `ready`. True
      * when the button has the focus; false before the bar is drawn, without a bar, after
@@ -1449,6 +1456,10 @@ export function renderTab(
         speed: () => speedOf(),
         // The panel's own close, without sending the focus to the button: the app moves it.
         closeSettings: () => panelOf?.close(false),
+        closePanels() {
+            panelOf?.close(false)
+            mixerOf?.close(false)
+        },
         focusSettings() {
             const button = panelOf?.button
             if (gone || !button?.isConnected) return false

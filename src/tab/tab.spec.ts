@@ -1994,6 +1994,90 @@ describe('renderTab, the track mixer (#96)', () => {
         tex.done()
     })
 
+    it('closePanels() closes whichever panel of the bar is open; closeSettings() keeps to Settings', async () => {
+        const block = await draw(BAND)
+        const { h, result, q } = block
+        const tracks = q<HTMLButtonElement>('.mn-tab-tracks')!
+        const mixerPanel = q<HTMLElement>('.mn-mixer-panel')!
+        const settings = q<HTMLButtonElement>('.mn-tab-bar .mn-settings-button')!
+        const settingsPanel = q<HTMLElement>('.mn-settings-panel:not(.mn-mixer-panel)')!
+        // closeSettings() keeps its meaning: the Tracks panel stays open.
+        tracks.click()
+        result.closeSettings()
+        expect(mixerPanel.hidden).toBe(false)
+        result.closePanels()
+        expect(mixerPanel.hidden).toBe(true)
+        expect(tracks.getAttribute('aria-expanded')).toBe('false')
+        // No new place for the focus, as closeSettings().
+        expect(document.activeElement === tracks).toBe(false)
+        settings.click()
+        result.closePanels()
+        expect(settingsPanel.hidden).toBe(true)
+        expect(document.activeElement === settings).toBe(false)
+        // Both closed: nothing changes, the focus stays where the app put it.
+        const own = h.appendChild(document.createElement('button'))
+        own.focus()
+        result.closePanels()
+        expect(document.activeElement === own).toBe(true)
+        // They open again as before.
+        tracks.click()
+        expect(mixerPanel.hidden).toBe(false)
+        block.done()
+        expect(() => result.closePanels()).not.toThrow()
+    })
+
+    it('closePanels() does nothing without a bar, before the draw, for one track or after destroy', async () => {
+        const none = await draw(BAND, { player: false })
+        expect(() => none.result.closePanels()).not.toThrow()
+        none.done()
+        const one = await draw(':4 3.3')
+        one.q<HTMLButtonElement>('.mn-tab-bar .mn-settings-button')!.click()
+        one.result.closePanels()
+        expect(one.q<HTMLElement>('.mn-settings-panel')!.hidden).toBe(true)
+        one.done()
+        const h = document.createElement('div')
+        document.body.appendChild(h)
+        const early = renderTab('tab', BAND, h, { alphaTab: fakeAlphaTab(), assets })
+        expect(() => early.closePanels()).not.toThrow()
+        early.destroy()
+        expect(() => early.closePanels()).not.toThrow()
+        h.remove()
+        const empty = renderTab('tab', '  ', h, { alphaTab: fakeAlphaTab(), assets })
+        expect(() => empty.closePanels()).not.toThrow()
+        empty.destroy()
+    })
+
+    it('closes the Tracks panel on a button of the app with data-mn-close-settings in it', async () => {
+        const block = await draw(BAND)
+        const { q } = block
+        const tracks = q<HTMLButtonElement>('.mn-tab-tracks')!
+        const panel = q<HTMLElement>('.mn-mixer-panel')!
+        const settingsPanel = q<HTMLElement>('.mn-settings-panel:not(.mn-mixer-panel)')!
+        const footer = panel.querySelector('.mn-settings-footer')!
+        // Added after the draw; its handler keeps the click to itself.
+        const app = footer.appendChild(document.createElement('button'))
+        app.setAttribute('data-mn-close-settings', '')
+        const hiddenInHandler: boolean[] = []
+        app.addEventListener('click', (event) => {
+            event.stopPropagation()
+            hiddenInHandler.push(panel.hidden)
+        })
+        const other = footer.appendChild(document.createElement('button'))
+        tracks.click()
+        other.click()
+        expect(panel.hidden).toBe(false)
+        app.click()
+        expect(panel.hidden).toBe(true)
+        expect(hiddenInHandler).toEqual([true])
+        expect(document.activeElement === tracks).toBe(false)
+        // It closes the panel it sits in: the Settings panel open meanwhile is not its own.
+        q<HTMLButtonElement>('.mn-tab-bar .mn-settings-button')!.click()
+        expect(settingsPanel.hidden).toBe(false)
+        app.click()
+        expect(settingsPanel.hidden).toBe(false)
+        block.done()
+    })
+
     it('closes its panel when full screen ends, and leaves Space to its button there', async () => {
         const block = await draw(BAND)
         const button = block.q<HTMLButtonElement>('.mn-tab-tracks')!

@@ -239,6 +239,14 @@ result.closeSettings()
 if (!result.focusSettings()) ownControl.focus()
 ```
 
+- Close the panels of the bar from the app (#96): `result.closePanels()` closes whichever panel of the bar is open, the Settings panel or the **Tracks** panel of the track mixer, with the same rules as `closeSettings()`: with or without the focus in the window, no new place for the focus, and nothing when both are closed, before the bar is drawn, without a bar and after `destroy()`. `closeSettings()` keeps to the Settings panel and leaves the Tracks panel as it is. The `data-mn-close-settings` attribute works in the Tracks panel too: a button with it closes the panel it sits in.
+
+```ts
+// Your app hides the block: no panel stays open over it.
+result.closePanels()
+ownControl.focus()
+```
+
 - `result.focusSettings()` (#201) gives the focus to the bar's Settings button and returns `true` when it has it (`false` before the bar is drawn, without a bar, after `destroy()`, or when the block is hidden). **Keep this view** calls your `onKeepView`, and when your app then writes `staves:` and draws the block again, the old block goes with the focus in its panel: the library can't follow it to the new block. Remember that a view was kept, and call `focusSettings()` on the new block once its `ready` settles.
 - `result.mixer()` (#96): the track mixer's state, read only (a copy each call), or `null` before the bar is drawn, without a bar and after `destroy()`. `tracks` has one entry per track of the score: `index` (from 0, alphaTab's `track.index`), `name`, `instrument` (in words, in the block's language), `percussion`, `shown` (drawn), `muted`, `solo`, `level` (0 to 1, a factor of the track's own volume in the file) and `heard` (not muted, and in solo or no track in solo). `picked` is the track the reader picked (a click on its name draws it alone), else the first one drawn; a score of one track has it too, without a Tracks button. Read it when you need it (at a Play, for a view that follows one track); the mixer sends its state to alphaTab itself, at the first Play and at each change. The types are `MixerState` and `MixerTrack`.
 
