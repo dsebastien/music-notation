@@ -208,6 +208,26 @@ describe("alphaTab's context: its destination is the chain (#103)", () => {
         expect(worklet.calls).toEqual([])
     })
 
+    it('says when alphaTab connects a node, with the entry it gets (#212)', () => {
+        const ctx = context()
+        const entries: string[] = []
+        const { api, win } = setup({ context: ctx })
+        throughRoom(
+            api,
+            () => true,
+            {
+                effects: () => null,
+                connected: (entry) => {
+                    entries.push(name(entry))
+                    throw new Error('a hook that throws changes nothing')
+                }
+            },
+            win
+        )
+        expect(name(ctx.destination)).toBe('gain1')
+        expect(entries).toEqual(['gain1'])
+    })
+
     it('reads the effects at each start: the speakers for dry, the chain again after', () => {
         const ctx = context()
         let dry = true
