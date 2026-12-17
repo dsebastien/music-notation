@@ -149,9 +149,9 @@
     opacity: 0;
     pointer-events: none;
     transition: opacity 120ms ease;
-    /* Play's fill and a pressed button's ring (#184): the accent where nothing better is known. A
-       custom property takes any value, so the fallbacks are rules under @supports, not a second
-       declaration (an invalid color here would leave Play with no fill at all). */
+    /* Play's fill, a pressed button's ring and a slider's thumb (#184): the accent where nothing
+       better is known. A custom property takes any value, so the fallbacks are rules under
+       @supports, not a second declaration (an invalid color here would leave Play with no fill). */
     --mn-play-fill: var(--mn-accent);
 }
 
@@ -494,7 +494,9 @@
     margin: 0;
     border: none;
     border-radius: 50%;
-    background: var(--mn-accent);
+    /* Play's fill, not the plain accent: a near-black accent on a dark bar or a near-white one on
+       a light bar hid the thumb; the fill keeps 3:1 against the bar with any accent. */
+    background: var(--mn-play-fill);
     box-shadow: none;
 }
 
@@ -515,7 +517,7 @@
     margin: 0;
     border: none;
     border-radius: 50%;
-    background: var(--mn-accent);
+    background: var(--mn-play-fill);
 }
 
 /* A playable mark's hit area: invisible, but it takes clicks and taps (an open string's circle is

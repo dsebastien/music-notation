@@ -348,6 +348,32 @@ describe('play bars: Play stands out, larger targets (#184)', () => {
             }
     })
 
+    it("keeps a slider's thumb at 3:1 against the bar for every accent, in Chrome and Firefox", () => {
+        const SLIDER = ".mn-play input[type='range']"
+        for (const thumb of ['::-webkit-slider-thumb', '::-moz-range-thumb']) {
+            const value = valueOf(`${SLIDER}${thumb}`, 'background')
+            expect(value).not.toBeNull()
+            for (const [name, accent] of ACCENTS)
+                for (const { name: bar, bar: page, fg } of BARS) {
+                    const color = paint(value!, accent, fg, fillOf(accent))
+                    expect({ name, bar, thumb, ok: contrast(color, page) >= 3 }).toEqual({
+                        name,
+                        bar,
+                        thumb,
+                        ok: true
+                    })
+                }
+        }
+        // No filled part of the track takes the plain accent (it would need the same 3:1).
+        for (const part of [
+            '',
+            '::-webkit-slider-runnable-track',
+            '::-moz-range-track',
+            '::-moz-range-progress'
+        ])
+            expect(valueOf(`${SLIDER}${part}`, 'background') ?? '').not.toContain('--mn-accent')
+    })
+
     it('outlines keyboard focus in the text color on buttons, menus and sliders', () => {
         for (const selector of [
             '.mn-play button:focus-visible',
