@@ -691,9 +691,17 @@ function playerBar(
         void start().then(
             async (ok) => {
                 if (!pending) return
+                if (!ok) return cancel()
+                // Starts at the beat or the range marked before (#182), as the music starts: a
+                // start that never plays (a cancel, the block gone) keeps its mark.
+                try {
+                    await first?.play()
+                } catch {
+                    // Plays from where alphaTab's player is, as before.
+                }
+                // A click or Stop during the hand-over cancels too.
+                if (!pending) return
                 cancel()
-                if (!ok) return
-                await first?.play()
                 api.playPause()
             },
             // A start that throws: said on Play, as when alphaTab can't play.
