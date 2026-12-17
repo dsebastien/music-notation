@@ -292,7 +292,7 @@ describe('runStrum', () => {
     })
 
     /** A clock and timers the test moves, and a soundfont-like player. */
-    function slowLoad(over: Partial<NotePlayer> = {}, firstLoad = 1500, lead = 0) {
+    function slowLoad(over: Partial<NotePlayer> = {}, firstLoad = 1500, lead = 0, heardAfter = 0) {
         let clock = T0
         let id = 0
         const timers = new Map<number, { at: number; fn: () => void }>()
@@ -337,10 +337,21 @@ describe('runStrum', () => {
                 loaded = true
                 const pass = { called, sounds: NaN }
                 passes.push(pass)
-                timer.setTimeout(() => {
-                    pass.sounds = clock - T0
-                    options.onStart?.()
-                }, wait)
+                // A player that says when it schedules its notes: heard `heardAfter` ms later
+                // (the output's latency, alphaTab's lead for the app's click).
+                if (heardAfter)
+                    timer.setTimeout(() => {
+                        options.onScheduled?.()
+                        timer.setTimeout(() => {
+                            pass.sounds = clock - T0
+                            options.onStart?.()
+                        }, heardAfter)
+                    }, wait)
+                else
+                    timer.setTimeout(() => {
+                        pass.sounds = clock - T0
+                        options.onStart?.()
+                    }, wait)
                 return { stop() {} }
             }
         }
@@ -376,6 +387,39 @@ describe('runStrum', () => {
         // The first seam is 30 ms late (the lead can't be known before a pass plays), the next
         // ones exact.
         expect(passes.map((p) => p.sounds)).toEqual([1500, 3530, 5530])
+    })
+
+    it('counts the passes from the play call when the notes are heard late but scheduled at once (#212)', () => {
+        setSystemTime(new Date(T0))
+        // Loaded already (no load), heard 320 ms after the play call: a high output latency, or
+        // alphaTab's lead for the app's click. The 320 ms are taken at every pass.
+        const { timer, advance, passes, player } = slowLoad({ reportsStart: true }, 0, 0, 320)
+        const handle = runStrum(
+            scoreFor('D-DU-UDU'),
+            () => player,
+            () => settings({ loop: true }),
+            timer
+        )
+        advance(5900)
+        handle.stop()
+        // Counted from the hearing, the second pass was 320 ms late (2320 ms apart).
+        expect(passes.map((p) => p.sounds)).toEqual([320, 2320, 4320])
+        expect(passes.map((p) => p.called)).toEqual([0, 2000, 4000])
+    })
+
+    it('counts the passes from the scheduling after a slow load, not from the hearing (#212)', () => {
+        setSystemTime(new Date(T0))
+        // A first play that loads 1500 ms, scheduled then, heard 300 ms later.
+        const { timer, advance, passes, player } = slowLoad({ reportsStart: true }, 1500, 0, 300)
+        const handle = runStrum(
+            scoreFor('D-DU-UDU'),
+            () => player,
+            () => settings({ loop: true }),
+            timer
+        )
+        advance(7000)
+        handle.stop()
+        expect(passes.map((p) => p.sounds)).toEqual([1800, 3800, 5800])
     })
 
     it('waits for a player that reports its start without declaring it', () => {
