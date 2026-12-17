@@ -225,7 +225,7 @@ describe('the fretboard renderer with the open-strings view and the live layer (
         const svg = el.querySelector('svg')!
         expect(svg.querySelector('.mn-title')?.textContent).toBe('Open F')
         const dots = [...el.querySelectorAll('.mn-dot')]
-        expect(dots.map((d) => d.getAttribute('data-mn-fret'))).toEqual(Array(6).fill('0'))
+        expect(dots.map((d) => d.getAttribute('data-mn-fret'))).toEqual(Array<string>(6).fill('0'))
         expect(svg.querySelector('.mn-live')).toBeNull()
         expect(svg.hasAttribute('data-mn-live')).toBe(false)
         el.querySelector('.mn-playable')!.dispatchEvent(new Event('click', { bubbles: true }))
