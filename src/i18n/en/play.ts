@@ -10,6 +10,7 @@ export const enPlay = {
     'playback.stop': 'Stop',
     // playback/loading.ts: a first Play waits for its sounds (#183)
     'playback.loading': 'Loading the sounds…',
+    'playback.loading.name': 'Loading the sounds… Click to cancel',
     'playback.loop': 'Loop',
     'playback.countIn': 'Count-in',
     'playback.click': 'Click',

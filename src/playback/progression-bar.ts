@@ -28,7 +28,7 @@ import { barPlayer } from './strum-bar.js'
 import { handToApp } from './app-bar.js'
 import { copyImageButton } from './copy-image.js'
 import { addFullScreen } from './full-screen.js'
-import { heardEnds, loadingState } from './loading.js'
+import { heardEnds, loadingLabels, loadingState } from './loading.js'
 
 const pitchesOf = (text: string | null): number[] =>
     (text ?? '')
@@ -158,7 +158,7 @@ export function progressionBarFor(
         toggle.title = playing ? tr('playback.stop') : tr('playback.progression.play')
     }
     // While the first pass waits for its sounds (#183); a click meanwhile stops, so it cancels.
-    const loading = loadingState(toggle, tr('playback.loading'), draw)
+    const loading = loadingState(toggle, loadingLabels(tr), draw)
     const show = () => {
         draw()
         loading.keep()

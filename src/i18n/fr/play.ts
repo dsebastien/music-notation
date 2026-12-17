@@ -9,6 +9,7 @@ export const frPlay = {
     'playback.play': 'Lecture',
     'playback.stop': 'Arrêter',
     'playback.loading': 'Chargement des sons…',
+    'playback.loading.name': 'Chargement des sons… Cliquer pour annuler',
     'playback.loop': 'Boucle',
     'playback.countIn': 'Décompte',
     'playback.click': 'Clic',

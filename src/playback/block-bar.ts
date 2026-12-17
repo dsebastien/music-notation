@@ -41,7 +41,7 @@ import {
 import { copyImageButton, diagramImage } from './copy-image.js'
 import { soundMenu } from './sound-menu.js'
 import { addFullScreen } from './full-screen.js'
-import { loadingState } from './loading.js'
+import { loadingLabels, loadingState } from './loading.js'
 
 /** One playable diagram of a block. */
 interface Item {
@@ -648,7 +648,7 @@ export function blockBarFor(
         toggle.title = busy ? tr('playback.stop') : tr('playback.play')
     }
     // While the sounds load (#183); a click meanwhile stops the play, so it cancels the start.
-    const loading = loadingState(toggle, tr('playback.loading'), drawToggle)
+    const loading = loadingState(toggle, loadingLabels(tr), drawToggle)
     bind({
         changed() {
             drawToggle()

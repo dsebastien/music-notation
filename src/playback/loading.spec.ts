@@ -35,12 +35,13 @@ function waiting(reportsStart = true) {
 }
 
 const busy = (button: Element) => button.getAttribute('aria-busy') === 'true'
+const LABELS = { title: 'Loading the sounds…', name: 'Loading the sounds… Click to cancel' }
 
 describe('the loading state of a Play button (#183)', () => {
     it('shows only after the delay, so sounds already loaded never flash it', async () => {
         const button = iconButton(document, 'mn-play-toggle', 'Play', 'play')
         const restored: number[] = []
-        const loading = loadingState(button, 'Loading the sounds…', () => restored.push(1))
+        const loading = loadingState(button, LABELS, () => restored.push(1))
         loading.wait(true)
         await sleep(LOADING_DELAY / 3)
         expect(busy(button)).toBe(false)
@@ -59,14 +60,15 @@ describe('the loading state of a Play button (#183)', () => {
             button.title = 'Play'
             button.setAttribute('aria-label', 'Play')
         }
-        const loading = loadingState(button, 'Loading the sounds…', restore)
+        const loading = loadingState(button, LABELS, restore)
         loading.wait(true)
         await later()
         expect(loading.shown).toBe(true)
         expect(busy(button)).toBe(true)
         expect(button.classList.contains('mn-loading')).toBe(true)
         expect(button.title).toBe('Loading the sounds…')
-        expect(button.getAttribute('aria-label')).toBe('Loading the sounds…')
+        // Its name says what a click does meanwhile.
+        expect(button.getAttribute('aria-label')).toBe('Loading the sounds… Click to cancel')
         expect(button.querySelector('.mn-play-icon-busy')).not.toBeNull()
         loading.wait(false)
         expect(loading.shown).toBe(false)
@@ -77,7 +79,7 @@ describe('the loading state of a Play button (#183)', () => {
 
     it('draws itself again after its button was redrawn (keep)', async () => {
         const button = iconButton(document, 'mn-play-toggle', 'Play', 'play')
-        const loading = loadingState(button, 'Loading the sounds…', () => {})
+        const loading = loadingState(button, LABELS, () => {})
         loading.wait(true)
         await later()
         button.title = 'Stop'
@@ -156,6 +158,9 @@ describe("a block's bar while the sounds load (#183)", () => {
         ;(toggle(h) as HTMLButtonElement).click()
         await later()
         expect(toggle(h).getAttribute('title')).toBe('Chargement des sons…')
+        expect(toggle(h).getAttribute('aria-label')).toBe(
+            'Chargement des sons… Cliquer pour annuler'
+        )
     })
 
     it('never shows it for a player that does not say when its notes start', async () => {
@@ -185,6 +190,7 @@ describe('the bars in time while the sounds load (#183)', () => {
             await later()
             expect(busy(button())).toBe(true)
             expect(button().title).toBe('Loading the sounds…')
+            expect(button().getAttribute('aria-label')).toBe('Loading the sounds… Click to cancel')
             plays[0]!.onStart?.()
             expect(busy(button())).toBe(false)
             expect(button().getAttribute('aria-label')).toBe('Stop')

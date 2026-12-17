@@ -1,10 +1,11 @@
 /**
  * The loading state of a Play button (#183): while the sounds of a first Play load, the button
- * shows a spinner in place of its icon, `aria-busy` and the title "Loading the sounds…", so a
- * reader on a slow connection sees that the click was taken. Shown only after a short delay, so
+ * shows a spinner in place of its icon, `aria-busy`, the title "Loading the sounds…" and a name
+ * that says a click cancels, so a reader on a slow connection sees that the click was taken. Shown only after a short delay, so
  * sounds already loaded never flash it. What a click does meanwhile is the bar's: every bar makes
  * it cancel the start.
  */
+import type { Translator } from '../i18n/translate.js'
 import { icon } from './bar-parts.js'
 
 /** How long a start waits before its button says the sounds load, in ms. */
@@ -22,13 +23,25 @@ export interface LoadingState {
     keep(): void
 }
 
+/** What the button says while it waits: its tooltip, and its name for screen readers. */
+export interface LoadingLabels {
+    title: string
+    name: string
+}
+
+/** The labels in the bar's language. */
+export const loadingLabels = (tr: Translator): LoadingLabels => ({
+    title: tr('playback.loading'),
+    name: tr('playback.loading.name')
+})
+
 /**
- * The loading state of `button`, named `label`. `restore` draws the button as the bar wants it
+ * The loading state of `button`, with `labels`. `restore` draws the button as the bar wants it
  * once the wait is over. Timers run on the window the button is in now (popouts).
  */
 export function loadingState(
     button: HTMLElement,
-    label: string,
+    labels: LoadingLabels,
     restore: () => void,
     delay = LOADING_DELAY
 ): LoadingState {
@@ -36,8 +49,8 @@ export function loadingState(
     let shown = false
     const draw = () => {
         button.replaceChildren(icon(button.ownerDocument, 'busy'))
-        button.title = label
-        button.setAttribute('aria-label', label)
+        button.title = labels.title
+        button.setAttribute('aria-label', labels.name)
         button.setAttribute('aria-busy', 'true')
         button.classList.add('mn-loading')
     }
