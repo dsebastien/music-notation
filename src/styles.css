@@ -149,8 +149,23 @@
     opacity: 0;
     pointer-events: none;
     transition: opacity 120ms ease;
+    /* Play's fill (#184): the accent, a little darker, so its white icon keeps 4.5:1 on the light
+       accents of themes; below, a share for light themes and one for dark ones. */
+    --mn-play-fill: color-mix(in srgb, var(--mn-accent) 88%, #000);
 }
 
+/* A light theme darkens the accent more (the icon on it), a dark theme less (the fill against the
+   dark bar): 3:1 against the bar and 4.5:1 for the icon with Obsidian's default accent, in both. */
+@supports (color: light-dark(#000, #fff)) {
+    .mn-play {
+        --mn-play-fill: light-dark(
+            color-mix(in srgb, var(--mn-accent) 84%, #000),
+            color-mix(in srgb, var(--mn-accent) 95%, #000)
+        );
+    }
+}
+
+/* Every button and menu of a bar is 24 × 24 px at least with a mouse (#184, WCAG 2.5.8). */
 .mn-play button,
 .mn-play select {
     all: unset;
@@ -158,12 +173,18 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    height: 18px;
-    min-width: 18px;
-    padding: 0 3px;
+    height: 24px;
+    min-width: 24px;
+    padding: 0 4px;
     font-size: 10px;
     color: inherit;
     border-radius: 4px;
+}
+
+/* `all: unset` above drops the browser's own rule for [hidden]. */
+.mn-play button[hidden],
+.mn-play select[hidden] {
+    display: none;
 }
 
 /* The hand on everything that plays or sets something (#81), with a class in every selector so it
@@ -252,14 +273,61 @@
     background: color-mix(in srgb, var(--mn-fg) 12%, transparent);
 }
 
+/* A pressed button (loop, count-in, click, full screen, Simplify, a chosen word in the settings
+   panel): tinted and ringed in the accent color, so only Play is filled (#184). The ring keeps
+   3:1 against the bar. */
 .mn-play button.mn-on {
-    background: var(--mn-accent);
+    background: color-mix(in srgb, var(--mn-accent) 18%, transparent);
+    color: var(--mn-fg);
+    box-shadow: inset 0 0 0 1.5px var(--mn-accent);
+}
+
+/* Play (#184): the first thing to see on every bar (diagrams, strumming, picking, progressions,
+   charts, tabs), a little larger, round and filled. Hover and keyboard focus keep the fill; a
+   ring shows them. A spinner in it (the sounds load) is drawn in its icon's color. */
+.mn-play button.mn-play-toggle {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--mn-play-fill);
     color: var(--mn-on-accent);
+}
+
+.mn-play button.mn-play-toggle:hover,
+.mn-play button.mn-play-toggle:focus-visible {
+    background: var(--mn-play-fill);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mn-play-fill) 30%, transparent);
+}
+
+.mn-play button.mn-play-toggle:focus-visible {
+    outline: 2px solid var(--mn-fg);
+    outline-offset: 2px;
+}
+
+/* A tab that can't play: Play says why in its title, dim and unfilled. */
+.mn-play button.mn-play-toggle:disabled {
+    background: color-mix(in srgb, var(--mn-fg) 15%, transparent);
+    color: var(--mn-fg);
+    box-shadow: none;
+    opacity: 0.6;
+    cursor: default;
 }
 
 .mn-play-icon {
     fill: currentColor;
     stroke: none;
+}
+
+.mn-play .mn-play-icon {
+    width: 14px;
+    height: 14px;
+}
+
+.mn-play .mn-play-toggle .mn-play-icon {
+    width: 16px;
+    height: 16px;
 }
 
 .mn-play-icon-loop,
@@ -325,7 +393,7 @@
 }
 
 .mn-play .mn-tempo button {
-    min-width: 0;
+    min-width: 24px;
     padding: 0 4px;
     font: inherit;
     line-height: 1.4;
@@ -336,7 +404,8 @@
        padding and border too, and "100" was cut. */
     box-sizing: content-box;
     width: 3.5ch;
-    height: auto;
+    /* 24 px with its border (#184). */
+    height: 22px;
     padding: 0 2px;
     border: 1px solid var(--mn-faint);
     border-radius: 4px;
@@ -1644,15 +1713,67 @@
     cursor: default;
 }
 
-/* Touch screens: rows and choices at least 40 px high. */
+/* Touch screens (#184): every button and menu of a bar, Play and Settings included, and the
+   settings panel's rows and choices, 44 px at least, with more room between them, so a finger
+   doesn't press the next one. */
 @media (pointer: coarse) {
-    .mn-settings-row,
-    .mn-play .mn-settings-panel button.mn-settings-switch {
-        min-height: 40px;
+    .mn-play.mn-play-static {
+        gap: 8px;
     }
 
+    .mn-play .mn-play-app {
+        gap: 8px;
+    }
+
+    .mn-play button,
+    .mn-play select {
+        height: 44px;
+        min-width: 44px;
+    }
+
+    .mn-play button.mn-play-toggle {
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+    }
+
+    .mn-play .mn-tempo button {
+        min-width: 44px;
+    }
+
+    .mn-play .mn-tempo-value {
+        height: 30px;
+    }
+
+    .mn-play .mn-play-icon {
+        width: 18px;
+        height: 18px;
+    }
+
+    .mn-play .mn-play-toggle .mn-play-icon {
+        width: 20px;
+        height: 20px;
+    }
+
+    .mn-settings-row,
+    .mn-play .mn-settings-panel button.mn-settings-switch,
     .mn-play .mn-settings-panel button {
-        min-height: 36px;
+        min-height: 44px;
+    }
+}
+
+/* A narrow tab block on a touch screen (a phone): the tab bar on two lines in a block 344 px wide
+   (Play, Stop, Loop, Metronome, then the tempo, the time, Settings and Full screen). The tempo's
+   buttons keep their height and get narrower; nothing else fits next to the transport buttons. */
+@media (pointer: coarse) {
+    @container mn-tab (max-width: 520px) {
+        .mn-tab .mn-play.mn-play-static.mn-tab-bar {
+            gap: 4px;
+        }
+
+        .mn-play .mn-tempo button {
+            min-width: 28px;
+        }
     }
 }
 
@@ -1675,5 +1796,15 @@
 
     .mn-settings-track::after {
         background: CanvasText;
+    }
+
+    /* Fills and shadows are dropped there: Play keeps a ring, a pressed button an outline. */
+    .mn-play button.mn-play-toggle {
+        border: 2px solid ButtonText;
+    }
+
+    .mn-play button.mn-on {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
     }
 }

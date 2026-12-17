@@ -1074,6 +1074,7 @@ Apps that turn playback on (Music Practice does, and Obsidian Publish pages thro
 - Click a diagram to hear it. Click it again while it plays to stop it. With the keyboard, Tab moves to each diagram: Space or Enter plays or stops it, Escape stops it.
 - Click a dot, an open string's circle or a key to hear only that note.
 - Under the block, one bar plays its diagrams, also for a single diagram. Nothing covers the diagrams.
+- Play is the first button of every bar (diagrams, strumming and picking patterns, progressions, charts, tabs): round, a little larger than the others, filled with the theme's accent color. Every button of a bar is at least 24 × 24 px. On a touch screen, the buttons are 44 px, with more room between them, so a finger doesn't press the one next to it.
 
 In a block with several diagrams (`---`, `voicings:`, `positions: all`, modes, both hands), the diagram you clicked last is the selected one. It has a light outline, and the bar shows its name. At the start, the first diagram is selected. The bar has:
 
