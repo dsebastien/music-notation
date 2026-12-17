@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:test'
 import * as alphaTab from '@coderline/alphatab'
 import {
     ALPHATAB_AHEAD,
@@ -12,7 +12,8 @@ import {
 } from './output-clock.js'
 import { soundfontPlayer } from './index.js'
 import type { NoteEvent } from '../playback/player.js'
-import { CLICK_TAIL, type Click } from '../playback/click.js'
+import { CLICK_TAIL, withClickSound, type Click } from '../playback/click.js'
+import { runProgression } from '../playback/progression.js'
 
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms))
 
@@ -410,6 +411,72 @@ describe("the soundfont player with the app's click (#212)", () => {
             .flatMap((t) => t.events)
             .filter((e) => e.constructor.name === 'NoteOnEvent')
             .map((e) => [e.channel, e.tick / midi.division])
+
+    for (const countIn of [false, true])
+        for (const passes of [2, 3])
+            it(`keeps ${passes} passes of a loop a pass apart, ${countIn ? 'after' : 'without'} a count-in`, () => {
+                const T0 = Date.UTC(2026, 11, 18)
+                setSystemTime(new Date(T0))
+                // Timers on a clock the test moves (the passes' own timers).
+                let now = T0
+                let id = 0
+                const due = new Map<number, { at: number; fn: () => void }>()
+                const timers = {
+                    setTimeout: (fn: () => void, ms = 0) => {
+                        due.set(++id, { at: now + ms, fn })
+                        return id
+                    },
+                    clearTimeout: (t?: number) => {
+                        if (t !== undefined) due.delete(t)
+                    }
+                } as unknown as Pick<Window, 'setTimeout' | 'clearTimeout'>
+                const played: { at: number; midi: Midi }[] = []
+                const { api } = fakeApi()
+                api.player.playOneTimeMidiFile = (midi: Midi) => played.push({ at: now - T0, midi })
+                const { output } = fakeOutput()
+                const player = withClickSound(
+                    soundfontPlayer(
+                        alphaTab,
+                        () => api as never,
+                        outputClock(() => ({ output }))
+                    ),
+                    () => {}
+                )
+                // Count-in clicks on the first pass only, no click after: the passes after the
+                // first have no click at all.
+                const handle = runProgression(
+                    [{ chord: 'C', pitches: [48] }],
+                    { beatsPerBar: 4, beatUnit: 4, strum: 'bar', pattern: null },
+                    () => player,
+                    () => ({
+                        bpm: 60,
+                        loop: true,
+                        countIn,
+                        click: false,
+                        sound: 'piano',
+                        volume: 1
+                    }),
+                    timers
+                )
+                while (played.length < passes) {
+                    const next = [...due.entries()].sort((a, b) => a[1].at - b[1].at)[0]!
+                    due.delete(next[0])
+                    now = next[1].at
+                    setSystemTime(new Date(now))
+                    next[1].fn()
+                }
+                handle.stop()
+                setSystemTime()
+                // When each pass's chord sounds: its play call plus its place in the song.
+                const chords = played.map(({ at, midi }) => {
+                    const notes = noteTicks(midi).filter(([channel]) => channel === 0)
+                    return Math.round(at + notes[0]![1]! * 1000)
+                })
+                const gaps = chords.slice(1).map((t, i) => t - chords[i]!)
+                // A bar (4 s at 60) apart, the 50 ms lead on every pass.
+                expect(gaps).toEqual(Array.from({ length: passes - 1 }, () => 4000))
+                expect(chords[0]).toBe((countIn ? 4000 : 0) + CLICK_LEAD * 1000)
+            })
 
     it('silences its clicks and plays every pass after the lead, clicks or not; without it, as before', () => {
         const { api, volumes, played } = fakeApi()
