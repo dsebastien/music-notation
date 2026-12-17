@@ -390,6 +390,60 @@ describe('the neck follows the music (#100)', () => {
         expect(lit('mn-live-at')).toEqual(['6:3'])
     })
 
+    it('keeps the start where the play is during a count-in, and lights it as the music starts', async () => {
+        // alphaTab plays a count-in at each Play when its volume is on: it says Playing at once,
+        // and the tick stays at the start (no position of its own) until the music starts.
+        for (const start of [0, 2 * Q]) {
+            const stand = standIn(GUITAR)
+            const { neck, lit } = neckOn(stand)
+            neck.show(true)
+            stand.start(0.01)
+            ;(stand.api as { countInVolume?: number }).countInVolume = 1
+            stand.position(start, true)
+            stand.state(PLAYING)
+            await wait(30)
+            const first = start === 0 ? ['6:3'] : ['2:1', '3:0']
+            expect(lit()).toEqual([])
+            expect(lit('mn-live-at')).toEqual(first)
+            // The count-in ends: alphaTab sets the time of the start (the tick still there).
+            stand.position(start + 1, true)
+            await wait(30)
+            expect(lit()).toEqual([])
+            // The music has started: the tick passes the start.
+            stand.position(start + 40)
+            await wait(30)
+            expect(lit()).toEqual(first)
+            expect(lit('mn-live-at')).toEqual([])
+            // A loop back to the start: no count-in then (alphaTab counts in at Play only).
+            stand.position(start + Q - 5)
+            stand.position(start, true)
+            await wait(30)
+            expect(lit()).toEqual(first)
+            // Paused, and Play again: it counts in again.
+            stand.state(PAUSED)
+            stand.api.tickPosition = start
+            stand.state(PLAYING)
+            await wait(30)
+            expect(lit()).toEqual([])
+            expect(lit('mn-live-at')).toEqual(first)
+            stand.position(start + 40)
+            await wait(30)
+            expect(lit()).toEqual(first)
+            neck.destroy()
+        }
+    })
+
+    it('lights the start at once without a count-in', async () => {
+        const stand = standIn(GUITAR)
+        const { neck, lit } = neckOn(stand)
+        neck.show(true)
+        stand.start(0.01)
+        ;(stand.api as { countInVolume?: number }).countInVolume = 0
+        stand.state(PLAYING)
+        await wait(30)
+        expect(lit()).toEqual(['6:3'])
+    })
+
     it('shows a seek point inside a beat where the play is, and lights from the next beat', async () => {
         const stand = standIn(GUITAR)
         const { neck, lit } = neckOn(stand)

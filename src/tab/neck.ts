@@ -577,6 +577,12 @@ export function tabNeck(
     let lastFound: Found | null = null
     /** The lookup of a seek or resume point that doesn't sound: shown where the play is. */
     let quiet: Found | null = null
+    /**
+     * A count-in that runs (alphaTab plays one at each Play while its volume is on): the tick the
+     * music starts at. alphaTab says Playing at once and its tick stays there until the music
+     * starts: the notes there show where the play is until the tick passes it. Null when none.
+     */
+    let countIn: number | null = null
     /** Let-ring notes still sounding: their end tick. */
     let ringing: { lit: LitNote; end: number }[] = []
     let lastTick = -1
@@ -681,11 +687,21 @@ export function tabNeck(
             quiet = null
             return later(litAt(found, tick, 'at'))
         }
+        // The music started after a count-in: the tick passed its start (or went elsewhere).
+        if (countIn !== null && (tick > countIn + ON_BEAT || tick < countIn - ON_BEAT))
+            countIn = null
         // A seek or a resume inside a beat: alphaTab doesn't sound the notes held there.
         if (e.isSeek && found && tick > found.start + ON_BEAT) quiet = found
         if (quiet && found !== quiet && found?.start !== quiet.start) quiet = null
         lastFound = found
-        later(litAt(found, tick, quiet ? 'at' : 'now'))
+        later(litAt(found, tick, quiet || countIn !== null ? 'at' : 'now'))
+    }
+    const countsIn = () => {
+        try {
+            return Number(at.countInVolume) > 0
+        } catch {
+            return false
+        }
     }
     const onState = (e: { state: unknown }) => {
         const now = Number(e.state) === PLAYING
@@ -703,9 +719,12 @@ export function tabNeck(
         if (now) {
             // A resume inside a beat: its notes don't sound again.
             quiet = found && tick > found.start + ON_BEAT ? found : null
-            return later(litAt(found, tick, quiet ? 'at' : 'now'))
+            // A count-in first: nothing sounds yet.
+            countIn = countsIn() ? Math.max(0, tick) : null
+            return later(litAt(found, tick, quiet || countIn !== null ? 'at' : 'now'))
         }
         quiet = null
+        countIn = null
         later(litAt(found ?? lastFound, tick, 'at'))
     }
     const unlisten: (() => void)[] = []
@@ -726,6 +745,15 @@ export function tabNeck(
         } catch {
             playing = false
         }
+        // Opened while it plays with a count-in on: maybe in the count-in (alphaTab doesn't say).
+        // The next position past the tick says the music runs: one position late at most.
+        if (playing && countsIn()) {
+            try {
+                countIn = Math.max(0, at.tickPosition ?? 0)
+            } catch {
+                countIn = null
+            }
+        }
         on(at.playerStateChanged, onState)
         // A new listener gets the last position at once (alphaTab): the neck shows it.
         on(at.playerPositionChanged, onPosition)
@@ -735,6 +763,7 @@ export function tabNeck(
         clearTimers()
         ringing = []
         quiet = null
+        countIn = null
         hint = null
         lastTick = -1
         barKey = null
