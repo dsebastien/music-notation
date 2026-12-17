@@ -46,6 +46,7 @@ import {
 
 export type AlphaTabModule = typeof AT
 export type { MixerState, MixerTrack } from './mixer.js'
+export type { NeckKind, NeckMode, NeckState } from './neck.js'
 
 /** The alphaTab release these blocks are made for (Publish loads it from jsDelivr). */
 export const ALPHATAB_VERSION = '1.9.0'
