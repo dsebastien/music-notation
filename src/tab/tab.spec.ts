@@ -1578,6 +1578,107 @@ describe('renderTab, the settings panel (#185)', () => {
         block.done()
     })
 
+    it('closeSettings() closes the panel and chooses no new place for the focus (#201)', async () => {
+        const { h, result, settings, panel, done } = await draw()
+        settings.click()
+        expect(panel.hidden).toBe(false)
+        result.closeSettings()
+        expect(panel.hidden).toBe(true)
+        expect(settings.getAttribute('aria-expanded')).toBe('false')
+        // Not sent to the Settings button: the app moves the focus (a browser drops a focus
+        // left in the hidden panel to the body a frame later; happy-dom doesn't).
+        expect(document.activeElement).not.toBe(settings)
+        // Closed already: nothing changes, the focus stays where the app put it.
+        const own = h.appendChild(document.createElement('button'))
+        own.focus()
+        result.closeSettings()
+        expect(panel.hidden).toBe(true)
+        expect(document.activeElement).toBe(own)
+        // It opens again as before.
+        settings.click()
+        expect(panel.hidden).toBe(false)
+        done()
+        // After destroy: nothing to close, no throw.
+        expect(() => result.closeSettings()).not.toThrow()
+    })
+
+    it('closeSettings() does nothing without a bar, before the draw or after destroy (#201)', async () => {
+        const none = await draw(':4 3.3', { player: false })
+        expect(() => none.result.closeSettings()).not.toThrow()
+        expect(none.result.focusSettings()).toBe(false)
+        none.done()
+        // Not drawn yet: no panel yet.
+        const h = document.createElement('div')
+        document.body.appendChild(h)
+        const early = renderTab('tab', ':4 3.3', h, { alphaTab: fakeAlphaTab(), assets })
+        expect(() => early.closeSettings()).not.toThrow()
+        expect(early.focusSettings()).toBe(false)
+        early.destroy()
+        expect(() => early.closeSettings()).not.toThrow()
+        h.remove()
+        // An empty block draws nothing.
+        const empty = renderTab('tab', '  ', h, { alphaTab: fakeAlphaTab(), assets })
+        expect(() => empty.closeSettings()).not.toThrow()
+        empty.destroy()
+    })
+
+    it('closes on a button of the app with data-mn-close-settings in the view row (#201)', async () => {
+        const { h, settings, panel, done } = await draw()
+        // Music Practice's Text, added to the view row after the draw; its handler keeps the click.
+        const views = panel.querySelector('.mn-tab-views')!
+        const text = views.appendChild(document.createElement('button'))
+        text.setAttribute('data-mn-close-settings', '')
+        /** Whether the panel was hidden when the app's handler ran. */
+        const hiddenInHandler: boolean[] = []
+        text.addEventListener('click', (event) => {
+            event.stopPropagation()
+            hiddenInHandler.push(panel.hidden)
+        })
+        // Another button of the app, without the attribute.
+        const other = views.appendChild(document.createElement('button'))
+        settings.click()
+        other.click()
+        expect(panel.hidden).toBe(false)
+        text.click()
+        // Closed before the app's handler, which ran although it stops the click.
+        expect(hiddenInHandler).toEqual([true])
+        expect(panel.hidden).toBe(true)
+        expect(settings.getAttribute('aria-expanded')).toBe('false')
+        // The panel no longer listens to presses on the page.
+        h.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+        expect(panel.hidden).toBe(true)
+        done()
+    })
+
+    it('focusSettings() gives the focus to the Settings button of the block drawn again after Keep this view (#201)', async () => {
+        // The app writes `staves:` in the block (onKeepView); its editor draws the block again:
+        // the old one is destroyed with the focus in its panel, and the new one gets it back.
+        const next: { redraw?: ReturnType<typeof draw>; focusAtKeep?: Element | null } = {}
+        const first = await draw('names: on\n:4 0.6 3.6', {
+            onKeepView: () => {
+                next.focusAtKeep = document.activeElement
+                first.done()
+                next.redraw = draw('staves: score\nnames: on\n:4 0.6 3.6')
+            }
+        })
+        first.settings.click()
+        first.view('score').click()
+        const keep = first.panel.querySelector<HTMLButtonElement>('.mn-tab-keep')!
+        keep.focus()
+        keep.click()
+        const redrawn = await next.redraw!
+        // Keep had the focus when the app was called, in the block it then removed.
+        expect(next.focusAtKeep).toBe(keep)
+        expect(keep.isConnected).toBe(false)
+        // The new block doesn't take the focus by itself: the app asks for it.
+        expect(document.activeElement).not.toBe(redrawn.settings)
+        expect(redrawn.result.focusSettings()).toBe(true)
+        expect(document.activeElement).toBe(redrawn.settings)
+        expect(redrawn.panel.hidden).toBe(true)
+        redrawn.done()
+        expect(redrawn.result.focusSettings()).toBe(false)
+    })
+
     it('has no view row for drums alone, and no panel without the player bar', async () => {
         const drums = textTabToAlphaTex('HH|x-x-x-x-|\nS |--o---o-|\nB |o---o---|')!
         const block = await draw(drums)

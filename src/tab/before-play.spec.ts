@@ -572,7 +572,9 @@ describe('firstPlay', () => {
             playerPositionChanged: {
                 on: () => {
                     throw new TypeError('not a function')
-                }
+                },
+                // The stand-in's own `position()` still fires it later: nothing to tell.
+                fire: () => {}
             }
         })
         const first = firstPlay(api as unknown as alphaTab.AlphaTabApi, surface)
