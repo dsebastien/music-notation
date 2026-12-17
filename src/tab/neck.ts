@@ -86,6 +86,8 @@ interface NoteView {
     isDead?: boolean
     isTieDestination?: boolean
     isLetRing?: boolean
+    isPalmMute?: boolean
+    isStaccato?: boolean
     isStringed?: boolean
     harmonicType?: number
     leftHandFinger?: number
@@ -254,10 +256,12 @@ export function litOf(note: NoteView, track: NeckTrack): LitNote | null {
 /**
  * How long a let-ring note sounds after its beat starts (ticks), as alphaTab's MIDI makes it
  * (`MidiFileGenerator`, 1.9.0): until the next beat of its voice that is a rest or has a note on
- * its string, at most a bar; 0 for a note that isn't let ring or rings no longer than its beat.
+ * its string, at most a bar; 0 for a note that isn't let ring or rings no longer than its beat. A
+ * dead, palm-muted or staccato note never rings on: alphaTab cuts it short before its let ring
+ * (`_getNoteDuration`), so it stays lit for its beat, as the other notes.
  */
 export function ringOf(note: NoteView): number {
-    if (!note.isLetRing) return 0
+    if (!note.isLetRing || note.isDead || note.isPalmMute || note.isStaccato) return 0
     const first = note.beat
     let last = first
     let end = 0

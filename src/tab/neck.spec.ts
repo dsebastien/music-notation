@@ -293,6 +293,23 @@ describe('what a note lights (#100)', () => {
         expect(ringOf(beats[1]!.notes[0] as never)).toBe(0)
     })
 
+    it('rings no dead, palm-muted or staccato note on: alphaTab cuts them short, let ring or not', () => {
+        // alphaTab 1.9.0 (`MidiFileGenerator._getNoteDuration`): a dead, palm-muted or staccato
+        // note sounds shorter than its beat, and its let ring is never applied.
+        const { beats } = notes(
+            ':4 5.2{lr pm} 7.1 7.3 r | :4 5.2{lr st} 7.1 7.3 r | :4 x.2{lr} 7.1 7.3 r | :4 5.2{lr} 7.1 7.3 r'
+        )
+        expect(beats[0]!.notes[0]!.isPalmMute).toBe(true)
+        expect(beats[4]!.notes[0]!.isStaccato).toBe(true)
+        expect(beats[8]!.notes[0]!.isDead).toBe(true)
+        expect([0, 4, 8, 12].map((i) => ringOf(beats[i]!.notes[0] as never))).toEqual([
+            0,
+            0,
+            0,
+            3 * Q
+        ])
+    })
+
     it('reads the output latency, or what the context made less what its output reached', () => {
         expect(latencyOf(null)).toBe(0)
         expect(latencyOf({ outputLatency: 0.06 } as never)).toBeCloseTo(60)
