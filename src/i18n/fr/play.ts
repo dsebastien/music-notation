@@ -8,6 +8,8 @@ export const frPlay = {
     'playback.playAll': 'Tout lire à la suite',
     'playback.play': 'Lecture',
     'playback.stop': 'Arrêter',
+    'playback.loading': 'Chargement des sons…',
+    'playback.loading.name': 'Chargement des sons… Cliquer pour annuler',
     'playback.loop': 'Boucle',
     'playback.countIn': 'Décompte',
     'playback.click': 'Clic',
@@ -53,6 +55,12 @@ export const frPlay = {
     'playback.full.enter': 'Plein écran',
     'playback.full.exit': 'Quitter le plein écran',
 
+    // playback/settings-panel.ts: the options you rarely change (#185)
+    'playback.settings': 'Réglages',
+    'playback.settings.changed': 'Réglages (certains diffèrent de ceux du bloc)',
+    'playback.settings.reset': 'Réinitialiser',
+    'playback.settings.resetTitle': "Revenir à ce que disent le bloc et l'application",
+
     // playback/controls.ts: a diagram redrawn for the other instrument
     'playback.redraw.sounds': '{heading} (sonne {chord})',
     'playback.redraw.guitar': '{name}, dessiné pour la guitare',
@@ -88,6 +96,7 @@ export const frPlay = {
     'tab.follow': 'Suivre la musique',
     'tab.followPaused':
         'Suivre la musique (en pause pendant que vous faites défiler : lancez la lecture ou cliquez pour suivre de nouveau)',
+    'tab.followPausedNote': 'en pause',
 
     // tab/index.ts: the view switch
     'tab.view.group': 'Vue',

@@ -81,6 +81,336 @@ describe('injectStyles', () => {
     })
 })
 
+/**
+ * The style rules of the sheet in order, each with the at-rules it sits in, outermost first and
+ * joined by a space (`@media (pointer: coarse) @container …`), or null outside any.
+ */
+function rulesOf(css: string) {
+    const clean = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    const rules: { media: string | null; selectors: string[]; body: string }[] = []
+    const within: string[] = []
+    let start = 0
+    for (let i = 0; i < clean.length; i++) {
+        const c = clean[i]
+        if (c === '{') {
+            const head = clean.slice(start, i).trim()
+            if (head.startsWith('@')) {
+                within.push(head)
+                start = i + 1
+                continue
+            }
+            const end = clean.indexOf('}', i)
+            rules.push({
+                media: within.length ? within.join(' ') : null,
+                selectors: head.split(',').map((s) => s.trim()),
+                body: clean.slice(i + 1, end)
+            })
+            i = end
+            start = end + 1
+        } else if (c === '}') {
+            within.pop()
+            start = i + 1
+        }
+    }
+    return rules
+}
+
+/**
+ * The value the sheet gives `property` on `selector` (the last rule wins), outside any at-rule, or
+ * in the one at-rule whose condition contains `media`, or in the nested at-rules written in full
+ * as `media` (then the rule outside them when none sets it).
+ */
+function valueOf(selector: string, property: string, media?: string): string | null {
+    const fits = (within: string | null) =>
+        within === null ||
+        (media !== undefined &&
+            (within === media || (!within.includes(' @') && within.includes(media))))
+    let found: string | null = null
+    for (const rule of rulesOf(STYLES)) {
+        if (!rule.selectors.includes(selector)) continue
+        if (!fits(rule.media)) continue
+        for (const declaration of rule.body.split(';')) {
+            const colon = declaration.indexOf(':')
+            if (colon > 0 && declaration.slice(0, colon).trim() === property)
+                found = declaration.slice(colon + 1).trim()
+        }
+    }
+    return found
+}
+
+const px = (value: string | null) => (value === null ? NaN : Number.parseFloat(value))
+
+/** WCAG 2.2 contrast ratio of two sRGB colors (0-255). */
+function contrast(a: number[], b: number[]) {
+    const lum = (c: number[]) => {
+        const [r, g, bl] = c.map((v) => {
+            const x = v / 255
+            return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+        })
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!
+    }
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x)
+    return (hi! + 0.05) / (lo! + 0.05)
+}
+
+/** hsl() to sRGB 0-255. */
+function hsl(h: number, s: number, l: number) {
+    const sat = s / 100
+    const light = l / 100
+    const k = (n: number) => (n + h / 30) % 12
+    const a = sat * Math.min(light, 1 - light)
+    const f = (n: number) => light - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))
+    return [f(0) * 255, f(8) * 255, f(4) * 255]
+}
+
+const hex = (h: string) => [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16))
+const WHITE = [255, 255, 255]
+
+const linear = (v: number) => {
+    const x = v / 255
+    return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+}
+
+/** sRGB 0-255 to OKLCH (hue in radians). */
+function toOklch(c: number[]) {
+    const [r, g, b] = c.map(linear) as [number, number, number]
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s
+    const bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+    return {
+        l: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+        c: Math.hypot(a, bb),
+        h: Math.atan2(bb, a)
+    }
+}
+
+/** OKLCH to sRGB 0-255, each channel clipped to the gamut (as Chrome paints it). */
+function fromOklch({ l: L, c: C, h }: { l: number; c: number; h: number }) {
+    const a = C * Math.cos(h)
+    const b = C * Math.sin(h)
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
+    return [
+        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s
+    ].map((x) => {
+        const v = Math.min(1, Math.max(0, x))
+        return 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)
+    })
+}
+
+/**
+ * Accents of real themes and of users' settings: Obsidian 1.16's default (light themes use
+ * --color-accent-1: h - 1, s × 1.01, l × 1.075; dark themes --color-accent), the library's
+ * fallback, and light, dark and saturated accents that broke a share of black (#184 review).
+ */
+const ACCENTS: [string, number[]][] = [
+    ['Obsidian light', hsl(257, 88 * 1.01, 66 * 1.075)],
+    ['Obsidian dark', hsl(258, 88, 66)],
+    ['fallback', hex('#8250df')],
+    ['teal', hex('#20c997')],
+    ['green', hex('#2f9e44')],
+    ['yellow', hex('#ffd400')],
+    ['pale pink', hex('#ffc0cb')],
+    ['orange', hex('#fd7e14')],
+    ['red', hex('#e03131')],
+    ['near black', hex('#111111')],
+    ['near white', hex('#f5f5f5')],
+    ['blue', hex('#0000ff')],
+    ['cyan', hex('#00ffff')]
+]
+
+/**
+ * The bars: the page's background (the bar is 85% of it over the page), with the text color of
+ * the theme: a light page, Obsidian's dark one, a phone's black.
+ */
+const BARS = [
+    { name: 'light', bar: WHITE, fg: hex('#222222') },
+    { name: 'dark', bar: hex('#1c1c1c'), fg: hex('#dadada') },
+    { name: 'black', bar: hex('#000000'), fg: hex('#dadada') }
+]
+
+/** The color a value of the sheet gives for an accent, a text color and Play's fill. */
+function paint(value: string, accent: number[], fg: number[], fill?: number[]): number[] {
+    const v = value.trim()
+    if (v === 'var(--mn-accent)') return accent
+    if (v === 'var(--mn-play-fill)' && fill) return fill
+    const relative = v.match(
+        /^oklch\(from var\(--mn-accent\) clamp\(([\d.]+), l, ([\d.]+)\) min\(c, ([\d.]+)\) h\)$/
+    )
+    if (relative) {
+        const { l, c, h } = toOklch(accent)
+        const [lo, hi, most] = relative.slice(1).map(Number) as [number, number, number]
+        return fromOklch({ l: Math.min(hi, Math.max(lo, l)), c: Math.min(c, most), h })
+    }
+    const mix = v.match(/^color-mix\(in srgb, var\(--mn-accent\) (\d+)%, (#000|var\(--mn-fg\))\)$/)
+    if (mix) {
+        const p = Number(mix[1]) / 100
+        const other = mix[2] === '#000' ? [0, 0, 0] : fg
+        return accent.map((x, i) => x * p + other[i]! * (1 - p))
+    }
+    throw new Error(`no way to compute ${v}`)
+}
+
+describe('play bars: Play stands out, larger targets (#184)', () => {
+    const BUTTON = '.mn-play button'
+    const PLAY = '.mn-play button.mn-play-toggle'
+
+    it('gives every button and menu of a bar 24 × 24 px at least with a mouse', () => {
+        for (const selector of [BUTTON, '.mn-play select']) {
+            expect(px(valueOf(selector, 'height'))).toBeGreaterThanOrEqual(24)
+            expect(px(valueOf(selector, 'min-width'))).toBeGreaterThanOrEqual(24)
+        }
+        // The tempo's − and + were narrower than the other buttons.
+        expect(px(valueOf('.mn-play .mn-tempo button', 'min-width'))).toBeGreaterThanOrEqual(24)
+        expect(
+            px(valueOf('.mn-play .mn-settings-panel button', 'min-height'))
+        ).toBeGreaterThanOrEqual(24)
+    })
+
+    it('keeps a hidden button of a bar hidden (the tempo’s other unit)', () => {
+        expect(valueOf('.mn-play button[hidden]', 'display')).toBe('none')
+    })
+
+    it('makes Play larger than the other buttons, round and filled with the accent color', () => {
+        expect(px(valueOf(PLAY, 'height'))).toBeGreaterThan(px(valueOf(BUTTON, 'height')))
+        expect(px(valueOf(PLAY, 'width'))).toBe(px(valueOf(PLAY, 'height')))
+        expect(valueOf(PLAY, 'border-radius')).toBe('50%')
+        expect(valueOf(PLAY, 'background')).toBe('var(--mn-play-fill)')
+        // A fixed white icon: the fill is made for it, whatever the theme says.
+        expect(valueOf(PLAY, 'color')).toBe('#fff')
+        expect(valueOf('.mn-play', '--mn-play-fill')).toContain('var(--mn-accent)')
+        // Hover and keyboard focus keep it filled (the other buttons get a grey there).
+        for (const state of [':hover', ':focus-visible'])
+            expect(valueOf(`${PLAY}${state}`, 'background')).toBe('var(--mn-play-fill)')
+        expect(valueOf(`${PLAY}:focus-visible`, 'outline')).toMatch(/2px solid/)
+    })
+
+    // The fill: the accent's lightness held in a band (OKLCH), so a white icon and the bar both
+    // keep their contrast with any accent, in light and dark themes, with no theme detection.
+    const RELATIVE = 'color: oklch(from red l c h)'
+    const fillOf = (accent: number[]) =>
+        paint(valueOf('.mn-play', '--mn-play-fill', RELATIVE)!, accent, WHITE)
+
+    it('fills Play from the accent with a lightness held in a band, after two fallbacks', () => {
+        const declared = rulesOf(STYLES)
+            .filter((r) => r.selectors.includes('.mn-play') && r.body.includes('--mn-play-fill'))
+            .map((r) => ({
+                media: r.media,
+                value: valueOf('.mn-play', '--mn-play-fill', r.media ?? undefined)
+            }))
+        // In order: the accent itself, then a share of black (no relative colors), then the band.
+        expect(declared.map((d) => d.media)).toEqual([
+            null,
+            '@supports (color: color-mix(in srgb, red 50%, blue))',
+            `@supports (${RELATIVE})`
+        ])
+        expect(declared[0]!.value).toBe('var(--mn-accent)')
+        expect(declared[1]!.value).toMatch(/^color-mix\(in srgb, var\(--mn-accent\) \d+%, #000\)$/)
+        expect(declared[2]!.value).toMatch(/^oklch\(from var\(--mn-accent\) clamp\(/)
+    })
+
+    it('keeps 3:1 for the icon and for the fill against the bar with every accent, light and dark', () => {
+        for (const [name, accent] of ACCENTS) {
+            const fill = fillOf(accent)
+            const icon = contrast(WHITE, fill)
+            expect({ name, icon: icon >= 3 }).toEqual({ name, icon: true })
+            for (const { name: bar, bar: page } of BARS)
+                expect({ name, bar, fill: contrast(fill, page) >= 3 }).toEqual({
+                    name,
+                    bar,
+                    fill: true
+                })
+        }
+        // 4.5:1 for the icon with Obsidian's default accent and the library's fallback.
+        for (const [, accent] of ACCENTS.slice(0, 3))
+            expect(contrast(WHITE, fillOf(accent))).toBeGreaterThanOrEqual(4.5)
+    })
+
+    it('rings a pressed button 2 px wide in a color with 3:1 against the bar for every accent', () => {
+        const PRESSED = '.mn-play button.mn-on'
+        const ring = (valueOf(PRESSED, 'box-shadow') ?? '').match(/^inset 0 0 0 ([\d.]+)px (.+)$/)
+        expect(ring).not.toBeNull()
+        // Thicker than a plain button's nothing: the pressed state shows without color.
+        expect(Number(ring![1])).toBeGreaterThanOrEqual(2)
+        for (const [name, accent] of ACCENTS)
+            for (const { name: bar, bar: page, fg } of BARS) {
+                const color = paint(ring![2]!, accent, fg, fillOf(accent))
+                expect({ name, bar, ring: contrast(color, page) >= 3 }).toEqual({
+                    name,
+                    bar,
+                    ring: true
+                })
+            }
+    })
+
+    it('outlines keyboard focus in the text color on buttons, menus and sliders', () => {
+        for (const selector of [
+            '.mn-play button:focus-visible',
+            '.mn-play select:focus-visible',
+            '.mn-play input:focus-visible',
+            // A class more than the slider's own rule (`all: unset`, later in the sheet).
+            ".mn-play input[type='range']:focus-visible"
+        ]) {
+            expect(valueOf(selector, 'outline')).toBe('2px solid var(--mn-fg)')
+            expect(valueOf(selector, 'outline-offset')).toBe('1px')
+        }
+    })
+
+    it('gives a slider a 44 px touch area without a taller bar', () => {
+        const SLIDER = ".mn-play.mn-play-static input[type='range']"
+        const coarse = 'pointer: coarse'
+        const height = px(valueOf(".mn-play input[type='range']", 'height'))
+        const pad = px(valueOf(SLIDER, 'padding-block', coarse))
+        expect(height + 2 * pad).toBeGreaterThanOrEqual(44)
+        // Negative margins take the padding back out of the line: the bar keeps its height.
+        expect(px(valueOf(SLIDER, 'margin-block', coarse))).toBe(-pad)
+        // The track stays a line in the middle.
+        expect(valueOf(SLIDER, 'background-clip', coarse)).toBe('content-box')
+        expect(valueOf(SLIDER, 'background-origin', coarse)).toBe('content-box')
+    })
+
+    it('gives a touch screen 44 px targets and more room between them', () => {
+        const coarse = 'pointer: coarse'
+        for (const selector of [BUTTON, '.mn-play select']) {
+            expect(px(valueOf(selector, 'height', coarse))).toBe(44)
+            expect(px(valueOf(selector, 'min-width', coarse))).toBe(44)
+        }
+        expect(px(valueOf(PLAY, 'height', coarse))).toBe(44)
+        expect(px(valueOf(PLAY, 'width', coarse))).toBe(44)
+        // The settings panel's rows and choices follow.
+        for (const selector of [
+            '.mn-settings-row',
+            '.mn-play .mn-settings-panel button.mn-settings-switch',
+            '.mn-play .mn-settings-panel button'
+        ])
+            expect(px(valueOf(selector, 'min-height', coarse))).toBeGreaterThanOrEqual(44)
+        // gap: rows, then columns (one value for both).
+        const gap = (media?: string) => {
+            const [r, c] = (valueOf('.mn-play.mn-play-static', 'gap', media) ?? '').split(' ')
+            return [px(r!), px(c ?? r!)]
+        }
+        const [rows, columns] = gap()
+        const [touchRows, touchColumns] = gap(coarse)
+        expect(touchRows).toBeGreaterThan(rows!)
+        expect(touchColumns).toBeGreaterThanOrEqual(columns!)
+        // A narrow tab block on a touch screen: the tempo's buttons narrower but 24 px at least
+        // (their height stays 44), and the tab bar's gaps wider than with a mouse.
+        const phone = '@media (pointer: coarse) @container mn-tab (max-width: 520px)'
+        const narrow = '@container mn-tab (max-width: 520px)'
+        expect(px(valueOf('.mn-play .mn-tempo button', 'min-width', phone))).toBeGreaterThanOrEqual(
+            24
+        )
+        const tabBar = '.mn-tab .mn-play.mn-play-static.mn-tab-bar'
+        const [narrowRows] = (valueOf(tabBar, 'gap', narrow) ?? '').split(' ').map(px)
+        expect(px(valueOf(tabBar, 'gap', phone))).toBeGreaterThan(narrowRows!)
+    })
+})
+
 describe('adoptSheet', () => {
     it("adds a named sheet with the document's window constructor, and dropSheet takes it out", () => {
         const doc = sheetPage()
@@ -95,5 +425,31 @@ describe('adoptSheet', () => {
 
     it("returns null when the document can't take sheets", () => {
         expect(adoptSheet(page(), 'one', '.a { color: red; }')).toBeNull()
+    })
+})
+
+describe('the container of the tab bar (#185)', () => {
+    /** The stylesheet's innermost rules, as [selector, body], comments out. */
+    const rules = () =>
+        [...STYLES.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(
+            ([, selector, body]) => [selector!.trim(), body!] as const
+        )
+    const contains = (body: string) => /(^|[;\s])container(-type)?\s*:/.test(body)
+
+    it('never makes the tab block a size container: in a parent sized by its content (inline-block, flex item, table cell, float) it was 0 px wide', () => {
+        const onBlock = rules().filter(
+            ([selector, body]) =>
+                contains(body) &&
+                selector.split(',').some((one) => /\.mn-tab(?![\w-])[^\s>+~]*$/.test(one.trim()))
+        )
+        expect(onBlock).toEqual([])
+    })
+
+    it("is the full-width area around the bar, named mn-tab: the bar's buttons and its panel are inside it", () => {
+        const area = rules().filter(([selector]) => selector === '.mn-tab-bar-area')
+        expect(
+            area.some(([, body]) => /container\s*:\s*mn-tab\s*\/\s*inline-size/.test(body))
+        ).toBe(true)
+        expect(STYLES).toContain('@container mn-tab (max-width: 520px)')
     })
 })

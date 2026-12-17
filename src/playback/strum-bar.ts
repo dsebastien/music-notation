@@ -25,6 +25,7 @@ import { followNotes, sawStart, startsReported, START_WAIT } from './follow.js'
 import { handToApp } from './app-bar.js'
 import { copyImageButton } from './copy-image.js'
 import { addFullScreen } from './full-screen.js'
+import { heardEnds, loadingLabels, loadingState } from './loading.js'
 
 const STROKES = new Set<Stroke>(['down', 'up', 'mute', 'rest'])
 
@@ -192,14 +193,23 @@ export function timedBarFor(
 
     const toggle = html(doc, 'button', 'mn-play-toggle')
     toggle.type = 'button'
-    const show = () => {
+    const draw = () => {
         toggle.replaceChildren(icon(doc, playing ? 'stop' : 'play'))
         toggle.setAttribute('aria-label', playing ? tr('playback.stop') : tr('playback.play'))
         toggle.title = playing ? tr('playback.stop') : tr('playback.play')
     }
+    // While the first pass waits for its sounds (#183); a click meanwhile stops, so it cancels.
+    const loading = loadingState(toggle, loadingLabels(tr), draw)
+    const show = () => {
+        draw()
+        loading.keep()
+    }
+    /** The next pass is the play's first: the one that may wait for its sounds. */
+    let first = false
     const stop = () => {
         playing?.stop()
         playing = null
+        loading.wait(false)
         show()
     }
     const player = (): NotePlayer => barPlayer(wrap, win, options)
@@ -208,6 +218,7 @@ export function timedBarFor(
         // A pattern no longer on the page (redrawn, or the note closed) doesn't play.
         if (!wrap.isConnected) return
         const here = wrap.ownerDocument.defaultView ?? win
+        first = true
         playing = runPasses(
             piece.make,
             player,
@@ -220,6 +231,7 @@ export function timedBarFor(
             here,
             () => {
                 playing = null
+                loading.wait(false)
                 show()
             },
             // Each strum lights while it plays, from the moment the pass is heard, as notes do
@@ -231,7 +243,7 @@ export function timedBarFor(
                         el
                     ])
                 )
-                return followNotes(
+                const follower = followNotes(
                     here,
                     drawing,
                     strums.map((s) => {
@@ -241,6 +253,11 @@ export function timedBarFor(
                     strums.map((s) => ({ midi: 0, time: s.time, duration: s.duration })),
                     current.reportsStart === true ? Infinity : START_WAIT
                 )
+                const waits = first && current.reportsStart === true
+                first = false
+                if (!waits) return follower
+                loading.wait(true)
+                return heardEnds(loading, follower)
             }
         )
         show()

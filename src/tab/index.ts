@@ -20,9 +20,11 @@ import {
 } from '../playback/guitar-tone.js'
 import { icon, iconButton, playBar, pressedButton, volumeOf } from '../playback/bar-parts.js'
 import { followVolume } from '../playback/live-volume.js'
+import { loadingLabels, loadingState } from '../playback/loading.js'
 import type { PlayEffects } from '../playback/effects.js'
 import { throughRoom } from './room.js'
 import { fullScreenControl, type FullScreen } from '../playback/full-screen.js'
+import { settingsPanel } from '../playback/settings-panel.js'
 import { followScroll } from './follow-scroll.js'
 import { nameNotes, namesOf } from './note-names.js'
 import { namingOf, type Naming } from '../theory/naming.js'
@@ -31,6 +33,7 @@ import { withAlphaTabSheets } from './style-sheets.js'
 import { withAlphaTabWorker } from './worker.js'
 import { alphaTabFiles } from './folder.js'
 import { tempoAt, tempoControl, type TempoUnit } from './tempo.js'
+import { firstPlay, type FirstPlay } from './before-play.js'
 import {
     instrumentSounds,
     soundsOfScore,
@@ -582,11 +585,14 @@ function playerBar(
     alphaTab: AlphaTabModule,
     assets: TabAssets,
     volume: TabOptions['volume'],
-    tempoOptions: Pick<TabOptions, 'tempoUnit' | 'onTempoUnit'> = {}
+    tempoOptions: Pick<TabOptions, 'tempoUnit' | 'onTempoUnit'> = {},
+    first: FirstPlay | null = null
 ): {
     bar: HTMLElement
     failed: (message: string) => void
     speed: () => number
+    /** The count-in, a switch of the settings panel (#185). */
+    countIn: { on: () => boolean; set: (on: boolean) => void }
     destroy: () => void
 } {
     // Kept: the Play button's title changes with the player's state, after the draw.
@@ -613,7 +619,9 @@ function playerBar(
                 }
             })
             api.settings.player.playerMode = alphaTab.PlayerMode.EnabledSynthesizer
-            api.settings.player.enableCursor = true
+            // Off while a start marked before (#182) waits: the mark shows it until the music
+            // starts.
+            api.settings.player.enableCursor = first ? first.starting() : true
             if (!assets.instruments) {
                 api.playerReady.on(() => resolve(true))
                 if (typeof assets.soundFont === 'string')
@@ -664,18 +672,53 @@ function playerBar(
         if (api.player) apply()
     }
     const play = iconButton(doc, 'mn-play-toggle', tr('playback.play'), 'play')
+    // While the sounds load (#183): a click meanwhile (Play or Stop) cancels the start, never
+    // queues a second.
+    const loading = loadingState(play, loadingLabels(tr), () => {
+        play.replaceChildren(icon(doc, 'play'))
+        play.title = tr('playback.play')
+        play.setAttribute('aria-label', play.title)
+    })
+    let pending = false
+    const cancel = () => {
+        pending = false
+        loading.wait(false)
+    }
     play.addEventListener('click', () => {
-        void start().then((ok) => {
-            if (ok) api.playPause()
-        })
+        pending = !pending
+        loading.wait(pending)
+        if (!pending) return
+        void start().then(
+            async (ok) => {
+                if (!pending) return
+                if (!ok) return cancel()
+                // Starts at the beat or the range marked before (#182), as the music starts: a
+                // start that never plays (a cancel, the block gone) keeps its mark.
+                try {
+                    await first?.play()
+                } catch {
+                    // Plays from where alphaTab's player is, as before.
+                }
+                // A click or Stop during the hand-over cancels too.
+                if (!pending) return
+                cancel()
+                api.playPause()
+            },
+            // A start that throws: said on Play, as when alphaTab can't play.
+            (e: unknown) => cant(e instanceof Error ? e.message : String(e))
+        )
     })
     cant = (message) => {
+        cancel()
         play.disabled = true
         play.title = tr('tab.player.cantPlay', { message })
         play.setAttribute('aria-label', play.title)
     }
     const stop = iconButton(doc, 'mn-tab-stop', tr('playback.stop'), 'stop')
-    stop.addEventListener('click', () => live(() => api.stop()))
+    stop.addEventListener('click', () => {
+        cancel()
+        live(() => api.stop())
+    })
     const toggles = () =>
         live(() => {
             api.isLooping = state.loop
@@ -697,17 +740,14 @@ function playerBar(
             toggles()
         }
     )
-    const countIn = pressedButton(
-        doc,
-        'mn-tab-count',
-        tr('playback.countIn'),
-        'count',
-        false,
-        (on) => {
+    // In the settings panel (#185), not on the bar.
+    const countIn = {
+        on: () => state.countIn,
+        set: (on: boolean) => {
             state.countIn = on
             toggles()
         }
-    )
+    }
     // The tempo where the music is (#114): the score's, then each tempo change as it plays.
     let tempoNow: number | null = api.score?.tempo ?? null
     const speed = tempoControl(doc, {
@@ -716,11 +756,12 @@ function playerBar(
         set: (n) => {
             state.speed = n
             live(() => (api.playbackSpeed = state.speed))
+            showStart()
         },
         ...(tempoOptions.onTempoUnit ? { unitChanged: tempoOptions.onTempoUnit } : {})
     })
     const position = html(doc, 'span', 'mn-tab-time', '')
-    bar.append(play, stop, loop, metronome, countIn, speed.field, position)
+    bar.append(play, stop, loop, metronome, speed.field, position)
     // The app's volume while this score plays (#85); the bar no longer has one (#82).
     const unfollow = followVolume(
         level,
@@ -734,22 +775,41 @@ function playerBar(
         play.title = playing ? tr('tab.player.pause') : tr('playback.play')
         play.setAttribute('aria-label', play.title)
     })
-    api.playerPositionChanged.on((e) => {
-        position.textContent = `${time(e.currentTime)} / ${time(e.endTime)}`
-        const tempo = tempoAt(
-            api.tickCache?.masterBars ?? [],
-            e.currentTick,
-            api.score?.tempo ?? null
-        )
+    /** The tempo at a tick (#114). */
+    const tempoTo = (tick: number) => {
+        const tempo = tempoAt(api.tickCache?.masterBars ?? [], tick, api.score?.tempo ?? null)
         if (tempo !== tempoNow) {
             tempoNow = tempo
             speed.refresh()
         }
+    }
+    /**
+     * Before the first Play (#182): the length, and the time of the beat marked, at the speed
+     * set, as alphaTab shows them once it plays. Then alphaTab's position says it.
+     */
+    function showStart() {
+        const at = first?.times()
+        if (!first || !at) return
+        position.textContent = `${time(at.start / state.speed)} / ${time(at.length / state.speed)}`
+        tempoTo(first.tick())
+    }
+    if (first) first.changed = showStart
+    api.playerPositionChanged.on((e) => {
+        // alphaTab says 0:00 / 0:00 until its player runs (also when this listener is added).
+        if (first?.times()) return showStart()
+        position.textContent = `${time(e.currentTime)} / ${time(e.endTime)}`
+        tempoTo(e.currentTick)
     })
+    showStart()
     return {
         bar,
         speed: () => state.speed,
-        destroy: unfollow,
+        countIn,
+        // A start still waiting never plays, and its spinner never shows.
+        destroy: () => {
+            cancel()
+            unfollow()
+        },
         // The score stays; only playback is off (no soundfont, no audio).
         failed: (message) => {
             cantStart?.()
@@ -786,7 +846,7 @@ function viewControl(
     own: { staves: Staves; written: boolean },
     choose: (staves: Staves) => void,
     keep?: (staves: Staves) => void
-): HTMLElement {
+): { el: HTMLElement; set: (staves: Staves) => void } {
     // Kept: the Keep button's title is written again at each click, after the draw.
     const tr = translator()
     const group = html(doc, 'span', 'mn-tab-views')
@@ -804,15 +864,17 @@ function viewControl(
                 : own.written
                   ? tr('tab.view.drawAsWritten', { what: tr(what) })
                   : tr('tab.view.drawAsDefault', { what: tr(what) })
-        b.addEventListener('click', () => {
-            if (staves === current) return
-            current = staves
-            show()
-            choose(staves)
-        })
+        b.addEventListener('click', () => set(staves))
         group.appendChild(b)
         return b
     })
+    /** Draws the view asked for (a click, or the settings panel's Reset). */
+    const set = (staves: Staves) => {
+        if (staves === current) return
+        current = staves
+        show()
+        choose(staves)
+    }
     const show = () => {
         for (const b of buttons) {
             const on = b.dataset['staves'] === current
@@ -830,7 +892,7 @@ function viewControl(
         group.appendChild(keepButton)
     }
     show()
-    return group
+    return { el: group, set }
 }
 
 /**
@@ -952,6 +1014,9 @@ export function renderTab(
             // to alphaTab's workers, and with an element among them the score was drawn far too
             // wide (1,202 px in a 657 px column, on one line).
             current.settings.player.scrollElement = surface
+            // The length and a start before the first Play (#182): alphaTab makes its MIDI as
+            // the score loads, so this watches from now.
+            const first = options.player !== false ? firstPlay(current, surface) : null
             if (gone) {
                 current.destroy()
                 return
@@ -989,51 +1054,66 @@ export function renderTab(
                             at,
                             engineAssets(assets, wish),
                             options.volume,
-                            options
+                            options,
+                            first
                         )
                         unbar = bar.destroy
                         speedOf = bar.speed
-                        el.appendChild(bar.bar)
+                        // In a full-width area of its own, the container its narrow rules read
+                        // (#185): the block itself can't be one, its width would no longer come
+                        // from the score (0 px in a parent sized by its content).
+                        const area = html(doc, 'div', 'mn-tab-bar-area')
+                        area.appendChild(bar.bar)
+                        el.appendChild(area)
+                        const played = bar
+                        // The options you rarely change, in words, in a panel (#185): the view,
+                        // Note names, Follow the music and Count-in. The bar keeps what you use
+                        // while you play.
+                        const settings = settingsPanel(doc, tr, 'mn-tab-settings')
+                        bar.bar.append(settings.button, settings.panel)
                         // Drums and piano have one view only: no control then.
-                        if (options.views !== false && tablature)
-                            bar.bar.appendChild(
-                                viewControl(
-                                    doc,
-                                    own,
-                                    (staves) => {
-                                        // Drawn again from the loaded score: the player, its song
-                                        // and soundfont stay (only the staves change, not the sound).
-                                        view = staves
-                                        const score = current.score
-                                        if (gone || !score) return
-                                        const all = score.tracks.flatMap((t) => t.staves)
-                                        all.forEach((staff, i) => Object.assign(staff, written[i]))
-                                        chooseStaves(staves, score)
-                                        current.render()
-                                    },
-                                    options.onKeepView
-                                )
-                            )
-                        // Note names (#112): on and off while reading. The score is drawn again from
-                        // the one loaded, as for the views: the player and its song stay.
-                        bar.bar.appendChild(
-                            pressedButton(
+                        if (options.views !== false && tablature) {
+                            const views = viewControl(
                                 doc,
-                                'mn-tab-names',
-                                tr('tab.names'),
-                                'names',
-                                named,
-                                (on) => {
-                                    named = on
+                                own,
+                                (staves) => {
+                                    // Drawn again from the loaded score: the player, its song
+                                    // and soundfont stay (only the staves change, not the sound).
+                                    view = staves
                                     const score = current.score
                                     if (gone || !score) return
-                                    unname?.()
-                                    unname = on ? nameNotes(score, naming) : null
+                                    const all = score.tracks.flatMap((t) => t.staves)
+                                    all.forEach((staff, i) => Object.assign(staff, written[i]))
+                                    chooseStaves(staves, score)
                                     current.render()
-                                }
+                                },
+                                options.onKeepView
                             )
-                        )
-                        // Follow the music (#97). Three cases, one button. In full screen the score
+                            settings.row(tr('tab.view.group'), views.el, {
+                                changed: () => view !== own.staves,
+                                reset: () => views.set(own.staves)
+                            })
+                        }
+                        // Note names (#112): on and off while reading. The score is drawn again from
+                        // the one loaded, as for the views: the player and its song stay.
+                        const ownNames = named
+                        const setNames = (on: boolean) => {
+                            named = on
+                            const score = current.score
+                            if (gone || !score) return
+                            unname?.()
+                            unname = on ? nameNotes(score, naming) : null
+                            current.render()
+                        }
+                        settings.toggle({
+                            cls: 'mn-tab-names',
+                            label: tr('tab.names'),
+                            on: () => named,
+                            press: () => setNames(!named),
+                            changed: () => named !== ownNames,
+                            reset: () => setNames(ownNames)
+                        })
+                        // Follow the music (#97). Three cases, one switch. In full screen the score
                         // follows by default: only its own area scrolls there (alphaTab does it).
                         // On one line (`layout: line`) it follows by default too: only its own area
                         // scrolls, sideways. Else it is off until the reader asks (the page never
@@ -1045,21 +1125,15 @@ export function renderTab(
                         /** The reader's choice in full screen: on unless turned off there. */
                         let fullWish = true
                         const inFull = () => full?.active() ?? false
-                        const followButton = iconButton(
-                            doc,
-                            'mn-tab-follow',
-                            tr('tab.follow'),
-                            'follow'
-                        )
+                        /** The switch of the settings panel (#185), once made. */
+                        let followSwitch: HTMLElement | null = null
+                        const followOn = () => (inFull() ? fullWish : follow.on())
+                        const followPaused = () =>
+                            inFull() ? fullWish && !fullFollows : follow.on() && !follow.active()
                         const showFollow = () => {
-                            const on = inFull() ? fullWish : follow.on()
-                            const paused = inFull()
-                                ? fullWish && !fullFollows
-                                : on && !follow.active()
-                            followButton.setAttribute('aria-pressed', String(on))
-                            followButton.classList.toggle('mn-on', on)
-                            followButton.classList.toggle('mn-follow-paused', paused)
-                            followButton.title = paused ? tr('tab.followPaused') : tr('tab.follow')
+                            followSwitch?.classList.toggle('mn-follow-paused', followPaused())
+                            // Full screen and a scroll by hand change it too: the panel's mark.
+                            settings.refresh()
                         }
                         /** What alphaTab scrolls by itself: its own area only, never the page. */
                         const applyScroll = () => {
@@ -1084,12 +1158,39 @@ export function renderTab(
                             current.settings.player.scrollMode = at.ScrollMode.Continuous
                             current.updateSettings()
                         }
-                        followButton.addEventListener('click', () => {
-                            if (!inFull()) return follow.press()
-                            // Paused by a scroll in full screen: follows again. Else on or off there.
-                            if (fullWish && !fullFollows) full?.playing()
-                            else fullWish = !fullWish
-                            applyScroll()
+                        followSwitch = settings
+                            .toggle({
+                                cls: 'mn-tab-follow',
+                                label: tr('tab.follow'),
+                                on: followOn,
+                                press: () => {
+                                    if (!inFull()) return follow.press()
+                                    // Paused by a scroll in full screen: follows again. Else on or off there.
+                                    if (fullWish && !fullFollows) full?.playing()
+                                    else fullWish = !fullWish
+                                    applyScroll()
+                                },
+                                // Said in words: a touch screen shows no tooltip.
+                                note: () => (followPaused() ? tr('tab.followPausedNote') : null),
+                                title: () => (followPaused() ? tr('tab.followPaused') : null),
+                                // The block's own: on in full screen and on one line, else off.
+                                // Both choices count, the page's and full screen's, in either
+                                // place: Reset reaches the one that isn't shown too.
+                                changed: () => follow.on() !== line || !fullWish,
+                                reset: () => {
+                                    fullWish = true
+                                    follow.set(line)
+                                    applyScroll()
+                                }
+                            })
+                            .el.querySelector<HTMLElement>('.mn-tab-follow')
+                        settings.toggle({
+                            cls: 'mn-tab-count',
+                            label: tr('playback.countIn'),
+                            on: played.countIn.on,
+                            press: () => played.countIn.set(!played.countIn.on()),
+                            changed: played.countIn.on,
+                            reset: () => played.countIn.set(false)
                         })
                         current.playerStateChanged.on((e) => {
                             if (Number(e.state) === Number(at.synth?.PlayerState.Playing))
@@ -1105,10 +1206,10 @@ export function renderTab(
                             follow.show({ top, bottom }, shown.bar.offsetHeight + 12)
                         })
                         showFollow()
-                        bar.bar.appendChild(followButton)
                         {
                             const off = unbar
                             unbar = () => {
+                                settings.destroy()
                                 follow.destroy()
                                 off()
                             }
@@ -1144,7 +1245,21 @@ export function renderTab(
                                     fullFollows = on
                                     applyScroll()
                                 },
-                                { changed: (on) => (on ? fit.enter() : fit.leave()) }
+                                {
+                                    changed: (on) => {
+                                        if (on) fit.enter()
+                                        else {
+                                            fit.leave()
+                                            // Full screen ended with the panel open (Escape in
+                                            // the browser's full screen: the page hears no key).
+                                            // It closes; the focus goes where full screen puts it.
+                                            settings.close(false)
+                                        }
+                                        // The Follow row and the mark show the page's state
+                                        // again (a scroll by hand there left nothing to tell).
+                                        showFollow()
+                                    }
+                                }
                             )
                             full = control
                             // Once the drawing is in the page (alphaTab sets its area's size last).
@@ -1564,7 +1679,11 @@ export function createSoundfontPlayer(
                 } catch {
                     // Falls through to the fallback.
                 }
-                if (!fallback) return
+                // Nothing plays: the play ends, so a bar no longer waits for it (#183).
+                if (!fallback) {
+                    options.onEnd?.()
+                    return
+                }
                 handle = fallback.play(events, { ...options, volume })
                 // A fallback that doesn't say when it starts starts now.
                 if (!fallback.reportsStart) options.onStart?.()

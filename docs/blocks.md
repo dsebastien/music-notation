@@ -630,7 +630,7 @@ columns: 3</code></pre></div>
 
 ## Tab exercises
 
-Add `exercise:` to a fretboard with a scale or an arpeggio and one position, and the block draws the run as a tab under the diagram. Play it in time with the tab's player bar: count-in, metronome and tempo.
+Add `exercise:` to a fretboard with a scale or an arpeggio and one position, and the block draws the run as a tab under the diagram. Play it in time with the tab's player bar: metronome and tempo, and a count-in under **Settings**.
 
 - `exercise: up`, `down` or `up-down`. `up-down` plays the notes in the order the diagram plays them: from the lowest root up to the highest note, down to the lowest note, and back up to the root.
 - `rhythm: 8ths` (the default), `triplets` or `16ths`, in 4/4: the metronome clicks the quarters. The last bar ends with rests.
@@ -1023,7 +1023,7 @@ The texts a block shows or announces can be in French. English is the default, a
 
 What the language changes:
 
-- The bars under the blocks: Play, Pause, Stop, Loop, Count-in, Metronome, the tempo, Copy as image, Full screen, Follow the music, Note names and a chart's Simplify.
+- The bars under the blocks: Play, Pause, Stop, Loop, Count-in, Metronome, the tempo, Copy as image, Full screen, the Settings panel of a tab (Follow the music, Note names, Count-in, Reset) and a chart's Simplify.
 - The view switches (Tab / Score / Both, Guitar / Piano) and the playback choices (On the beats, Once a bar, Arpeggio).
 - The labels of sliders and menus, and their values.
 - What screen readers read: the names of buttons and diagrams ("Play G chord diagram"), the tooltips, and the descriptions of diagrams.
@@ -1074,6 +1074,7 @@ Apps that turn playback on (Music Practice does, and Obsidian Publish pages thro
 - Click a diagram to hear it. Click it again while it plays to stop it. With the keyboard, Tab moves to each diagram: Space or Enter plays or stops it, Escape stops it.
 - Click a dot, an open string's circle or a key to hear only that note.
 - Under the block, one bar plays its diagrams, also for a single diagram. Nothing covers the diagrams.
+- Play is the first button of every bar (diagrams, strumming and picking patterns, progressions, charts, tabs): round, a little larger than the others, filled with the theme's accent color. Every button of a bar is at least 24 × 24 px. On a touch screen, the buttons are 44 px, with more room between them, so a finger doesn't press the one next to it.
 
 In a block with several diagrams (`---`, `voicings:`, `positions: all`, modes, both hands), the diagram you clicked last is the selected one. It has a light outline, and the bar shows its name. At the start, the first diagram is selected. The bar has:
 
@@ -1092,6 +1093,8 @@ Going from a guitar to the piano, or back, also stops what is playing, then redr
 Each dot and circle can be clicked anywhere in its string's lane, a little above and below it, so you don't have to hit it exactly. On touch screens, chord diagrams and fretboards are drawn a third larger, so each string is easier to tap. They still fit the page. On web pages, the sound is a small synthesizer computed in the browser (nothing to download), or the soundfont once a page with tabs has loaded it. Music Practice plays a soundfont of recorded instruments. A block can ask for another engine: see [sound engine](#sound-engine). It can also choose the guitar: see [which guitar plays](#which-guitar-plays).
 
 While it plays, each note lights up on the drawing when you hear it: the dot, the key, or the string's mark. A strummed chord lights its strings from the low one up. A clicked note lights only the dot or key you clicked. Stop or a new sound turns every light off.
+
+The first Play of a sound may wait for its file. When that takes longer than a moment (a slow connection), the Play button turns into a small spinner that says "Loading the sounds…" ("Chargement des sons…" in French) until the music starts; screen readers also hear that a click cancels. A click on it then cancels: nothing starts late. If the sound can't load at all, the button goes back to Play. The bars of strumming and picking patterns, progressions and chord charts do the same, and so does the bar of a tab or a score. With reduced motion on in your system, the spinner doesn't turn.
 
 ## Sound engine
 
@@ -1213,18 +1216,26 @@ staves: both
 | `layout` | `page` (default) or `line`: the music on one line that scrolls sideways. See [follow the music and one line](#follow-the-music-and-one-line). |
 | `names`  | `on` or `off`: the name of every note, above the tablature. See [note names on the notes](#note-names-on-the-notes).                          |
 
-These keys go on the first lines, and the alphaTex follows. Drums have no tablature: in a `tab` block, drum tracks (`\instrument percussion`, or drums in a file) and other tracks without strings show notation, and stringed tracks keep tablature only. `staves: both` adds tablature under the notation of stringed tracks. Under the music, a player bar: play / pause, stop, loop, metronome, count-in, the tempo, the time, the view: **Tab**, **Score** or **Both** (when a track has tablature), **Note names** (see [note names on the notes](#note-names-on-the-notes)), **Follow the music** (see [below](#follow-the-music-and-one-line)) and **Full screen**. The view drawn is lit; a click draws the music again in another view, without changing the block (write `staves:` to keep it; the Music Practice plugin has **Keep this view** to write it). The tempo shows the BPM the music plays at, with the speed in percent next to it, dim ("− 60 BPM + · 71 %"): − and + step by 1 BPM, you can type a number (Enter) or step with the Up and Down arrow keys, the unit button switches to percent (− and + then step by 5%), and a click on the dim value goes back to 100%. Its range is 25 to 150% of the written tempo. When the score changes tempo, the BPM follows the bar that plays; a score without a tempo shows percent only. While the music plays, a line follows the beat and the notes that sound light up, in the player bar's accent color. The sound loads at the first Play, so a page full of tabs stays light. If it can't load, the music stays and Play says why. A mistake in the alphaTex shows its line and column. alphaTab plays every note forte when no dynamic is written; that "f" isn't drawn unless the music has a dynamic (`{dy p}`, or `{dy f}` to show the forte).
+These keys go on the first lines, and the alphaTex follows. Drums have no tablature: in a `tab` block, drum tracks (`\instrument percussion`, or drums in a file) and other tracks without strings show notation, and stringed tracks keep tablature only. `staves: both` adds tablature under the notation of stringed tracks. Under the music, a player bar with what you use while you play: play / pause, stop, loop, metronome, the tempo, the time, **Settings** and **Full screen**. **Settings** opens a small panel with the options you rarely change, each with its name in words:
 
-**Full screen** makes the music fill the screen: it is drawn again at the screen's width (many more bars on a line on a wide screen), several lines show at once, and the bar stays at the bottom. The last line is stretched to the full width. A short score is drawn larger, step by step, as long as it still fits the screen: a one-bar score fills the width. A long score keeps its size, so a wide screen still shows more bars on a line. The music scrolls there, by hand (the wheel, Page Up, Page Down, Home, End) and by itself while it plays; a scroll by hand stops that until the next Play. There, [Follow the music](#follow-the-music-and-one-line) is on by default. The space bar plays and pauses, wherever the focus is (a text field keeps its space). Escape, or the button again, goes back to the page, where it was.
+- **View**: **Tab**, **Score** or **Both** (when a track has tablature). The view drawn is lit; a click draws the music again in another view, without changing the block (write `staves:` to keep it; the Music Practice plugin has **Keep this view** to write it).
+- **Note names**: see [note names on the notes](#note-names-on-the-notes).
+- **Follow the music**: see [below](#follow-the-music-and-one-line).
+- **Count-in**: one bar of clicks before the music.
+- **Reset**: back to what the block and the app say.
+
+A dot on the Settings button shows that a setting differs from the block's own (its `staves:` and `names:` lines, `layout: line`, or what the app or the page sets). The panel opens over the music, inside the block (in full screen too), and works with the keyboard (Tab, Space or Enter, Escape closes it and puts you back on the button), a screen reader and a touch screen. A click outside closes it. In full screen, Escape works in two ways: when the browser gives the block the whole screen, the browser takes Escape for itself and leaves full screen, the panel closes with it, and you are back on the Full screen button; when the browser refuses (some embedded pages, an iPhone) and the block covers the window instead, Escape closes the panel only and full screen stays. In a narrow block (a phone, a narrow pane) the button shows its icon only. The tempo shows the BPM the music plays at, with the speed in percent next to it, dim ("− 60 BPM + · 71 %"): − and + step by 1 BPM, you can type a number (Enter) or step with the Up and Down arrow keys, the unit button switches to percent (− and + then step by 5%), and a click on the dim value goes back to 100%. Its range is 25 to 150% of the written tempo. When the score changes tempo, the BPM follows the bar that plays; a score without a tempo shows percent only. While the music plays, a line follows the beat and the notes that sound light up, in the player bar's accent color. The time shows the length of the music as soon as it is drawn, at the tempo set, before any Play. Click a note to choose where the music starts, or drag over notes to choose a range: the first Play starts there, or plays that range, and the time says where it starts. The sound loads at the first Play, so a page full of tabs stays light. While it loads, Play shows a spinner ("Loading the sounds…"), and a click on it, or on Stop, cancels the start. If it can't load, the music stays and Play says why. A mistake in the alphaTex shows its line and column. alphaTab plays every note forte when no dynamic is written; that "f" isn't drawn unless the music has a dynamic (`{dy p}`, or `{dy f}` to show the forte).
+
+**Full screen** makes the music fill the screen: it is drawn again at the screen's width (many more bars on a line on a wide screen), several lines show at once, and the bar stays at the bottom. The last line is stretched to the full width. A short score is drawn larger, step by step, as long as it still fits the screen: a one-bar score fills the width. A long score keeps its size, so a wide screen still shows more bars on a line. The music scrolls there, by hand (the wheel, Page Up, Page Down, Home, End) and by itself while it plays; a scroll by hand stops that until the next Play. There, [Follow the music](#follow-the-music-and-one-line) is on by default. The space bar plays and pauses, wherever the focus is (a text field, the Settings button and its panel keep their space). Escape, or the button again, goes back to the page, where it was.
 
 On web pages, the [tab bundle](publish.html) loads alphaTab, its music font and its soundfont from jsDelivr, only on pages that have tab or score blocks.
 
 ### Follow the music and one line
 
-**Follow the music** (the target button, before Full screen) keeps the line of music that plays in view. It is off by default: the page never moves by itself unless you ask. With it on, while the music plays, the nearest area that scrolls (an app's reading pane, a box with its own height), else the page, moves by the smallest step that shows the line that plays and the one after it, so you can read ahead. The bar that stays at the bottom of the view never covers it. Use it for a long tab you play along with, hands on the instrument.
+**Follow the music** (a switch under **Settings**) keeps the line of music that plays in view. It is off by default: the page never moves by itself unless you ask. With it on, while the music plays, the nearest area that scrolls (an app's reading pane, a box with its own height), else the page, moves by the smallest step that shows the line that plays and the one after it, so you can read ahead. The bar that stays at the bottom of the view never covers it. Use it for a long tab you play along with, hands on the instrument.
 
-- A scroll by hand (the wheel, touch, Page Up, Page Down, the arrow keys, Home, End) pauses it: your hand wins. The button stays on, dim. It follows again at the next Play, or when you click the button. Another click turns it off.
-- In full screen, the score follows the music by default, as before, and only its own area scrolls. The same button turns that off and on there, and that choice is separate from the one on the page.
+- A scroll by hand (the wheel, touch, Page Up, Page Down, the arrow keys, Home, End) pauses it: your hand wins. The switch stays on, dim, and says "paused". It follows again at the next Play, or when you press the switch. Another press turns it off.
+- In full screen, the score follows the music by default, as before, and only its own area scrolls. The same switch turns that off and on there, and that choice is separate from the one on the page. The dot on **Settings** counts both choices, and **Reset** sets both back.
 
 `layout: line` draws the music on one line that scrolls sideways, in an area of its own. The default, `layout: page`, puts the lines of music one under the other. On one line, Follow the music is on by default: the music moves under the cursor (the line that follows the beat), which stays near the left edge, and only the block's own area scrolls, never the page. You can scroll it by hand too. Use it for a riff or an exercise you loop.
 
@@ -1258,7 +1269,7 @@ names: on
 
 The names follow the naming of the app or the page: letters (C D E, the default), solfège (Do Ré Mi) or German (H for B). On a web page, it's the same `naming` option as for the diagrams (see [Publish](publish.md)). A `naming:` line in a `tab` or `score` block is not read.
 
-On the bar under the block, **Note names** (the letter A, between the Tab / Score / Both control and Follow the music) turns the names on and off while you read. The block's text doesn't change.
+Under **Settings** on the bar under the block, the **Note names** switch turns the names on and off while you read. The block's text doesn't change.
 
 It goes on the first lines, with `staves:`, `file:`, `tracks:`, `engine:` and `layout:`. A site or an app can show the names on every tab and score that has no `names:` line (on a web page: `tab: { names: true }` in `window.musicNotationOptions`). The block's own line wins: `names: off` hides them there. Another value shows an error in the block: `names: use on or off, got "maybe"`.
 

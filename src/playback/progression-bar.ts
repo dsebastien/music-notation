@@ -28,6 +28,7 @@ import { barPlayer } from './strum-bar.js'
 import { handToApp } from './app-bar.js'
 import { copyImageButton } from './copy-image.js'
 import { addFullScreen } from './full-screen.js'
+import { heardEnds, loadingLabels, loadingState } from './loading.js'
 
 const pitchesOf = (text: string | null): number[] =>
     (text ?? '')
@@ -148,7 +149,7 @@ export function progressionBarFor(
 
     const toggle = html(doc, 'button', 'mn-play-toggle')
     toggle.type = 'button'
-    const show = () => {
+    const draw = () => {
         toggle.replaceChildren(icon(doc, playing ? 'stop' : 'play'))
         toggle.setAttribute(
             'aria-label',
@@ -156,9 +157,18 @@ export function progressionBarFor(
         )
         toggle.title = playing ? tr('playback.stop') : tr('playback.progression.play')
     }
+    // While the first pass waits for its sounds (#183); a click meanwhile stops, so it cancels.
+    const loading = loadingState(toggle, loadingLabels(tr), draw)
+    const show = () => {
+        draw()
+        loading.keep()
+    }
+    /** The next pass is the play's first: the one that may wait for its sounds. */
+    let first = false
     const stop = () => {
         playing?.stop()
         playing = null
+        loading.wait(false)
         show()
     }
     // One thing plays in the block: a diagram's click stops the progression, and back.
@@ -178,6 +188,7 @@ export function progressionBarFor(
         if (!drawing.isConnected) return
         diagrams?.stop()
         const here = drawing.ownerDocument.defaultView ?? win
+        first = true
         playing = runProgression(
             bars,
             {
@@ -196,17 +207,24 @@ export function progressionBarFor(
             here,
             () => {
                 playing = null
+                loading.wait(false)
                 show()
             },
             // The chord playing lights for its bar, from the moment the pass is heard (#41).
-            (timings, current) =>
-                followNotes(
+            (timings, current) => {
+                const follower = followNotes(
                     here,
                     drawing,
                     timings.map((t) => marks[t.slot] ?? []),
                     timings.map((t) => ({ midi: 0, time: t.time, duration: t.duration })),
                     current.reportsStart === true ? Infinity : START_WAIT
                 )
+                const waits = first && current.reportsStart === true
+                first = false
+                if (!waits) return follower
+                loading.wait(true)
+                return heardEnds(loading, follower)
+            }
         )
         show()
     }
