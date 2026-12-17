@@ -286,7 +286,8 @@ function trackNumbers(value: string): number[] | null {
  * `mute:`, `solo:` at the top, `//` comments allowed among them), then its alphaTex, or a
  * plain-text tab, converted (#71). ```tab blocks show tablature, ```score blocks standard
  * notation, unless `staves:` says otherwise. Throws a message for the user; a wrong `mute:` or
- * `solo:` only adds one to `notes` (the music is still worth reading).
+ * `solo:` only adds one to `notes` (the music is still worth reading), and is no setting at all
+ * when the block from it on is a text tab (a `Solo:` section label).
  */
 export function parseTabSource(language: 'tab' | 'score', source: string): TabSource {
     const lines = source.split(/\r?\n/)
@@ -305,6 +306,8 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
         texLine: 0,
         fromText: false
     }
+    /** The conversion of a text tab that starts at a `Solo:` label (#96), done once. */
+    let textTab: string | null = null
     let i = 0
     for (; i < lines.length; i++) {
         const line = lines[i]!
@@ -345,6 +348,12 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
             out.names = names
         } else if (key === 'mute' || key === 'solo') {
             const tracks = trackNumbers(value)
+            if (!tracks && !out.file) {
+                // A section label players write in a pasted text tab (`Solo:`, `Solo: (bars
+                // 9-16)`): the tab starts there, label included, with no message.
+                textTab = textTabToAlphaTex(lines.slice(i).join('\n').trimEnd())
+                if (textTab !== null) break
+            }
             if (!tracks) {
                 out[key] = null
                 out.notes.push(t('tab.source.trackList', { key, example: '2 3', value }))
@@ -361,7 +370,7 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
     out.tex = lines.slice(i).join('\n').trimEnd()
     if (!out.file && !out.tex) throw new Error(t('tab.source.empty', { example: '[[Song.gp]]' }))
     // A tab pasted from the web (e|---0---|) isn't alphaTex: drawn from its conversion (#71).
-    const converted = out.file ? null : textTabToAlphaTex(out.tex)
+    const converted = out.file ? null : (textTab ?? textTabToAlphaTex(out.tex))
     if (converted !== null) {
         out.tex = converted
         out.fromText = true

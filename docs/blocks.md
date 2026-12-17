@@ -1253,7 +1253,7 @@ mute: 1
 file: [[Song.gp]]
 ```
 
-This draws the guitar of track 1 and mutes it: you play it, the band plays the rest. A wrong value shows a message above the music, which is still drawn: `mute: use track numbers from 1, such as 2 3, got "bass"`, or `solo: this score has tracks 1 to 3, got "5"`. A track muted or in solo in a Guitar Pro file starts that way too.
+This draws the guitar of track 1 and mutes it: you play it, the band plays the rest. A wrong value shows a message above the music, which is still drawn: `mute: use track numbers from 1, such as 2 3, got "bass"`, or `solo: this score has tracks 1 to 3, got "5"`. On top of a text tab pasted from the web, a line such as `Solo:` or `Solo: (bars 9-16)` stays the label of that part of the tab. A track muted or in solo in a Guitar Pro file starts that way too.
 
 When two tracks of a file share their sound channels, a change to one changes the other too: the player can't tell them apart.
 

@@ -78,6 +78,37 @@ describe('parseTabSource', () => {
         ])
     })
 
+    it('keeps a Solo: line of a pasted text tab as part of the tab, with no message (#96)', () => {
+        const strings = ['e|---5---7---|', 'B|-----------|', 'G|-----------|']
+        const more = ['D|-----------|', 'A|-----------|', 'E|-----------|']
+        for (const label of ['Solo:', 'Solo: (bars 9-16)', 'mute: the 2nd time']) {
+            const text = [label, ...strings, ...more].join('\n')
+            const parsed = parseTabSource('tab', text)
+            // As before mute: and solo: existed: the whole text is the tab, label included.
+            expect(parsed).toMatchObject({ solo: null, mute: null, notes: [], fromText: true })
+            expect(parsed.tex).toBe(textTabToAlphaTex(text)!)
+            expect(parsed.texLine).toBe(0)
+        }
+        // After settings, too.
+        const after = parseTabSource('tab', ['tracks: 1', 'Solo:', ...strings, ...more].join('\n'))
+        expect(after).toMatchObject({
+            tracks: [1],
+            solo: null,
+            notes: [],
+            fromText: true,
+            texLine: 1
+        })
+        // Track numbers stay a setting, and a wrong value in alphaTex keeps its message.
+        const numbers = parseTabSource('tab', ['solo: 1', ...strings, ...more].join('\n'))
+        expect(numbers).toMatchObject({ solo: [1], notes: [], fromText: true })
+        expect(parseTabSource('tab', 'Solo:\n:4 3.3').notes).toEqual([
+            'solo: use track numbers from 1, such as 2 3, got ""'
+        ])
+        expect(parseTabSource('tab', 'solo: guitar\n:4 3.3').notes).toEqual([
+            'solo: use track numbers from 1, such as 2 3, got "guitar"'
+        ])
+    })
+
     it('says what to write', () => {
         expect(() => parseTabSource('tab', '')).toThrow('Write the music in alphaTex')
         expect(() => parseTabSource('tab', 'staves: piano')).toThrow(
@@ -1900,6 +1931,23 @@ describe('renderTab, the track mixer (#96)', () => {
         // The wrong values are left out.
         expect(block.result.mixer()!.tracks.some((t) => t.muted || t.solo)).toBe(false)
         block.done()
+    })
+
+    it('draws a text tab whose first line is Solo: with no message, as before the mixer', async () => {
+        const tab = ['e|---5---7---|', 'B|-----------|', 'G|-----------|']
+        const rest = ['D|-----------|', 'A|-----------|', 'E|-----------|']
+        for (const label of ['Solo:', 'Solo: (bars 9-16)']) {
+            const block = await draw([label, ...tab, ...rest].join('\n'))
+            expect(block.drawn.ok).toBe(true)
+            expect(block.h.querySelectorAll('.mn-tab-message')).toHaveLength(0)
+            block.done()
+        }
+        // A wrong value in an alphaTex block still says so.
+        const tex = await draw('solo: guitar\n:4 3.3')
+        expect([...tex.h.querySelectorAll('.mn-tab-message')].map((m) => m.textContent)).toEqual([
+            'solo: use track numbers from 1, such as 2 3, got "guitar"'
+        ])
+        tex.done()
     })
 
     it('closes its panel when full screen ends, and leaves Space to its button there', async () => {
