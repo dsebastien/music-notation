@@ -527,8 +527,20 @@
     overflow: visible;
 }
 
-.mn-tab .mn-play.mn-play-static.mn-tab-bar {
+/* The bar is in an area of its own, as wide as the block (#185): the area stays at the bottom of
+   the screen, and lets the presses through but on the bar. The bar stays positioned: its settings
+   panel is placed from it. The space above the bar is the area's, so the area covers the bar only
+   (in full screen, a larger area changed how the bar's text was drawn). */
+.mn-tab-bar-area {
+    position: sticky;
     bottom: 6px;
+    margin-top: 6px;
+    pointer-events: none;
+}
+
+.mn-tab .mn-play.mn-play-static.mn-tab-bar {
+    position: relative;
+    margin: 0;
 }
 
 /* alphaTab lifts the parts of its drawing (z-index 1) and its cursor (1000): kept inside the
@@ -1434,8 +1446,7 @@
     outline: none;
 }
 
-.mn-tab.mn-fullscreen .mn-play.mn-play-static.mn-tab-bar {
-    /* Not static: the settings panel (#185) is placed from the bar. */
+.mn-tab.mn-fullscreen .mn-tab-bar-area {
     position: relative;
     flex: none;
     margin-top: 8px;
@@ -1530,9 +1541,12 @@
 
 /* A narrow block (a phone, a narrow pane in a wide window) keeps the sliders alone, and the tab
    bar's gaps get smaller: the bar stays on one line in a block 344 px wide. The block's width, not
-   the window's: a tab or a score is drawn at the block's width anyway, so its inline size never
-   comes from what it holds. Its padding in full screen follows the screen (it is the screen). */
-.mn-tab {
+   the window's, read on the bar's area, which is as wide as the block. Never on the block itself:
+   in a parent sized by what it holds (an inline-block, a flex item, a table cell, a float), the
+   containment took the score's width from it and the block was 0 px wide. The area's containment
+   only takes the bar's own width out; the score still gives the block its width. Its padding in
+   full screen follows the screen (it is the screen). */
+.mn-tab-bar-area {
     container: mn-tab / inline-size;
 }
 

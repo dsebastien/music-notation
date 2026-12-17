@@ -285,3 +285,29 @@ describe('adoptSheet', () => {
         expect(adoptSheet(page(), 'one', '.a { color: red; }')).toBeNull()
     })
 })
+
+describe('the container of the tab bar (#185)', () => {
+    /** The stylesheet's innermost rules, as [selector, body], comments out. */
+    const rules = () =>
+        [...STYLES.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(
+            ([, selector, body]) => [selector!.trim(), body!] as const
+        )
+    const contains = (body: string) => /(^|[;\s])container(-type)?\s*:/.test(body)
+
+    it('never makes the tab block a size container: in a parent sized by its content (inline-block, flex item, table cell, float) it was 0 px wide', () => {
+        const onBlock = rules().filter(
+            ([selector, body]) =>
+                contains(body) &&
+                selector.split(',').some((one) => /\.mn-tab(?![\w-])[^\s>+~]*$/.test(one.trim()))
+        )
+        expect(onBlock).toEqual([])
+    })
+
+    it("is the full-width area around the bar, named mn-tab: the bar's buttons and its panel are inside it", () => {
+        const area = rules().filter(([selector]) => selector === '.mn-tab-bar-area')
+        expect(
+            area.some(([, body]) => /container\s*:\s*mn-tab\s*\/\s*inline-size/.test(body))
+        ).toBe(true)
+        expect(STYLES).toContain('@container mn-tab (max-width: 520px)')
+    })
+})
