@@ -1149,14 +1149,16 @@ export function renderTab(
                         panelOf = settings
                         // The track mixer (#96), in a module of its own: its button after the
                         // metronome (on a touch screen's first line, which has room for it), its
-                        // panel after the Settings panel. None for a score of one track.
+                        // panel right after its button, as Settings has it: Tab goes from the
+                        // button into the panel and on to the bar, and a screen reader reads
+                        // them in that order. None for a score of one track.
                         const mixer = trackMixer(doc, current, tr, parsed)
                         mixerOf = mixer
                         if (mixer.button && mixer.panel) {
                             const click = bar.bar.querySelector('.mn-tab-click')
                             if (click) click.after(mixer.button)
                             else settings.button.before(mixer.button)
-                            settings.panel.after(mixer.panel)
+                            mixer.button.after(mixer.panel)
                         }
                         // Drums and piano have one view only: no control then.
                         if (options.views !== false && tablature) {

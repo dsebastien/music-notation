@@ -1861,13 +1861,13 @@ describe('renderTab, the track mixer (#96)', () => {
         block.done()
     })
 
-    it('puts the Tracks button after the metronome and its panel after the Settings panel', async () => {
+    it('puts the Tracks button after the metronome and its panel right after it', async () => {
         const block = await draw(BAND)
         const button = block.q<HTMLButtonElement>('.mn-tab-bar .mn-tab-tracks')!
         expect(button.previousElementSibling?.classList.contains('mn-tab-click')).toBe(true)
         expect(button.getAttribute('aria-label')).toBe('Tracks')
         const panel = block.q<HTMLElement>('.mn-tab-bar .mn-mixer-panel')!
-        expect(panel.previousElementSibling?.classList.contains('mn-settings-panel')).toBe(true)
+        expect(button.nextElementSibling === panel).toBe(true)
         expect(panel.querySelectorAll('.mn-mixer-row')).toHaveLength(3)
         const state = block.result.mixer()!
         expect(state.tracks.map((t) => [t.name, t.instrument, t.percussion])).toEqual([
@@ -1880,6 +1880,50 @@ describe('renderTab, the track mixer (#96)', () => {
         expect(block.result.mixer()!.tracks[0]!.muted).toBe(false)
         block.done()
         expect(block.result.mixer()).toBeNull()
+    })
+
+    it('keeps each panel right after its button in the focus order, for the keyboard and screen readers', async () => {
+        const block = await draw(BAND)
+        const bar = block.q<HTMLElement>('.mn-tab-bar')!
+        /** What Tab goes through, in order (the document order: no positive tabindex here). */
+        const order = () =>
+            [...bar.querySelectorAll<HTMLElement>('button, input, select, [tabindex]')].filter(
+                (el) =>
+                    !(el as HTMLButtonElement).disabled &&
+                    el.getAttribute('tabindex') !== '-1' &&
+                    el.closest('[hidden]') === null
+            )
+        expect(
+            [...bar.querySelectorAll('[tabindex]')].some(
+                (el) => Number(el.getAttribute('tabindex')) > 0
+            )
+        ).toBe(false)
+        for (const [buttonOf, panelOf] of [
+            ['.mn-tab-tracks', '.mn-mixer-panel'],
+            ['.mn-settings-button', '.mn-settings-panel:not(.mn-mixer-panel)']
+        ] as const) {
+            const button = block.q<HTMLButtonElement>(buttonOf)!
+            const panel = block.q<HTMLElement>(panelOf)!
+            const before = order()
+            const after = before[before.indexOf(button) + 1]
+            button.click()
+            expect(panel.hidden).toBe(false)
+            const inside = order().filter((el) => panel.contains(el))
+            expect(inside.length).toBeGreaterThan(1)
+            const all = order()
+            const at = all.indexOf(button)
+            // Shift+Tab from the panel's first control reaches its button; Tab from its last one
+            // reaches the control after the button, never the other panel or Full screen first.
+            // Names, not elements: a failure prints no DOM tree.
+            const name = (el: HTMLElement | undefined) =>
+                el?.getAttribute('aria-label') ?? el?.className
+            expect(all.slice(at + 1, at + 1 + inside.length).map(name)).toEqual(inside.map(name))
+            expect(name(all[at + 1 + inside.length])).toBe(name(after))
+            expect(after?.closest('.mn-settings-panel')).toBeNull()
+            button.click()
+            expect(panel.hidden).toBe(true)
+        }
+        block.done()
     })
 
     it('loads nothing for a mute, a solo, a level or a Show before the first Play, and applies them as it starts', async () => {
