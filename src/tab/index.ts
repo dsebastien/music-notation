@@ -20,6 +20,7 @@ import {
 } from '../playback/guitar-tone.js'
 import { icon, iconButton, playBar, pressedButton, volumeOf } from '../playback/bar-parts.js'
 import { followVolume } from '../playback/live-volume.js'
+import { loadingState } from '../playback/loading.js'
 import type { PlayEffects } from '../playback/effects.js'
 import { throughRoom } from './room.js'
 import { fullScreenControl, type FullScreen } from '../playback/full-screen.js'
@@ -664,12 +665,26 @@ function playerBar(
         if (api.player) apply()
     }
     const play = iconButton(doc, 'mn-play-toggle', tr('playback.play'), 'play')
+    // While the sounds load (#183): a click meanwhile cancels the start, never queues a second.
+    const loading = loadingState(play, tr('playback.loading'), () => {
+        play.replaceChildren(icon(doc, 'play'))
+        play.title = tr('playback.play')
+        play.setAttribute('aria-label', play.title)
+    })
+    let pending = false
     play.addEventListener('click', () => {
+        pending = !pending
+        loading.wait(pending)
+        if (!pending) return
         void start().then((ok) => {
+            if (!pending) return
+            pending = false
+            loading.wait(false)
             if (ok) api.playPause()
         })
     })
     cant = (message) => {
+        loading.wait(false)
         play.disabled = true
         play.title = tr('tab.player.cantPlay', { message })
         play.setAttribute('aria-label', play.title)

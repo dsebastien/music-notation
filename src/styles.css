@@ -271,6 +271,25 @@
     stroke-linejoin: round;
 }
 
+/* A Play button while the sounds load (#183): the spinner turns, except for readers who ask for
+   less motion. The hand stays: a click cancels the start. */
+.mn-play-icon-busy {
+    transform-origin: 50% 50%;
+    animation: mn-spin 0.8s linear infinite;
+}
+
+@keyframes mn-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mn-play-icon-busy {
+        animation: none;
+    }
+}
+
 .mn-play-field {
     display: inline-flex;
     align-items: center;

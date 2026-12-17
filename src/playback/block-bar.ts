@@ -41,6 +41,7 @@ import {
 import { copyImageButton, diagramImage } from './copy-image.js'
 import { soundMenu } from './sound-menu.js'
 import { addFullScreen } from './full-screen.js'
+import { loadingState } from './loading.js'
 
 /** One playable diagram of a block. */
 interface Item {
@@ -165,6 +166,8 @@ export function diagramGroup(
     let alive = true
     /** Counts plays: the end of a play stopped or replaced since is ignored. */
     let run = 0
+    /** The play waits for its sounds (#183): asked, not heard yet, from a player that says so. */
+    let waiting = false
     const self: DiagramGroup = {
         stop: () => stop(),
         setSound: (sound) => setSound(sound),
@@ -211,6 +214,7 @@ export function diagramGroup(
         playing?.stop()
         playing = null
         playingItem = null
+        waiting = false
         lights?.stop()
         lights = null
         changed()
@@ -228,8 +232,9 @@ export function diagramGroup(
         targets: readonly (readonly Element[])[]
     ): PlayHandle => {
         const here = item.wrap.ownerDocument.defaultView ?? win
+        const mine = run
         // Each note lights when it really sounds: a soundfont may take seconds on the first play.
-        const run = (player: NotePlayer) => {
+        const playWith = (player: NotePlayer) => {
             lights?.stop()
             const follower = followNotes(
                 here,
@@ -239,9 +244,16 @@ export function diagramGroup(
                 startsReported(player) ? Infinity : START_WAIT
             )
             lights = follower
+            // Until then the bar says the sounds load (#183); a player that never says when its
+            // notes start can't tell.
+            waiting = startsReported(player)
             const onStart = () => {
                 sawStart(player)
                 follower.heard()
+                if (mine === run && waiting) {
+                    waiting = false
+                    changed()
+                }
             }
             // The play follows the app's volume while it sounds (#85).
             const volume = volumeOf(options.volume)
@@ -264,6 +276,7 @@ export function diagramGroup(
             } catch (error) {
                 unfollow()
                 follower.stop()
+                waiting = false
                 throw error
             }
             const played = handle
@@ -276,9 +289,9 @@ export function diagramGroup(
             }
         }
         try {
-            return run(playerFor(here, options, item.wrap))
+            return playWith(playerFor(here, options, item.wrap))
         } catch {
-            return run(toned(lightFor(here), options, item.wrap))
+            return playWith(toned(lightFor(here), options, item.wrap))
         }
     }
 
@@ -330,6 +343,7 @@ export function diagramGroup(
             ended(mine, () => {
                 playing = null
                 playingItem = null
+                waiting = false
                 // One beat between diagrams, at the bar's tempo.
                 if (inTurn && turn !== null) later(item, 60000 / settings.bpm, () => next(turn + 1))
                 // Again, from the page's next turn (never a loop inside one call).
@@ -384,6 +398,7 @@ export function diagramGroup(
             events,
             ended(mine, () => {
                 playing = null
+                waiting = false
                 changed()
             }),
             events.map(() => [target])
@@ -480,6 +495,9 @@ export function diagramGroup(
         get inTurn() {
             return inTurn
         },
+        get waiting() {
+            return waiting
+        },
         get sound() {
             return soundOf(selected)
         },
@@ -519,6 +537,8 @@ export interface GroupApi {
     readonly selected: Item
     readonly busy: boolean
     readonly inTurn: boolean
+    /** What plays waits for its sounds (#183). */
+    readonly waiting: boolean
     readonly sound: Sound
     bpm: number
     strumOf(sound: Sound): number
@@ -621,12 +641,19 @@ export function blockBarFor(
         )
     const freeFull = addFullScreen(doc, bar, block, options.fullScreen)
 
+    const drawToggle = () => {
+        const busy = made.busy
+        toggle.replaceChildren(icon(doc, busy ? 'stop' : 'play'))
+        toggle.setAttribute('aria-label', busy ? tr('playback.stop') : tr('playback.play'))
+        toggle.title = busy ? tr('playback.stop') : tr('playback.play')
+    }
+    // While the sounds load (#183); a click meanwhile stops the play, so it cancels the start.
+    const loading = loadingState(toggle, tr('playback.loading'), drawToggle)
     bind({
         changed() {
-            const busy = made.busy
-            toggle.replaceChildren(icon(doc, busy ? 'stop' : 'play'))
-            toggle.setAttribute('aria-label', busy ? tr('playback.stop') : tr('playback.play'))
-            toggle.title = busy ? tr('playback.stop') : tr('playback.play')
+            drawToggle()
+            loading.wait(made.waiting)
+            loading.keep()
             const item = made.selected
             if (name) name.textContent = item.name
             bar.setAttribute('aria-label', tr('playback.playItem', { name: item.spoken }))

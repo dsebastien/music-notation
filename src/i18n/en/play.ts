@@ -8,6 +8,8 @@ export const enPlay = {
     'playback.playAll': 'Play all in turn',
     'playback.play': 'Play',
     'playback.stop': 'Stop',
+    // playback/loading.ts: a first Play waits for its sounds (#183)
+    'playback.loading': 'Loading the sounds…',
     'playback.loop': 'Loop',
     'playback.countIn': 'Count-in',
     'playback.click': 'Click',
