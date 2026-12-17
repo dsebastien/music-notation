@@ -1432,14 +1432,18 @@ export function soundfontPlayer(
     let muted = false
     return {
         reportsStart: true,
-        play(events: NoteEvent[], { sound, volume, onEnd, onStart, guitar, clickSound }) {
+        play(
+            events: NoteEvent[],
+            { sound, volume, onEnd, onStart, onScheduled, guitar, clickSound }
+        ) {
             const current = api()
             const player = current?.player
             if (!current || !player) throw new Error('The soundfont player is not ready')
             // The app's click (#212): only where the start can be known on the page's clock.
-            const appClick =
-                clock && clickSound && events.some((e) => e.kind === 'click') ? clickSound : null
-            // The notes come a little later, so the start is known before the first click.
+            const appClick = clock && clickSound ? clickSound : null
+            const hasClicks = events.some((e) => e.kind === 'click')
+            // The notes come a little later, so the start is known before the first click; every
+            // pass of the play, clicks or not, so the passes stay a loop's length apart.
             const lead = appClick ? CLICK_LEAD : 0
             const quiet = (silent: boolean) => {
                 if (muted === silent) return
@@ -1499,11 +1503,14 @@ export function soundfontPlayer(
             let stopped = false
             let heard: ReturnType<typeof setTimeout> | undefined
             const clicks =
-                appClick && clock ? appClicks(clock, events, appClick, lead, level) : null
-            // Back to the library's clicks when the start can't be known, or the app's click
-            // throws: they sound in the song itself, in time.
+                appClick && clock && hasClicks
+                    ? appClicks(clock, events, appClick, lead, level)
+                    : null
+            // Back to the library's clicks in the song when no report comes: they sound in the
+            // song itself, from the next notes the synthesizer makes.
             if (clicks) clicks.failed = () => quiet(false)
             player.playOneTimeMidiFile(midi)
+            onScheduled?.()
             if (clicks)
                 // The first note is heard once the song's start is known, after the lead.
                 clicks.heard = (delay) => {
@@ -1511,7 +1518,12 @@ export function soundfontPlayer(
                         if (!stopped) onStart?.()
                     }, delay * 1000)
                 }
-            // The synthesizer starts the song right away: its notes sound from now.
+            // The synthesizer starts the song right away: its notes sound from now (after the
+            // lead, in a play with the app's click).
+            else if (lead)
+                heard = setTimeout(() => {
+                    if (!stopped) onStart?.()
+                }, lead * 1000)
             else
                 queueMicrotask(() => {
                     if (!stopped) onStart?.()
@@ -1755,7 +1767,10 @@ export function createSoundfontPlayer(
                 }
                 handle = fallback.play(events, { ...options, volume })
                 // A fallback that doesn't say when it starts starts now.
-                if (!fallback.reportsStart) options.onStart?.()
+                if (!fallback.reportsStart) {
+                    options.onScheduled?.()
+                    options.onStart?.()
+                }
             })
             return {
                 stop() {

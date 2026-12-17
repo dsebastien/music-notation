@@ -457,7 +457,7 @@ describe("the sample player with the app's click (#212)", () => {
                 { midi: 88, time: 0, duration: 0.05, kind: 'click', countIn: true },
                 { midi: 84, time: 0.5, duration: 0.05, kind: 'click' }
             ],
-            { sound: 'guitar', volume: 0.8, clickSound: (c) => got.push(c) }
+            { sound: 'guitar', volume: 0.8, clickSound: (c) => void got.push(c) }
         )
         await wait()
         // The muted string only; the play's master gain is the first gain made.

@@ -70,7 +70,7 @@ export {
     type SequenceOptions
 } from './playback/player.js'
 export { sampledPlayer, type SampledOptions } from './playback/sampled.js'
-export { withClickSound, type Click, type ClickKind, type ClickSound } from './playback/click.js'
+export { type Click, type ClickKind, type ClickSound } from './playback/click.js'
 export { pageInstruments, type InstrumentSource } from './tab/instruments.js'
 export { attachPlayback, type PlayOptions, type TimedBar } from './playback/controls.js'
 export {

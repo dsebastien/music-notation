@@ -19,7 +19,7 @@ import {
     type PlayHandle,
     type Sound
 } from './player.js'
-import { handClicks } from './click.js'
+import { CLICK_AHEAD, CLICK_TAIL, feedClicks } from './click.js'
 import { readSoundfont, regionsFor, type Region, type SoundPreset } from './soundfont.js'
 import { DEFAULT_GUITAR_TONE, GUITAR_PROGRAMS, type GuitarTone } from './guitar-tone.js'
 
@@ -250,14 +250,18 @@ export function sampledPlayer(
     }
     return {
         reportsStart: true,
-        play(events, { sound: instrument, volume, onEnd, onStart, guitar, effects, clickSound }) {
+        play(
+            events,
+            { sound: instrument, volume, onEnd, onStart, onScheduled, guitar, effects, clickSound }
+        ) {
             const ctx = contextOf()
             const tone = guitar ?? DEFAULT_GUITAR_TONE
             // The fallback plays the same guitar, in the same room, with the app's click.
             const same = {
                 ...(guitar ? { guitar } : {}),
                 ...(effects ? { effects } : {}),
-                ...(clickSound ? { clickSound } : {})
+                ...(clickSound ? { clickSound } : {}),
+                ...(onScheduled ? { onScheduled } : {})
             }
             if (!ctx)
                 return fallback.play(events, {
@@ -283,7 +287,10 @@ export function sampledPlayer(
                         ...(onStart ? { onStart } : {}),
                         ...same
                     })
-                    if (!fallback.reportsStart) onStart?.()
+                    if (!fallback.reportsStart) {
+                        onScheduled?.()
+                        onStart?.()
+                    }
                     return
                 }
                 const byKind = new Map(kinds.map((kind, i) => [kind, loaded[i]!]))
@@ -293,11 +300,7 @@ export function sampledPlayer(
                 const start = ctx.currentTime + 0.05
                 const sources: AudioBufferSourceNode[] = []
                 let tail = 0
-                // The app's clicks (#212), on this clock and into this play's volume; the kit's
-                // click for those it couldn't take.
-                const mine = clickSound ? handClicks(events, clickSound, ctx, master, start) : null
-                for (const e of events) {
-                    if (mine && e.kind === 'click' && !mine.has(e)) continue
+                const play = (e: NoteEvent, at: number) => {
                     const kind = kindOf(e, instrument, tone)
                     const voice = byKind.get(kind)!
                     const velocity =
@@ -305,7 +308,6 @@ export function sampledPlayer(
                             ? 100
                             : Math.round(Math.min(127, Math.max(1, e.velocity)))
                     const key = kind === 'click' ? CLICK_KEY : e.midi
-                    const at = start + e.time
                     for (const region of regionsFor(voice.preset, key, velocity)) {
                         const made = sound(
                             ctx,
@@ -322,10 +324,29 @@ export function sampledPlayer(
                         tail = Math.max(tail, made.over - start)
                     }
                 }
+                // The app's clicks (#212), on this clock and into this play's volume, each a
+                // little before its time; the kit's click for those left when its function fails.
+                const feed = clickSound
+                    ? feedClicks(events, {
+                          sound: clickSound,
+                          context: ctx,
+                          destination: master,
+                          start: () => start,
+                          ahead: CLICK_AHEAD,
+                          tick: (e, time) => play(e, time),
+                          timers: win
+                      })
+                    : null
+                for (const e of events) if (!feed || e.kind !== 'click') play(e, start + e.time)
+                feed?.pump()
+                // The app's last click rings a while before the sound is let go.
+                if (feed) tail = Math.max(tail, feed.last + CLICK_TAIL)
                 const finish = () => letGo()
                 let heard: ReturnType<typeof win.setTimeout> | undefined
                 const announce = () => {
-                    if (stopped || !onStart) return
+                    if (stopped) return
+                    onScheduled?.()
+                    if (!onStart) return
                     const latency =
                         'outputLatency' in ctx && Number.isFinite(ctx.outputLatency)
                             ? (ctx.outputLatency as number)
@@ -337,11 +358,12 @@ export function sampledPlayer(
                         Math.max(0, start - ctx.currentTime + latency) * 1000
                     )
                 }
-                if (onStart) void Promise.resolve(resumed).then(announce, announce)
+                if (onStart || onScheduled) void Promise.resolve(resumed).then(announce, announce)
                 const timer = win.setTimeout(() => onEnd?.(), (lengthOf(events) + 0.15) * 1000)
                 let cleanup = win.setTimeout(finish, (tail + 0.15) * 1000)
                 handle = {
                     stop() {
+                        feed?.stop()
                         win.clearTimeout(timer)
                         win.clearTimeout(heard)
                         win.clearTimeout(cleanup)

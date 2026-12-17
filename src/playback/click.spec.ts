@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import {
+    CLICK_AHEAD,
+    CLICK_LATE,
+    CLICK_TAIL,
     clickKindOf,
     clickLevelOf,
-    handClicks,
+    feedClicks,
     withClickSound,
     type Click,
     type ClickSound
@@ -16,27 +19,45 @@ import { parsePicking } from '../picking/pattern.js'
 import { progressionEvents } from './progression.js'
 import { barPlayer } from './strum-bar.js'
 
-/** An audio context that keeps the oscillators started and the gains made; `currentTime` is 2. */
+/**
+ * Timers on a clock the test moves, and an audio context on it: `currentTime` starts at 2 and
+ * moves with `advance`. The context keeps the oscillators started and the gains made.
+ */
 function fakeWindow() {
     const started: { at: number; frequency: number }[] = []
-    const gains: { node: object; values: number[]; disconnected: boolean }[] = []
-    const param = (value = 1) => ({
+    const gains: { node: { disconnected: boolean }; peaks: number[] }[] = []
+    let now = 0
+    let id = 0
+    const timers = new Map<number, { at: number; fn: () => void }>()
+    const param = (value = 1, peaks?: number[]) => ({
         value,
         setValueAtTime() {},
-        linearRampToValueAtTime() {},
+        linearRampToValueAtTime(v: number) {
+            peaks?.push(v)
+        },
         exponentialRampToValueAtTime() {},
         setTargetAtTime() {}
     })
     const node = () => ({ connect() {}, disconnect() {} })
     class FakeContext {
-        currentTime = 2
+        get currentTime() {
+            return 2 + now / 1000
+        }
         sampleRate = 8000
         outputLatency = 0
         destination = node()
         resume = () => Promise.resolve()
         createGain() {
-            const made = { ...node(), gain: param() }
-            gains.push({ node: made, values: [], disconnected: false })
+            const peaks: number[] = []
+            const made = {
+                connect() {},
+                disconnected: false,
+                disconnect() {
+                    made.disconnected = true
+                },
+                gain: param(1, peaks)
+            }
+            gains.push({ node: made, peaks })
             return made
         }
         createBuffer(_c: number, length: number) {
@@ -84,10 +105,30 @@ function fakeWindow() {
     }
     const win = {
         AudioContext: FakeContext,
-        setTimeout: () => 0,
-        clearTimeout() {}
+        setTimeout: (fn: () => void, ms = 0) => {
+            timers.set(++id, { at: now + ms, fn })
+            return id
+        },
+        clearTimeout: (t?: number) => {
+            if (t !== undefined) timers.delete(t)
+        }
     } as unknown as Window
-    return { win, started, gains }
+    /** Moves the clock `ms` on, running the timers due on the way. */
+    const advance = (ms: number) => {
+        const end = now + ms
+        for (;;) {
+            const due = [...timers.entries()]
+                .filter(([, t]) => t.at <= end)
+                .sort((a, b) => a[1].at - b[1].at)[0]
+            if (!due) break
+            timers.delete(due[0])
+            now = Math.max(now, due[1].at)
+            due[1].fn()
+        }
+        now = end
+    }
+    const context = new FakeContext() as unknown as BaseAudioContext
+    return { win, started, gains, advance, context, pending: () => timers.size }
 }
 
 const count: NoteEvent[] = [
@@ -101,8 +142,21 @@ const bar: NoteEvent[] = [
     { midi: 60, time: 1, duration: 0.5 }
 ]
 
+/** console.error, caught for the test. */
+let logged: unknown[][] = []
+const realError = console.error
+beforeEach(() => {
+    logged = []
+    console.error = (...args: unknown[]) => logged.push(args)
+})
+afterEach(() => {
+    console.error = realError
+})
+
+const round = (n: number) => Math.round(n * 1000) / 1000
+
 describe("the app's click (#212)", () => {
-    it('says which click: the count-in, the first beat, a counted beat, between the beats', () => {
+    it('says which click, and its level is the peak gain of the light tick', () => {
         expect([...count, ...bar.slice(0, 3)].map(clickKindOf)).toEqual([
             'count',
             'count',
@@ -110,42 +164,176 @@ describe("the app's click (#212)", () => {
             'beat',
             'sub'
         ])
-        expect(clickLevelOf(count[0]!)).toBeCloseTo(115 / 127)
-        expect(clickLevelOf({ midi: 88, time: 0, duration: 0.05, kind: 'click' })).toBeCloseTo(
-            100 / 127
-        )
+        // 0.5 × velocity / 100: the light tick's peak, at most 0.635.
+        expect(clickLevelOf(count[0]!)).toBeCloseTo(0.575)
+        expect(clickLevelOf(bar[2]!)).toBeCloseTo(0.31)
+        expect(clickLevelOf({ midi: 88, time: 0, duration: 0.05, kind: 'click' })).toBeCloseTo(0.5)
+        expect(
+            clickLevelOf({ midi: 88, time: 0, duration: 0.05, velocity: 200, kind: 'click' })
+        ).toBeCloseTo(0.635)
     })
 
-    it('hands each click in the order it sounds, at its time from the start', () => {
+    it('hands each click in the order it sounds, a short time before it, at its time from the start', () => {
+        const { win, advance, context } = fakeWindow()
         const got: Click[] = []
-        const context = {} as BaseAudioContext
         const destination = {} as AudioNode
-        const left = handClicks([...bar].reverse(), (c) => got.push(c), context, destination, 10)
-        expect(left.size).toBe(0)
+        const feed = feedClicks([...bar].reverse(), {
+            sound: (c) => void got.push(c),
+            context,
+            destination,
+            start: () => 2.5,
+            ahead: 0.2,
+            tick: () => {},
+            timers: win
+        })
+        feed.pump()
+        // Now 2: the first click (3.5) is more than 0.2 s away; it's handed at 3.3.
+        expect(got).toEqual([])
+        advance(1299)
+        expect(got).toEqual([])
+        advance(1)
+        expect(got.map((c) => [c.kind, c.time])).toEqual([['accent', 3.5]])
+        advance(1200)
         expect(got.map((c) => [c.kind, c.time])).toEqual([
-            ['accent', 11],
-            ['beat', 11.5],
-            ['sub', 11.75]
+            ['accent', 3.5],
+            ['beat', 4],
+            ['sub', 4.25]
         ])
         expect(got.every((c) => c.context === context && c.destination === destination)).toBe(true)
+        expect([feed.first, feed.last]).toEqual([1, 1.75])
     })
 
-    it('a function that throws leaves the clicks from there on to the library', () => {
+    it('waits for a start, and hands each click at the start known when its turn comes', () => {
+        const { win, advance, context } = fakeWindow()
+        const got: number[] = []
+        let start: number | null = null
+        const feed = feedClicks(bar, {
+            sound: (c) => void got.push(c.time),
+            context,
+            destination: {} as AudioNode,
+            start: () => start,
+            ahead: 0.15,
+            tick: () => {},
+            timers: win
+        })
+        feed.pump()
+        advance(2000)
+        expect(got).toEqual([])
+        // Known now: 4.5 (the clock reads 4). A later report corrects it to 4.49.
+        start = 4.5
+        feed.pump()
+        expect(got.map(round)).toEqual([])
+        advance(1350)
+        expect(got.map(round)).toEqual([5.5])
+        start = 4.49
+        feed.pump()
+        advance(1000)
+        expect(got.map(round)).toEqual([5.5, 5.99, 6.24])
+    })
+
+    it(`leaves out a click whose turn comes more than ${CLICK_LATE * 1000} ms after its time`, () => {
+        const { win, advance, context } = fakeWindow()
+        const got: number[] = []
+        const ticks: number[] = []
+        const feed = feedClicks(bar, {
+            sound: (c) => void got.push(c.time),
+            context,
+            destination: {} as AudioNode,
+            start: () => 2,
+            ahead: 0.15,
+            tick: (_e, time) => ticks.push(time),
+            timers: win
+        })
+        // The page was busy: the first turn comes at 3.02 (the accent at 3 is 20 ms past).
+        advance(1020)
+        feed.pump()
+        expect(got).toEqual([])
+        advance(1000)
+        expect(got).toEqual([3.5, 3.75])
+        expect(ticks).toEqual([])
+    })
+
+    it("a function that throws: the library's tick for the clicks from there on, logged once", () => {
+        const { win, advance, context } = fakeWindow()
         let calls = 0
-        const left = handClicks(
-            bar,
-            () => {
+        const ticks: number[] = []
+        const feed = feedClicks(bar, {
+            sound: () => {
                 if (++calls === 2) throw new Error('broken')
             },
-            {} as BaseAudioContext,
-            {} as AudioNode,
-            0
-        )
+            context,
+            destination: {} as AudioNode,
+            start: () => 2,
+            ahead: 5,
+            tick: (_e, time) => ticks.push(time),
+            timers: win
+        })
+        feed.pump()
+        advance(10)
         expect(calls).toBe(2)
-        expect([...left].map((e) => e.time)).toEqual([1.5, 1.75])
+        expect(ticks).toEqual([3.5, 3.75])
+        expect(feed.failed).toBe(true)
+        expect(logged).toHaveLength(1)
     })
 
-    it('withClickSound gives the function to plays that have clicks, and nothing else', () => {
+    it('an async function that rejects: caught, logged once, the clicks not handed yet get the tick', async () => {
+        const { win, advance, context } = fakeWindow()
+        const unhandled: unknown[] = []
+        const onUnhandled = (e: unknown) => unhandled.push(e)
+        process.on('unhandledRejection', onUnhandled)
+        try {
+            const got: number[] = []
+            const ticks: number[] = []
+            const feed = feedClicks([...count, ...bar], {
+                sound: async (c) => {
+                    got.push(c.time)
+                    await Promise.resolve()
+                    throw new Error('async broken')
+                },
+                context,
+                destination: {} as AudioNode,
+                start: () => 2,
+                ahead: 0.6,
+                tick: (_e, time) => ticks.push(time),
+                timers: win
+            })
+            feed.pump()
+            // Handed: the clicks within 0.6 s (2 and 2.5); their promises reject after.
+            expect(got).toEqual([2, 2.5])
+            await new Promise((r) => setTimeout(r, 10))
+            expect(feed.failed).toBe(true)
+            expect(logged).toHaveLength(1)
+            advance(2000)
+            // The clicks already handed stay the app's; the others are the library's.
+            expect(got).toEqual([2, 2.5])
+            expect(ticks).toEqual([3, 3.5, 3.75])
+            await new Promise((r) => setTimeout(r, 10))
+            expect(unhandled).toEqual([])
+        } finally {
+            process.off('unhandledRejection', onUnhandled)
+        }
+    })
+
+    it("fail() gives the clicks not handed yet to the library's tick, without a log", () => {
+        const { win, context } = fakeWindow()
+        const got: number[] = []
+        const ticks: number[] = []
+        const feed = feedClicks(bar, {
+            sound: (c) => void got.push(c.time),
+            context,
+            destination: {} as AudioNode,
+            start: () => 2,
+            ahead: 5,
+            tick: (_e, time) => ticks.push(time),
+            timers: win
+        })
+        feed.fail()
+        expect(got).toEqual([])
+        expect(ticks).toEqual([3, 3.5, 3.75])
+        expect(logged).toHaveLength(0)
+    })
+
+    it('withClickSound gives the function to every pass, with clicks or not', () => {
         const asked: (ClickSound | undefined)[] = []
         const inner: NotePlayer = {
             reportsStart: true,
@@ -160,34 +348,43 @@ describe("the app's click (#212)", () => {
         expect(wrapped.reportsStart).toBe(true)
         wrapped.play(bar, { sound: 'guitar', volume: 1 })
         wrapped.play([bar[3]!], { sound: 'guitar', volume: 1 })
-        expect(asked).toEqual([sound, undefined])
+        expect(asked).toEqual([sound, sound])
     })
 })
 
 describe("the light synthesizer with the app's click (#212)", () => {
-    it("plays no tick: the app gets each click 50 ms after the play call, into the play's volume", () => {
-        const { win, started, gains } = fakeWindow()
+    it("plays no tick: the app gets each click at its time from 50 ms after the play call, into the play's volume", async () => {
+        const { win, started, gains, advance } = fakeWindow()
         const got: Click[] = []
+        let scheduled = 0
         lightPlayer(win, () => 0.5).play(bar, {
             sound: 'piano',
             volume: 0.6,
             effects: { dry: true },
-            clickSound: (c) => got.push(c)
+            clickSound: (c) => void got.push(c),
+            onScheduled: () => scheduled++
         })
+        await Promise.resolve()
+        expect(scheduled).toBe(1)
         // Only the piano note's oscillator: no tick.
         expect(started.map((s) => s.at)).toEqual([3.05])
-        expect(got.map((c) => [c.kind, Math.round(c.time * 1000) / 1000])).toEqual([
+        // Handed up to CLICK_AHEAD before their time.
+        expect(got).toEqual([])
+        advance((3.05 - CLICK_AHEAD - 2) * 1000 + 1)
+        expect(got.map((c) => [c.kind, round(c.time)])).toEqual([['accent', 3.05]])
+        advance(1000)
+        expect(got.map((c) => [c.kind, round(c.time)])).toEqual([
             ['accent', 3.05],
             ['beat', 3.55],
             ['sub', 3.8]
         ])
         // The play's volume node: the first gain made.
-        expect(got[0]!.destination).toBe(gains[0]!.node as AudioNode)
-        expect(got[0]!.level).toBeCloseTo(92 / 127)
+        expect(got[0]!.destination).toBe(gains[0]!.node as unknown as AudioNode)
+        expect(got[0]!.level).toBeCloseTo(0.46)
     })
 
     it("plays the library's tick from the click the app's function threw on", () => {
-        const { win, started } = fakeWindow()
+        const { win, started, advance } = fakeWindow()
         let calls = 0
         lightPlayer(win, () => 0.5).play(bar, {
             sound: 'piano',
@@ -197,24 +394,40 @@ describe("the light synthesizer with the app's click (#212)", () => {
                 if (++calls === 2) throw new Error('broken')
             }
         })
-        expect(started.map((s) => [Math.round(s.at * 1000) / 1000, s.frequency])).toEqual([
+        advance(2000)
+        expect(started.map((s) => [round(s.at), s.frequency])).toEqual([
+            [3.05, expect.any(Number) as unknown as number],
             [3.55, 2100],
-            [3.8, 1400],
-            [3.05, expect.any(Number) as unknown as number]
+            [3.8, 1400]
         ])
+        expect(logged).toHaveLength(1)
+    })
+
+    it('lets the play go once its last click has rung, not before', () => {
+        const { win, gains, advance } = fakeWindow()
+        lightPlayer(win, () => 0.5).play(bar, {
+            sound: 'piano',
+            volume: 0.6,
+            effects: { dry: true },
+            clickSound: () => {}
+        })
+        const play = gains[0]!.node
+        // The last click at 1.75 s from the start: its node stays CLICK_TAIL after it.
+        advance((1.75 + CLICK_TAIL) * 1000)
+        expect(play.disconnected).toBe(false)
+        advance(300)
+        expect(play.disconnected).toBe(true)
     })
 
     it("without it, every click is the library's tick, as before", () => {
-        const { win, started } = fakeWindow()
+        const { win, started, gains } = fakeWindow()
         lightPlayer(win, () => 0.5).play([...count, ...bar], {
             sound: 'piano',
             volume: 0.6,
             effects: { dry: true }
         })
         expect(
-            started
-                .filter((s) => s.frequency >= 1400)
-                .map((s) => [Math.round(s.at * 1000) / 1000, s.frequency])
+            started.filter((s) => s.frequency >= 1400).map((s) => [round(s.at), s.frequency])
         ).toEqual([
             [2.05, 2800],
             [2.55, 2100],
@@ -222,6 +435,9 @@ describe("the light synthesizer with the app's click (#212)", () => {
             [3.55, 2100],
             [3.8, 1400]
         ])
+        // Each tick peaks at its click's level: the factor an app copies (0.5 × velocity / 100).
+        const peaks = gains.slice(1).flatMap((g) => g.peaks)
+        expect(peaks.slice(0, 2).map(round)).toEqual([0.575, 0.475])
     })
 })
 
@@ -277,7 +493,7 @@ describe("the library's own clicks stay as they were (#212)", () => {
 })
 
 describe("the bars give the app's click to the player (#212)", () => {
-    it('with the play option, to each pass that has clicks; without, the options as they were', () => {
+    it('with the play option, to every pass (clicks or not); without, the options as they were', () => {
         const asked: Parameters<NotePlayer['play']>[1][] = []
         const player: NotePlayer = {
             play(_events, options) {
@@ -293,7 +509,7 @@ describe("the bars give the app's click to the player (#212)", () => {
         barPlayer(wrap, win, { player, clickSound: sound }).play([bar[3]!], given)
         barPlayer(wrap, win, { player }).play(bar, given)
         expect(asked[0]!.clickSound).toBe(sound)
-        expect(asked[1]).toBe(given)
+        expect(asked[1]!.clickSound).toBe(sound)
         expect(asked[2]).toBe(given)
     })
 })

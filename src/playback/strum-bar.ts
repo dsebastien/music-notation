@@ -95,12 +95,10 @@ export function barPlayer(wrap: Element, win: Window, options: PlayOptions): Not
     return {
         reportsStart: startsReported(chosen),
         play(events: NoteEvent[], asked: Parameters<NotePlayer['play']>[1]) {
-            // The app's click (#212), when it gives one and the pass has clicks.
+            // The app's click (#212), when it gives one: on every pass, with clicks or not, so a
+            // player that moves its notes for it (alphaTab) moves every pass the same way.
             const clickSound = options.clickSound
-            const opts =
-                typeof clickSound === 'function' && events.some((e) => e.kind === 'click')
-                    ? { ...asked, clickSound }
-                    : asked
+            const opts = typeof clickSound === 'function' ? { ...asked, clickSound } : asked
             const onStart = opts.onStart
             const given = onStart
                 ? {
