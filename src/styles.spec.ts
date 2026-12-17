@@ -166,6 +166,96 @@ function hsl(h: number, s: number, l: number) {
 const hex = (h: string) => [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16))
 const WHITE = [255, 255, 255]
 
+const linear = (v: number) => {
+    const x = v / 255
+    return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+}
+
+/** sRGB 0-255 to OKLCH (hue in radians). */
+function toOklch(c: number[]) {
+    const [r, g, b] = c.map(linear) as [number, number, number]
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s
+    const bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+    return {
+        l: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+        c: Math.hypot(a, bb),
+        h: Math.atan2(bb, a)
+    }
+}
+
+/** OKLCH to sRGB 0-255, each channel clipped to the gamut (as Chrome paints it). */
+function fromOklch({ l: L, c: C, h }: { l: number; c: number; h: number }) {
+    const a = C * Math.cos(h)
+    const b = C * Math.sin(h)
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
+    return [
+        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s
+    ].map((x) => {
+        const v = Math.min(1, Math.max(0, x))
+        return 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)
+    })
+}
+
+/**
+ * Accents of real themes and of users' settings: Obsidian 1.16's default (light themes use
+ * --color-accent-1: h - 1, s × 1.01, l × 1.075; dark themes --color-accent), the library's
+ * fallback, and light, dark and saturated accents that broke a share of black (#184 review).
+ */
+const ACCENTS: [string, number[]][] = [
+    ['Obsidian light', hsl(257, 88 * 1.01, 66 * 1.075)],
+    ['Obsidian dark', hsl(258, 88, 66)],
+    ['fallback', hex('#8250df')],
+    ['teal', hex('#20c997')],
+    ['green', hex('#2f9e44')],
+    ['yellow', hex('#ffd400')],
+    ['pale pink', hex('#ffc0cb')],
+    ['orange', hex('#fd7e14')],
+    ['red', hex('#e03131')],
+    ['near black', hex('#111111')],
+    ['near white', hex('#f5f5f5')],
+    ['blue', hex('#0000ff')],
+    ['cyan', hex('#00ffff')]
+]
+
+/**
+ * The bars: the page's background (the bar is 85% of it over the page), with the text color of
+ * the theme: a light page, Obsidian's dark one, a phone's black.
+ */
+const BARS = [
+    { name: 'light', bar: WHITE, fg: hex('#222222') },
+    { name: 'dark', bar: hex('#1c1c1c'), fg: hex('#dadada') },
+    { name: 'black', bar: hex('#000000'), fg: hex('#dadada') }
+]
+
+/** The color a value of the sheet gives for an accent, a text color and Play's fill. */
+function paint(value: string, accent: number[], fg: number[], fill?: number[]): number[] {
+    const v = value.trim()
+    if (v === 'var(--mn-accent)') return accent
+    if (v === 'var(--mn-play-fill)' && fill) return fill
+    const relative = v.match(
+        /^oklch\(from var\(--mn-accent\) clamp\(([\d.]+), l, ([\d.]+)\) min\(c, ([\d.]+)\) h\)$/
+    )
+    if (relative) {
+        const { l, c, h } = toOklch(accent)
+        const [lo, hi, most] = relative.slice(1).map(Number) as [number, number, number]
+        return fromOklch({ l: Math.min(hi, Math.max(lo, l)), c: Math.min(c, most), h })
+    }
+    const mix = v.match(/^color-mix\(in srgb, var\(--mn-accent\) (\d+)%, (#000|var\(--mn-fg\))\)$/)
+    if (mix) {
+        const p = Number(mix[1]) / 100
+        const other = mix[2] === '#000' ? [0, 0, 0] : fg
+        return accent.map((x, i) => x * p + other[i]! * (1 - p))
+    }
+    throw new Error(`no way to compute ${v}`)
+}
+
 describe('play bars: Play stands out, larger targets (#184)', () => {
     const BUTTON = '.mn-play button'
     const PLAY = '.mn-play button.mn-play-toggle'
@@ -191,7 +281,8 @@ describe('play bars: Play stands out, larger targets (#184)', () => {
         expect(px(valueOf(PLAY, 'width'))).toBe(px(valueOf(PLAY, 'height')))
         expect(valueOf(PLAY, 'border-radius')).toBe('50%')
         expect(valueOf(PLAY, 'background')).toBe('var(--mn-play-fill)')
-        expect(valueOf(PLAY, 'color')).toBe('var(--mn-on-accent)')
+        // A fixed white icon: the fill is made for it, whatever the theme says.
+        expect(valueOf(PLAY, 'color')).toBe('#fff')
         expect(valueOf('.mn-play', '--mn-play-fill')).toContain('var(--mn-accent)')
         // Hover and keyboard focus keep it filled (the other buttons get a grey there).
         for (const state of [':hover', ':focus-visible'])
@@ -199,37 +290,88 @@ describe('play bars: Play stands out, larger targets (#184)', () => {
         expect(valueOf(`${PLAY}:focus-visible`, 'outline')).toMatch(/2px solid/)
     })
 
-    it('fills Play with a contrast of 3:1 against the bar and 4.5:1 for its icon, light and dark', () => {
-        // --mn-play-fill: the accent mixed with black, with light-dark() a share for light themes
-        // and one for dark themes (Obsidian sets color-scheme), one share without it.
-        const shares = (value: string | null) =>
-            [
-                ...(value ?? '').matchAll(/color-mix\(in srgb, var\(--mn-accent\) (\d+)%, #000\)/g)
-            ].map((m) => Number(m[1]) / 100)
-        const fill = valueOf('.mn-play', '--mn-play-fill', 'light-dark')!
-        expect(fill).toMatch(/^light-dark\(/)
-        expect(shares(fill)).toHaveLength(2)
-        const [light, dark] = shares(fill) as [number, number]
-        // Without light-dark() (older browsers): one share, between the two.
-        const [plain] = shares(valueOf('.mn-play', '--mn-play-fill'))
-        expect(plain).toBeGreaterThan(light)
-        expect(plain).toBeLessThan(dark)
-        const mix = (c: number[], p: number) => c.map((v) => v * p)
-        // Obsidian 1.16's default accent (--accent-h 258, -s 88%, -l 66%): light themes use
-        // --color-accent-1 (h - 1, s × 1.01, l × 1.075), dark themes --color-accent; the
-        // library's fallback #8250df; the bar is the page's background (85% of it over the page).
-        const cases = [
-            { accent: hsl(257, 88 * 1.01, 66 * 1.075), page: WHITE, share: light },
-            { accent: hex('#8250df'), page: WHITE, share: light },
-            { accent: hsl(258, 88, 66), page: hex('#1c1c1c'), share: dark },
-            { accent: hsl(258, 88, 66), page: hex('#000000'), share: dark },
-            { accent: hex('#8250df'), page: hex('#1e1e1e'), share: dark }
-        ]
-        for (const { accent, page, share } of cases) {
-            const filled = mix(accent, share)
-            expect(contrast(filled, page)).toBeGreaterThanOrEqual(3)
-            expect(contrast(WHITE, filled)).toBeGreaterThanOrEqual(4.5)
+    // The fill: the accent's lightness held in a band (OKLCH), so a white icon and the bar both
+    // keep their contrast with any accent, in light and dark themes, with no theme detection.
+    const RELATIVE = 'color: oklch(from red l c h)'
+    const fillOf = (accent: number[]) =>
+        paint(valueOf('.mn-play', '--mn-play-fill', RELATIVE)!, accent, WHITE)
+
+    it('fills Play from the accent with a lightness held in a band, after two fallbacks', () => {
+        const declared = rulesOf(STYLES)
+            .filter((r) => r.selectors.includes('.mn-play') && r.body.includes('--mn-play-fill'))
+            .map((r) => ({
+                media: r.media,
+                value: valueOf('.mn-play', '--mn-play-fill', r.media ?? undefined)
+            }))
+        // In order: the accent itself, then a share of black (no relative colors), then the band.
+        expect(declared.map((d) => d.media)).toEqual([
+            null,
+            '@supports (color: color-mix(in srgb, red 50%, blue))',
+            `@supports (${RELATIVE})`
+        ])
+        expect(declared[0]!.value).toBe('var(--mn-accent)')
+        expect(declared[1]!.value).toMatch(/^color-mix\(in srgb, var\(--mn-accent\) \d+%, #000\)$/)
+        expect(declared[2]!.value).toMatch(/^oklch\(from var\(--mn-accent\) clamp\(/)
+    })
+
+    it('keeps 3:1 for the icon and for the fill against the bar with every accent, light and dark', () => {
+        for (const [name, accent] of ACCENTS) {
+            const fill = fillOf(accent)
+            const icon = contrast(WHITE, fill)
+            expect({ name, icon: icon >= 3 }).toEqual({ name, icon: true })
+            for (const { name: bar, bar: page } of BARS)
+                expect({ name, bar, fill: contrast(fill, page) >= 3 }).toEqual({
+                    name,
+                    bar,
+                    fill: true
+                })
         }
+        // 4.5:1 for the icon with Obsidian's default accent and the library's fallback.
+        for (const [, accent] of ACCENTS.slice(0, 3))
+            expect(contrast(WHITE, fillOf(accent))).toBeGreaterThanOrEqual(4.5)
+    })
+
+    it('rings a pressed button 2 px wide in a color with 3:1 against the bar for every accent', () => {
+        const PRESSED = '.mn-play button.mn-on'
+        const ring = (valueOf(PRESSED, 'box-shadow') ?? '').match(/^inset 0 0 0 ([\d.]+)px (.+)$/)
+        expect(ring).not.toBeNull()
+        // Thicker than a plain button's nothing: the pressed state shows without color.
+        expect(Number(ring![1])).toBeGreaterThanOrEqual(2)
+        for (const [name, accent] of ACCENTS)
+            for (const { name: bar, bar: page, fg } of BARS) {
+                const color = paint(ring![2]!, accent, fg, fillOf(accent))
+                expect({ name, bar, ring: contrast(color, page) >= 3 }).toEqual({
+                    name,
+                    bar,
+                    ring: true
+                })
+            }
+    })
+
+    it('outlines keyboard focus in the text color on buttons, menus and sliders', () => {
+        for (const selector of [
+            '.mn-play button:focus-visible',
+            '.mn-play select:focus-visible',
+            '.mn-play input:focus-visible',
+            // A class more than the slider's own rule (`all: unset`, later in the sheet).
+            ".mn-play input[type='range']:focus-visible"
+        ]) {
+            expect(valueOf(selector, 'outline')).toBe('2px solid var(--mn-fg)')
+            expect(valueOf(selector, 'outline-offset')).toBe('1px')
+        }
+    })
+
+    it('gives a slider a 44 px touch area without a taller bar', () => {
+        const SLIDER = ".mn-play.mn-play-static input[type='range']"
+        const coarse = 'pointer: coarse'
+        const height = px(valueOf(".mn-play input[type='range']", 'height'))
+        const pad = px(valueOf(SLIDER, 'padding-block', coarse))
+        expect(height + 2 * pad).toBeGreaterThanOrEqual(44)
+        // Negative margins take the padding back out of the line: the bar keeps its height.
+        expect(px(valueOf(SLIDER, 'margin-block', coarse))).toBe(-pad)
+        // The track stays a line in the middle.
+        expect(valueOf(SLIDER, 'background-clip', coarse)).toBe('content-box')
+        expect(valueOf(SLIDER, 'background-origin', coarse)).toBe('content-box')
     })
 
     it('gives a touch screen 44 px targets and more room between them', () => {
