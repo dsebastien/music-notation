@@ -24,7 +24,7 @@ import { loadingLabels, loadingState } from '../playback/loading.js'
 import type { PlayEffects } from '../playback/effects.js'
 import { throughRoom } from './room.js'
 import { fullScreenControl, type FullScreen } from '../playback/full-screen.js'
-import { settingsPanel } from '../playback/settings-panel.js'
+import { settingsPanel, type SettingsPanel } from '../playback/settings-panel.js'
 import { followScroll } from './follow-scroll.js'
 import { nameNotes, namesOf } from './note-names.js'
 import { namingOf, type Naming } from '../theory/naming.js'
@@ -564,6 +564,20 @@ export interface TabResult {
      * takes it only once the player starts (the first Play), so an app reads it here.
      */
     speed(): number
+    /**
+     * Closes the Settings panel of the player bar (#201), with or without the focus in the
+     * window, and leaves the focus where it is: the app decides where it goes. Does nothing when
+     * the panel is closed, before the bar is drawn, without a bar, and after `destroy`. A button
+     * the app puts in the panel closes it on a click with `data-mn-close-settings`.
+     */
+    closeSettings(): void
+    /**
+     * Gives the focus to the Settings button of the player bar (#201): for an app that draws the
+     * block again after **Keep this view** (`onKeepView`), on the new block once `ready`. True
+     * when the button has the focus; false before the bar is drawn, without a bar, after
+     * `destroy`, or when the block is hidden.
+     */
+    focusSettings(): boolean
     destroy(): void
 }
 
@@ -916,6 +930,8 @@ export function renderTab(
     /** The player bar's speed, once the bar exists. */
     let speedOf = (): number => 1
     let unbar = (): void => {}
+    /** The bar's Settings panel, once the bar is drawn and until destroy (#201). */
+    let panelOf: SettingsPanel | null = null
     let gone = false
     let settled = false
     let settle: (result: { ok: boolean; error: string | null } & TabErrorPlace) => void = () => {}
@@ -1071,6 +1087,7 @@ export function renderTab(
                         // while you play.
                         const settings = settingsPanel(doc, tr, 'mn-tab-settings')
                         bar.bar.append(settings.button, settings.panel)
+                        panelOf = settings
                         // Drums and piano have one view only: no control then.
                         if (options.views !== false && tablature) {
                             const views = viewControl(
@@ -1209,6 +1226,7 @@ export function renderTab(
                         {
                             const off = unbar
                             unbar = () => {
+                                panelOf = null
                                 settings.destroy()
                                 follow.destroy()
                                 off()
@@ -1353,6 +1371,14 @@ export function renderTab(
             return api
         },
         speed: () => speedOf(),
+        // The panel's own close, without its focus on the button.
+        closeSettings: () => panelOf?.close(false),
+        focusSettings() {
+            const button = panelOf?.button
+            if (gone || !button?.isConnected) return false
+            button.focus({ preventScroll: true })
+            return button.ownerDocument.activeElement === button
+        },
         destroy() {
             gone = true
             unbar()

@@ -123,6 +123,64 @@ describe('settingsPanel (#185)', () => {
         expect(panel.isOpen()).toBe(true)
     })
 
+    it('closes on a click on a button of the app with data-mn-close-settings, added later (#201)', () => {
+        const { panel, before } = bar()
+        switchOf(panel, 'Count-in')
+        // Added after the panel was made, as an app adds its own view (Text) to a row; its
+        // handler keeps the click to itself, as an app's button does in an editor.
+        const row = panel.panel.querySelector('.mn-settings-row')!
+        const text = row.appendChild(document.createElement('button'))
+        text.setAttribute('data-mn-close-settings', '')
+        const icon = text.appendChild(document.createElement('span'))
+        let clicks = 0
+        text.addEventListener('click', (event) => {
+            event.stopPropagation()
+            clicks++
+        })
+        before.focus()
+        panel.open()
+        text.focus()
+        // A click on the button's icon counts too.
+        icon.click()
+        expect(clicks).toBe(1)
+        expect(panel.isOpen()).toBe(false)
+        expect(panel.panel.hidden).toBe(true)
+        expect(panel.button.getAttribute('aria-expanded')).toBe('false')
+        // The focus doesn't go to the Settings button: the app decides where it goes.
+        expect(document.activeElement).not.toBe(panel.button)
+        // Closed, a click on it changes nothing.
+        text.click()
+        expect(clicks).toBe(2)
+        expect(panel.isOpen()).toBe(false)
+    })
+
+    it('stays open on a click on a button of the app without data-mn-close-settings (#201)', () => {
+        const { panel } = bar()
+        switchOf(panel, 'Count-in')
+        const own = panel.panel
+            .querySelector('.mn-settings-row')!
+            .appendChild(document.createElement('button'))
+        panel.open()
+        own.click()
+        expect(panel.isOpen()).toBe(true)
+        // Nor does the attribute on a button outside the panel close it.
+        const outside = document.body.appendChild(document.createElement('button'))
+        outside.setAttribute('data-mn-close-settings', '')
+        outside.click()
+        expect(panel.isOpen()).toBe(true)
+    })
+
+    it('closes on data-mn-close-settings in a popout window too (#201)', () => {
+        const other = document.implementation.createHTMLDocument('popout')
+        const { panel } = bar('en', other)
+        switchOf(panel, 'Count-in')
+        const text = panel.panel.appendChild(other.createElement('button'))
+        text.setAttribute('data-mn-close-settings', '')
+        panel.open()
+        text.click()
+        expect(panel.isOpen()).toBe(false)
+    })
+
     it('listens to the document it is in, never another one (popout windows)', () => {
         const other = document.implementation.createHTMLDocument('popout')
         const { panel } = bar('en', other)

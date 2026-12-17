@@ -14,6 +14,10 @@
  * browser's own full screen the browser takes Escape (the page hears no key) and leaves full
  * screen, and the bar closes the panel then. It only listens to its own document (popout
  * windows), and only while it is open.
+ *
+ * An app closes it too (#201): `close(false)`, which the tab's `closeSettings()` calls, or a click
+ * on a button it put in the panel with `data-mn-close-settings` (`CLOSE_SETTINGS`), at any time
+ * after the draw. Neither moves the focus: the app decides where it goes.
  */
 import type { Translator } from '../i18n/translate.js'
 import { html, uniqueId } from '../render/dom.js'
@@ -81,6 +85,12 @@ export interface SettingsPanel extends PanelSection {
     /** Closes it and stops listening to the page. */
     destroy(): void
 }
+
+/**
+ * The attribute of a button an app puts in the panel (#201): a click on it closes the panel, the
+ * focus left where it is. Any value; read at each click, so a button added after the draw counts.
+ */
+export const CLOSE_SETTINGS = 'data-mn-close-settings'
 
 /** Room between the panel and the edges it must stay within. */
 const MARGIN = 8
@@ -203,6 +213,20 @@ export function settingsPanel(doc: Document, tr: Translator, cls?: string): Sett
     })
     // A control of the caller's own (the view of a tab) changed something: the mark follows.
     panel.addEventListener('click', () => refresh())
+    // A button of the app with `data-mn-close-settings` closes it (#201). On the way down
+    // (capture): an app's button often keeps its click to itself (an editor takes a click on a
+    // block as a wish to edit it), so it never comes back up to the panel.
+    panel.addEventListener(
+        'click',
+        (event) => {
+            const target = event.target as Element | null
+            // `closest`, not `instanceof Element`: a popout window has its own Element.
+            const closer =
+                typeof target?.closest === 'function' ? target.closest(`[${CLOSE_SETTINGS}]`) : null
+            if (closer && panel.contains(closer)) close(false)
+        },
+        true
+    )
     reset.addEventListener('click', () => {
         for (const row of rows) if (row.changed()) row.reset()
         refresh()
