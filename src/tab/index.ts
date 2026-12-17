@@ -20,6 +20,7 @@ import {
 } from '../playback/guitar-tone.js'
 import { icon, iconButton, playBar, pressedButton, volumeOf } from '../playback/bar-parts.js'
 import { followVolume } from '../playback/live-volume.js'
+import { loadingLabels, loadingState } from '../playback/loading.js'
 import type { PlayEffects } from '../playback/effects.js'
 import { throughRoom } from './room.js'
 import { fullScreenControl, type FullScreen } from '../playback/full-screen.js'
@@ -664,18 +665,43 @@ function playerBar(
         if (api.player) apply()
     }
     const play = iconButton(doc, 'mn-play-toggle', tr('playback.play'), 'play')
+    // While the sounds load (#183): a click meanwhile (Play or Stop) cancels the start, never
+    // queues a second.
+    const loading = loadingState(play, loadingLabels(tr), () => {
+        play.replaceChildren(icon(doc, 'play'))
+        play.title = tr('playback.play')
+        play.setAttribute('aria-label', play.title)
+    })
+    let pending = false
+    const cancel = () => {
+        pending = false
+        loading.wait(false)
+    }
     play.addEventListener('click', () => {
-        void start().then((ok) => {
-            if (ok) api.playPause()
-        })
+        pending = !pending
+        loading.wait(pending)
+        if (!pending) return
+        void start().then(
+            (ok) => {
+                if (!pending) return
+                cancel()
+                if (ok) api.playPause()
+            },
+            // A start that throws: said on Play, as when alphaTab can't play.
+            (e: unknown) => cant(e instanceof Error ? e.message : String(e))
+        )
     })
     cant = (message) => {
+        cancel()
         play.disabled = true
         play.title = tr('tab.player.cantPlay', { message })
         play.setAttribute('aria-label', play.title)
     }
     const stop = iconButton(doc, 'mn-tab-stop', tr('playback.stop'), 'stop')
-    stop.addEventListener('click', () => live(() => api.stop()))
+    stop.addEventListener('click', () => {
+        cancel()
+        live(() => api.stop())
+    })
     const toggles = () =>
         live(() => {
             api.isLooping = state.loop
@@ -749,7 +775,11 @@ function playerBar(
     return {
         bar,
         speed: () => state.speed,
-        destroy: unfollow,
+        // A start still waiting never plays, and its spinner never shows.
+        destroy: () => {
+            cancel()
+            unfollow()
+        },
         // The score stays; only playback is off (no soundfont, no audio).
         failed: (message) => {
             cantStart?.()
@@ -1564,7 +1594,11 @@ export function createSoundfontPlayer(
                 } catch {
                     // Falls through to the fallback.
                 }
-                if (!fallback) return
+                // Nothing plays: the play ends, so a bar no longer waits for it (#183).
+                if (!fallback) {
+                    options.onEnd?.()
+                    return
+                }
                 handle = fallback.play(events, { ...options, volume })
                 // A fallback that doesn't say when it starts starts now.
                 if (!fallback.reportsStart) options.onStart?.()
