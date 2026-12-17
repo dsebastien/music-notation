@@ -74,6 +74,7 @@ export const frPlay = {
     // tab/index.ts: the lines at the top of a tab or score block
     'tab.source.staves': 'staves: utilisez tab, score ou both, reçu « {value} »',
     'tab.source.layout': 'layout: utilisez page ou line, reçu « {value} »',
+    'tab.source.hand': 'hand: utilisez left ou right, reçu « {value} »',
     'tab.source.names': 'names: utilisez on ou off, reçu « {value} »',
     'tab.source.tracks': 'tracks: utilisez des numéros de piste à partir de 1, reçu « {value} »',
     'tab.source.empty': 'Écrivez la musique en alphaTex, ou indiquez un fichier : {example}',
@@ -146,6 +147,15 @@ export const frPlay = {
     'tab.mixer.notHeard': 'Inaudible',
     'tab.mixer.rowNotHeard': '{row}, inaudible',
     'tab.mixer.level': 'Volume de {name}',
+    // tab/neck.ts : un manche ou un clavier qui suit la musique (#100)
+    'tab.neck.fretboard': 'Manche',
+    'tab.neck.keyboard': 'Clavier',
+    'tab.neck.what': 'Manche de {name} : allume les notes quand elles sonnent',
+    'tab.neck.whatKeys': 'Clavier de {name} : allume les notes quand elles sonnent',
+    'tab.neck.left': ', pour gaucher',
+    'tab.neck.mode': 'Notes allumées',
+    'tab.neck.beat': 'Ce temps',
+    'tab.neck.bar': 'Toute la mesure',
     'tab.instrument.drums': 'Batterie',
     'tab.instrument.voice': 'Voix',
     'tab.instrument.piano': 'Piano',

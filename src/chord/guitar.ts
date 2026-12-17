@@ -1,5 +1,5 @@
 /** Guitar (and any fretted instrument) chord diagrams, as SVG. */
-import { shown } from '../theory/naming.js'
+import { shown } from '../theory/shown.js'
 import { noteMark } from '../render/root-mark.js'
 import {
     describeDiagram,
@@ -22,21 +22,11 @@ import {
     type NeckLayout,
     type Orientation
 } from '../render/layout.js'
-import { chromaOf, nameOf } from '../theory/pitch.js'
 import { t } from '../i18n/translate.js'
 import { andList } from './words.js'
+import { STANDARD_TUNING, chartNoteName } from './guitar-basics.js'
 
-/** Standard tuning, lowest string first. */
-export const STANDARD_TUNING = [40, 45, 50, 55, 59, 64]
-
-/**
- * A note name as guitar charts write it on a dot: a double sharp or flat becomes the plain note
- * (E7#9's F## is G, Bbb is A); any other name or label stays.
- */
-export function chartNoteName(name: string): string {
-    if (!/^[A-G](##|bb)$/.test(name)) return name
-    return nameOf(chromaOf(name)!, name.endsWith('b'))
-}
+export { STANDARD_TUNING, chartNoteName }
 
 export interface FrettedVoicing {
     /** Absolute frets, lowest string first: null = muted, 0 = open. */

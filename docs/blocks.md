@@ -1567,23 +1567,25 @@ staves: both
 <div class="mn-live" markdown="0"><pre><code class="language-score">staves: both
 :4 (0.1 1.2 0.3 2.4 3.5).2 (3.1 0.2 0.3 0.4 2.5 3.6).2</code></pre></div>
 
-| Key      | Meaning                                                                                                                                       |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `staves` | `tab`, `score` or `both`. `tab` blocks show tablature and `score` blocks notation by default.                                                 |
-| `file`   | A Guitar Pro (3–8), MusicXML or Capella file instead of alphaTex: `file: [[Song.gp]]` (the app finds it).                                     |
-| `tracks` | The tracks to show, from 1: `tracks: 1 3`. Without it, alphaTex shows every track and a file its first one.                                   |
-| `engine` | The sound engine you wish for: `generaluser`, `sonivox` or `light`. See [sound engine](#sound-engine).                                        |
-| `layout` | `page` (default) or `line`: the music on one line that scrolls sideways. See [follow the music and one line](#follow-the-music-and-one-line). |
-| `names`  | `on` or `off`: the name of every note, above the tablature. See [note names on the notes](#note-names-on-the-notes).                          |
-| `mute`   | The tracks silent when the block is drawn, from 1: `mute: 2`. See [the track mixer](#the-track-mixer).                                        |
-| `solo`   | The tracks heard alone when the block is drawn, from 1: `solo: 1 3`. See [the track mixer](#the-track-mixer).                                 |
+| Key      | Meaning                                                                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `staves` | `tab`, `score` or `both`. `tab` blocks show tablature and `score` blocks notation by default.                                                           |
+| `file`   | A Guitar Pro (3–8), MusicXML or Capella file instead of alphaTex: `file: [[Song.gp]]` (the app finds it).                                               |
+| `tracks` | The tracks to show, from 1: `tracks: 1 3`. Without it, alphaTex shows every track and a file its first one.                                             |
+| `engine` | The sound engine you wish for: `generaluser`, `sonivox` or `light`. See [sound engine](#sound-engine).                                                  |
+| `layout` | `page` (default) or `line`: the music on one line that scrolls sideways. See [follow the music and one line](#follow-the-music-and-one-line).           |
+| `names`  | `on` or `off`: the name of every note, above the tablature. See [note names on the notes](#note-names-on-the-notes).                                    |
+| `mute`   | The tracks silent when the block is drawn, from 1: `mute: 2`. See [the track mixer](#the-track-mixer).                                                  |
+| `solo`   | The tracks heard alone when the block is drawn, from 1: `solo: 1 3`. See [the track mixer](#the-track-mixer).                                           |
+| `hand`   | `left` or `right`: the hand of the fretboard that follows the music. See [the fretboard that follows the music](#the-fretboard-that-follows-the-music). |
 
-These keys go on the first lines, and the alphaTex follows. Drums have no tablature: in a `tab` block, drum tracks (`\instrument percussion`, or drums in a file) and other tracks without strings show notation, and stringed tracks keep tablature only. `staves: both` adds tablature under the notation of stringed tracks. Under the music, a player bar with what you use while you play: play / pause, stop, loop, metronome, **Tracks** (when the music has more than one track), the tempo, the time, **Settings** and **Full screen**. **Settings** opens a small panel with the options you rarely change, each with its name in words:
+These keys go on the first lines, and the alphaTex follows. Drums have no tablature: in a `tab` block, drum tracks (`\instrument percussion`, or drums in a file) and other tracks without strings show notation, and stringed tracks keep tablature only. `staves: both` adds tablature under the notation of stringed tracks. Under the music, a player bar with what you use while you play: play / pause, stop, loop, metronome, **Tracks** (when the music has more than one track), **Fretboard** or **Keyboard** (see [below](#the-fretboard-that-follows-the-music)), the tempo, the time, **Settings** and **Full screen**. **Settings** opens a small panel with the options you rarely change, each with its name in words:
 
 - **View**: **Tab**, **Score** or **Both** (when a track has tablature). The view drawn is lit; a click draws the music again in another view, without changing the block (write `staves:` to keep it; the Music Practice plugin has **Keep this view** to write it).
 - **Note names**: see [note names on the notes](#note-names-on-the-notes).
 - **Follow the music**: see [below](#follow-the-music-and-one-line).
 - **Count-in**: one bar of clicks before the music.
+- **Lit notes**: **This beat** or **Whole bar**, for the fretboard that follows the music.
 - **Reset**: back to what the block and the app say.
 
 A dot on the Settings button shows that a setting differs from the block's own (its `staves:` and `names:` lines, `layout: line`, or what the app or the page sets). The panel opens over the music, inside the block (in full screen too), and works with the keyboard (Tab, Space or Enter, Escape closes it and puts you back on the button), a screen reader and a touch screen. A click outside closes it. In full screen, Escape works in two ways: when the browser gives the block the whole screen, the browser takes Escape for itself and leaves full screen, the panel closes with it, and you are back on the Full screen button; when the browser refuses (some embedded pages, an iPhone) and the block covers the window instead, Escape closes the panel only and full screen stays. In a narrow block (a phone, a narrow pane) the button shows its icon only. The tempo shows the BPM the music plays at, with the speed in percent next to it, dim ("− 60 BPM + · 71 %"): − and + step by 1 BPM, you can type a number (Enter) or step with the Up and Down arrow keys, the unit button switches to percent (− and + then step by 5%), and a click on the dim value goes back to 100%. Its range is 25 to 150% of the written tempo. When the score changes tempo, the BPM follows the bar that plays; a score without a tempo shows percent only. While the music plays, a line follows the beat and the notes that sound light up, in the player bar's accent color. The time shows the length of the music as soon as it is drawn, at the tempo set, before any Play. Click a note to choose where the music starts, or drag over notes to choose a range: the first Play starts there, or plays that range, and the time says where it starts. The sound loads at the first Play, so a page full of tabs stays light. While it loads, Play shows a spinner ("Loading the sounds…"), and a click on it, or on Stop, cancels the start. If it can't load, the music stays and Play says why. A mistake in the alphaTex shows its line and column. alphaTab plays every note forte when no dynamic is written; that "f" isn't drawn unless the music has a dynamic (`{dy p}`, or `{dy f}` to show the forte).
@@ -1617,9 +1619,28 @@ This draws the guitar of track 1 and mutes it: you play it, the band plays the r
 
 When two tracks of a file share their sound channels, a change to one changes the other too: the player can't tell them apart.
 
+### The fretboard that follows the music
+
+A tab is fast to read once you know it, slow when you begin. The **Fretboard** button on the bar shows a fretboard above the bar, at the bottom of the screen, that lights the notes as you hear them: the strings and frets of the tab, in the shape your hand knows. A track without tablature (a piano) gets a **Keyboard** button and a keyboard instead. Drums get neither.
+
+- It follows the track picked in [the track mixer](#the-track-mixer) (a click on a track's name), also when that track is muted or not drawn: mute the guitar, play it yourself, and watch where the notes are. Without a pick, the first track drawn with strings. A bass shows its 4 strings, a 7-string guitar its 7, with the track's own tuning and capo (frets counted from the capo, as the tab writes them).
+- It shows frets 0 to the highest fret the track plays (5 at least), so a song in the first position stays large on a phone. A song that goes past fret 24 (a 27-fret guitar) gets those frets too, and its notes light where they are.
+- Each lit note shows its name, in the block's naming (letters, solfège or German), and the finger when the score has it (1 to 4, T for the thumb). An open string lights before the nut. A dead note shows an x on its string. A harmonic has a dashed ring. A bend shows the fret you press. A note struck again on the same fret flashes; the second note of a tie doesn't.
+- A note with let ring stays lit while it rings: until the next note on its string, or a rest, for a bar at most (as the player sounds it). Other notes stay lit for their own beat, and so do dead, palm-muted and staccato notes, let ring or not: the player cuts them short. A rest lights nothing.
+- **Settings**, **Lit notes**: **This beat** lights what sounds now; **Whole bar** also shows the other notes of the bar, with a thin dashed ring, so you see the hand's position before the notes come.
+- Paused, stopped, and before the first Play, it shows the notes where the music is (or where you clicked to start), with a ring and no fill. After a jump into the middle of a note, the note there shows that way too, since you don't hear it again: the next note lights. With **Count-in** on, the first notes show that way during the count-in, and light when the music starts.
+- It lights a note when you hear it, not when the computer makes it: it waits for the delay of the sound output as the browser reports it (about 70 ms on a computer's speakers; wireless headphones often have more), at any speed, in a loop, after a jump.
+
+```text
+hand: left
+file: [[Song.gp]]
+```
+
+`hand: left` mirrors the fretboard for left-handed players (the nut on the right). The app or the page can set it for every block (`hand` in the options). Another value shows a message above the music (`hand: use left or right, got "…"`), and the music draws as usual. The fretboard draws nothing and costs nothing until you open it, and it loads no sound: before the first Play, the sound still loads only at Play. A screen reader hears what it shows once ("Fretboard of Lead guitar: lights the notes as they sound"), not each note: they change several times a second.
+
 ### Follow the music and one line
 
-**Follow the music** (a switch under **Settings**) keeps the line of music that plays in view. It is off by default: the page never moves by itself unless you ask. With it on, while the music plays, the nearest area that scrolls (an app's reading pane, a box with its own height), else the page, moves by the smallest step that shows the line that plays and the one after it, so you can read ahead. The bar that stays at the bottom of the view never covers it. Use it for a long tab you play along with, hands on the instrument.
+**Follow the music** (a switch under **Settings**) keeps the line of music that plays in view. It is off by default: the page never moves by itself unless you ask. With it on, while the music plays, the nearest area that scrolls (an app's reading pane, a box with its own height), else the page, moves by the smallest step that shows the line that plays and the one after it, so you can read ahead. The bar that stays at the bottom of the view never covers it, nor does the fretboard above it when it is open. Use it for a long tab you play along with, hands on the instrument.
 
 - A scroll by hand (the wheel, touch, Page Up, Page Down, the arrow keys, Home, End) pauses it: your hand wins. The switch stays on, dim, and says "paused". It follows again at the next Play, or when you press the switch. Another press turns it off.
 - In full screen, the score follows the music by default, as before, and only its own area scrolls. The same switch turns that off and on there, and that choice is separate from the one on the page. The dot on **Settings** counts both choices, and **Reset** sets both back.

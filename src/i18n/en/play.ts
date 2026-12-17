@@ -74,6 +74,7 @@ export const enPlay = {
     // tab/index.ts: the lines at the top of a tab or score block
     'tab.source.staves': 'staves: use tab, score or both, got "{value}"',
     'tab.source.layout': 'layout: use page or line, got "{value}"',
+    'tab.source.hand': 'hand: use left or right, got "{value}"',
     'tab.source.names': 'names: use on or off, got "{value}"',
     'tab.source.tracks': 'tracks: use track numbers from 1, got "{value}"',
     'tab.source.empty': 'Write the music in alphaTex, or give a file: {example}',
@@ -142,6 +143,15 @@ export const enPlay = {
     'tab.mixer.notHeard': 'Not heard',
     'tab.mixer.rowNotHeard': '{row}, not heard',
     'tab.mixer.level': 'Level of {name}',
+    // tab/neck.ts: a fretboard or a keyboard that follows the music (#100)
+    'tab.neck.fretboard': 'Fretboard',
+    'tab.neck.keyboard': 'Keyboard',
+    'tab.neck.what': 'Fretboard of {name}: lights the notes as they sound',
+    'tab.neck.whatKeys': 'Keyboard of {name}: lights the notes as they sound',
+    'tab.neck.left': ', left-handed',
+    'tab.neck.mode': 'Lit notes',
+    'tab.neck.beat': 'This beat',
+    'tab.neck.bar': 'Whole bar',
     'tab.instrument.drums': 'Drums',
     'tab.instrument.voice': 'Voice',
     'tab.instrument.piano': 'Piano',

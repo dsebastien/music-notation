@@ -40,7 +40,11 @@ export const ICONS = {
     /** Headphones: a track alone (solo, #96). */
     solo: 'M3 10.5V8a5 5 0 0 1 10 0v2.5M2 10h3v4H2zM11 10h3v4h-3z',
     /** A guitar pick: you play this part, the others play along (#96). */
-    along: 'M8 14.5C5 11.3 3 7.8 3 5.2 3 3 5.2 2 8 2s5 1 5 3.2c0 2.6-2 6.1-5 9.3z'
+    along: 'M8 14.5C5 11.3 3 7.8 3 5.2 3 3 5.2 2 8 2s5 1 5 3.2c0 2.6-2 6.1-5 9.3z',
+    /** Strings across frets with a dot: a fretboard that follows the music (#100). */
+    neck: 'M1.5 4.5h13M1.5 8h13M1.5 11.5h13M4 3v10M8.5 3v10M13 3v10M6.25 6.75a1.25 1.25 0 1 0 0 2.5a1.25 1.25 0 1 0 0-2.5',
+    /** Piano keys: a keyboard that follows the music (#100). */
+    keys: 'M1.5 3.5h13v9h-13zM5.8 8.5v4M10.2 8.5v4M4.5 3.5v5h2.6v-5M8.9 3.5v5h2.6v-5'
 } as const
 
 export type IconName = keyof typeof ICONS
@@ -58,6 +62,8 @@ const STROKED = new Set<IconName>([
     'busy',
     'settings',
     'tracks',
+    'neck',
+    'keys',
     'eye',
     'mute',
     'solo',

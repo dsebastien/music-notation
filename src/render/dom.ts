@@ -1,5 +1,5 @@
 /** DOM and SVG helpers. Everything is created in the host's document (popout windows, Publish). */
-import { shown } from '../theory/naming.js'
+import { shown } from '../theory/shown.js'
 
 export const SVG_NS = 'http://www.w3.org/2000/svg'
 

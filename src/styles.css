@@ -1933,6 +1933,179 @@
     }
 }
 
+/* The fretboard or keyboard that follows the music (#100): above the bar, in the area that stays
+   at the bottom of the screen, as wide as the block; never taller than a third of the screen. Its
+   marks are all drawn and hidden: a note that sounds changes classes, never the drawing. */
+.mn-tab .mn-neck {
+    box-sizing: border-box;
+    margin: 0 0 4px;
+    padding: 4px 6px;
+    background: var(--mn-bg);
+    border: 1px solid var(--mn-faint);
+    border-radius: 6px;
+    pointer-events: auto;
+    --mn-play-fill: var(--mn-accent);
+    /* A lit note's fill: darker than Play's, so its white name keeps 4.5:1 with any accent; its
+       ring in the text color sets it apart from the page. */
+    --mn-live-fill: var(--mn-accent);
+}
+
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+    .mn-tab .mn-neck {
+        --mn-play-fill: color-mix(in srgb, var(--mn-accent) 88%, #000);
+        /* Without relative colors: 45 % of the accent keeps the white name at 4.5:1 (5.1:1 at
+           least) with the pale accents too (yellow, near white, pale blue). */
+        --mn-live-fill: color-mix(in srgb, var(--mn-accent) 45%, #000);
+    }
+}
+
+@supports (color: oklch(from red l c h)) {
+    .mn-tab .mn-neck {
+        --mn-play-fill: oklch(from var(--mn-accent) clamp(0.53, l, 0.57) min(c, 0.12) h);
+        --mn-live-fill: oklch(from var(--mn-accent) clamp(0.4, l, 0.46) min(c, 0.14) h);
+    }
+}
+
+.mn-tab .mn-neck[hidden] {
+    display: none;
+}
+
+.mn-tab .mn-neck .mn-svg {
+    width: 100%;
+    max-height: min(33vh, 240px);
+    margin: 0 auto;
+    /* The touch screens' larger diagrams (#73) are for diagrams you press: this one fits the
+       block. */
+    zoom: 1;
+}
+
+.mn-svg .mn-live-cell,
+.mn-svg .mn-live-dead,
+.mn-svg .mn-live-label {
+    display: none;
+}
+
+.mn-svg .mn-live-cell.mn-live-bar,
+.mn-svg .mn-live-cell.mn-live-at,
+.mn-svg .mn-live-cell.mn-live-now,
+.mn-svg .mn-live-dead.mn-live-at,
+.mn-svg .mn-live-dead.mn-live-now,
+.mn-svg .mn-live-bar + .mn-live-label,
+.mn-svg .mn-live-at + .mn-live-label,
+.mn-svg .mn-live-now + .mn-live-label {
+    display: inline;
+}
+
+/* In order, each over the one before: the rest of the bar (a thin dashed ring), where the play
+   is (a ring), what sounds (filled). */
+.mn-svg .mn-live-bar .mn-live-dot {
+    fill: var(--mn-bg);
+    stroke: var(--mn-play-fill);
+    stroke-width: 1.25;
+    stroke-dasharray: 2.5 2;
+}
+
+.mn-svg .mn-live-at .mn-live-dot {
+    fill: var(--mn-bg);
+    stroke: var(--mn-play-fill);
+    stroke-width: 2.5;
+    stroke-dasharray: none;
+}
+
+.mn-svg .mn-live-now .mn-live-dot {
+    fill: var(--mn-live-fill);
+    stroke: var(--mn-fg);
+    stroke-width: 1.5;
+    stroke-dasharray: none;
+}
+
+.mn-svg .mn-live-cell .mn-dot-text {
+    fill: var(--mn-fg);
+}
+
+.mn-svg .mn-live-now .mn-dot-text {
+    fill: #fff;
+}
+
+/* A harmonic: its ring in dashes. */
+.mn-svg .mn-live-now.mn-live-harmonic .mn-live-dot,
+.mn-svg .mn-live-at.mn-live-harmonic .mn-live-dot {
+    stroke: var(--mn-fg);
+    stroke-width: 2;
+    stroke-dasharray: 2.5 1.5;
+}
+
+/* The finger, next to the dot. */
+.mn-svg .mn-live-finger {
+    fill: var(--mn-fg);
+    font-size: 9px;
+    font-weight: 700;
+}
+
+/* A dead note: an x on its string. */
+.mn-svg .mn-live-x {
+    stroke: var(--mn-fg);
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.mn-svg .mn-live-now .mn-live-x {
+    stroke-width: 3;
+}
+
+/* A note struck again: its ring widens for a moment (two names in turn: a new name starts the
+   animation again without drawing anything again). */
+.mn-svg .mn-live-now.mn-live-hit-a .mn-live-dot {
+    animation: mn-live-hit-a 160ms ease-out;
+}
+
+.mn-svg .mn-live-now.mn-live-hit-b .mn-live-dot {
+    animation: mn-live-hit-b 160ms ease-out;
+}
+
+@keyframes mn-live-hit-a {
+    from {
+        stroke-width: 4;
+    }
+}
+
+@keyframes mn-live-hit-b {
+    from {
+        stroke-width: 4;
+    }
+}
+
+/* The keyboard: a tint of the bar's notes, a ring where the play is, the fill of what sounds. */
+.mn-svg .mn-key-white.mn-live-bar {
+    fill: color-mix(in srgb, var(--mn-play-fill) 18%, var(--mn-key-white));
+}
+
+.mn-svg .mn-key-black.mn-live-bar {
+    fill: color-mix(in srgb, var(--mn-play-fill) 45%, var(--mn-key-black));
+}
+
+.mn-svg .mn-key-white.mn-live-at,
+.mn-svg .mn-key-black.mn-live-at {
+    stroke: var(--mn-play-fill);
+    stroke-width: 2.5;
+}
+
+.mn-svg .mn-key-white.mn-live-now,
+.mn-svg .mn-key-black.mn-live-now {
+    fill: var(--mn-live-fill);
+    stroke: var(--mn-fg);
+    stroke-width: 1.5;
+}
+
+.mn-svg .mn-key-white + .mn-live-label {
+    fill: var(--mn-key-black);
+}
+
+.mn-svg .mn-key-black + .mn-live-label,
+.mn-svg .mn-live-now + .mn-live-label {
+    fill: #fff;
+}
+
 /* A narrow tab block on a touch screen (a phone): the tab bar on two lines in a block 344 px wide
    (Play, Stop, Loop, Metronome, then the tempo, the time, Settings and Full screen). The tempo's
    buttons keep their height and get narrower; nothing else fits next to the transport buttons. */
@@ -1949,6 +2122,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .mn-svg .mn-live-now.mn-live-hit-a .mn-live-dot,
+    .mn-svg .mn-live-now.mn-live-hit-b .mn-live-dot {
+        animation: none;
+    }
+
     .mn-settings-track,
     .mn-settings-track::after {
         transition: none;
