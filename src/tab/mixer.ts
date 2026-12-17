@@ -199,10 +199,31 @@ export function trackMixer(
         return { track, index, name, instrument: instrumentOf(track, tr) }
     })
     const has = (list: readonly number[] | null, i: number) => Boolean(list?.includes(i + 1))
-    /** The block's own state: its lines, else what the file says, else all drawn and heard. */
+    /**
+     * The tracks alphaTab draws now (`api.tracks`), one flag a track; null when it says none. Not
+     * the block's `tracks:` line: a `file:` block without one draws its first track only, and a
+     * number past the score's tracks draws nothing.
+     */
+    const drawnNow = (): boolean[] | null => {
+        try {
+            const list: unknown = at.tracks
+            if (!Array.isArray(list)) return null
+            const views = list as readonly (TrackView | null | undefined)[]
+            const drawn = new Set(views.map((t) => t?.index))
+            const flags = tracks.map((t) => drawn.has(t.index))
+            return flags.some(Boolean) ? flags : null
+        } catch {
+            return null
+        }
+    }
+    /**
+     * The block's own state: what alphaTab drew first (else the `tracks:` line, else all), its
+     * lines and what the file says for the sound, else all heard.
+     */
     const shownLine = lines.tracks?.filter((n) => n >= 1 && n <= count) ?? []
+    const drawnFirst = drawnNow()
     const own = tracks.map((t, i) => ({
-        shown: shownLine.length ? has(shownLine, i) : true,
+        shown: drawnFirst ? drawnFirst[i]! : shownLine.length ? has(shownLine, i) : true,
         muted: has(lines.mute, i) || Boolean(t.track.playbackInfo?.isMute),
         solo: has(lines.solo, i) || Boolean(t.track.playbackInfo?.isSolo),
         level: 1
@@ -285,6 +306,20 @@ export function trackMixer(
         show()
         const s = state()
         for (const listener of listeners) listener(s)
+    }
+    // Each drawing: Show follows what alphaTab drew (an app's `renderTracks`, or another draw).
+    let undrawn = (): void => {}
+    try {
+        const off = at.renderFinished?.on(() => {
+            const drawn = drawnNow()
+            if (!drawn || drawn.every((on, i) => on === now[i]!.shown)) return
+            drawn.forEach((on, i) => (now[i]!.shown = on))
+            if (!now[picked]?.shown) picked = now.findIndex((t) => t.shown)
+            changedNow()
+        })
+        if (typeof off === 'function') undrawn = off
+    } catch {
+        // No event: Show follows the mixer's own draws only.
     }
 
     // Changes, each made by a control or by Reset.
@@ -489,6 +524,7 @@ export function trackMixer(
         destroy() {
             close(false)
             unready()
+            undrawn()
             listeners.clear()
         }
     }

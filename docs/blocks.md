@@ -1211,7 +1211,7 @@ staves: both
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `staves` | `tab`, `score` or `both`. `tab` blocks show tablature and `score` blocks notation by default.                                                 |
 | `file`   | A Guitar Pro (3–8), MusicXML or Capella file instead of alphaTex: `file: [[Song.gp]]` (the app finds it).                                     |
-| `tracks` | The tracks to show, from 1: `tracks: 1 3`.                                                                                                    |
+| `tracks` | The tracks to show, from 1: `tracks: 1 3`. Without it, alphaTex shows every track and a file its first one.                                   |
 | `engine` | The sound engine you wish for: `generaluser`, `sonivox` or `light`. See [sound engine](#sound-engine).                                        |
 | `layout` | `page` (default) or `line`: the music on one line that scrolls sideways. See [follow the music and one line](#follow-the-music-and-one-line). |
 | `names`  | `on` or `off`: the name of every note, above the tablature. See [note names on the notes](#note-names-on-the-notes).                          |

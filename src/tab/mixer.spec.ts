@@ -70,6 +70,7 @@ function standIn(count = 3, shown: number[] | null = null) {
         tracks: shown ? tracks.filter((t) => shown.includes(t.index)) : tracks.slice(),
         player: null as unknown,
         playerReady: emitter(),
+        renderFinished: emitter(),
         changeTrackMute: (list: FakeTrack[], on: boolean) =>
             calls.push(['mute', indexes(list), on]),
         changeTrackSolo: (list: FakeTrack[], on: boolean) =>
@@ -343,6 +344,50 @@ describe('trackMixer (#96)', () => {
         off()
         control(0, 'mn-mixer-name').click()
         expect(seen).toEqual([1, 1])
+    })
+
+    it('starts Show from the tracks alphaTab draws, not from the tracks: line (a file draws its first)', () => {
+        // A file: block without tracks: — alphaTab draws track 1 only.
+        const { api, calls } = standIn(3, [0])
+        const { mixer, control } = mixerOn(api)
+        expect(mixer.state().tracks.map((t) => t.shown)).toEqual([true, false, false])
+        expect(mixer.changed()).toBe(false)
+        expect(control(0, 'mn-mixer-show').disabled).toBe(true)
+        expect(control(1, 'mn-mixer-show').getAttribute('aria-pressed')).toBe('false')
+        // Show on the bass draws the guitar and the bass, never the drums.
+        control(1, 'mn-mixer-show').click()
+        expect(calls).toEqual([['render', [0, 1]]])
+        // Show off the bass draws the guitar alone again.
+        control(1, 'mn-mixer-show').click()
+        expect(calls.at(-1)).toEqual(['render', [0]])
+        // A tracks: line that names a track past the score: what is drawn counts.
+        const other = standIn(3, [1])
+        const second = mixerOn(other.api, { tracks: [2, 9], mute: null, solo: null })
+        expect(second.mixer.state().tracks.map((t) => t.shown)).toEqual([false, true, false])
+        expect(second.mixer.state().picked).toBe(1)
+    })
+
+    it('keeps Show in step with every drawing, also one it did not ask for', () => {
+        const { api } = standIn()
+        const { mixer, control } = mixerOn(api)
+        const seen: boolean[][] = []
+        mixer.onChange((s) => seen.push(s.tracks.map((t) => t.shown)))
+        // An app draws the drums alone.
+        api.tracks = [api.score.tracks[2]!]
+        api.renderFinished.fire()
+        expect(mixer.state().tracks.map((t) => t.shown)).toEqual([false, false, true])
+        expect(mixer.state().picked).toBe(2)
+        expect(control(2, 'mn-mixer-show').getAttribute('aria-pressed')).toBe('true')
+        expect(control(0, 'mn-mixer-show').getAttribute('aria-pressed')).toBe('false')
+        expect(mixer.changed()).toBe(true)
+        expect(seen).toEqual([[false, false, true]])
+        // A drawing of the same tracks (a resize, another view) tells nothing.
+        api.renderFinished.fire()
+        expect(seen).toHaveLength(1)
+        mixer.destroy()
+        api.tracks = api.score.tracks.slice()
+        api.renderFinished.fire()
+        expect(seen).toHaveLength(1)
     })
 
     it('starts from the block: tracks:, mute: and solo:, and the file own mute and solo', () => {

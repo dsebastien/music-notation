@@ -1772,10 +1772,15 @@ describe('renderTab, the track mixer (#96)', () => {
                 made.push(this)
             }
             show(score: alphaTab.model.Score | null, tracks?: number[] | 'all') {
+                // Like alphaTab: every track for 'all', the ones named, else the first one (a
+                // file: block without tracks:).
                 if (score)
-                    this.tracks = score.tracks.filter(
-                        (t) => !Array.isArray(tracks) || tracks.includes(t.index)
-                    )
+                    this.tracks =
+                        tracks === 'all'
+                            ? score.tracks.slice()
+                            : Array.isArray(tracks)
+                              ? score.tracks.filter((t) => tracks.includes(t.index))
+                              : score.tracks.slice(0, 1)
                 ;(Base.prototype as unknown as { show: (...a: unknown[]) => void }).show.call(
                     this,
                     score,
@@ -1800,6 +1805,10 @@ describe('renderTab, the track mixer (#96)', () => {
             renderTracks(list: alphaTab.model.Track[]) {
                 this.calls.push(['render', list.map((t) => t.index)])
                 this.tracks = list
+                // Like alphaTab: drawn again, then it says so.
+                queueMicrotask(() =>
+                    (this as unknown as { renderFinished: { fire(): void } }).renderFinished.fire()
+                )
             }
         }
         const h = document.createElement('div')
@@ -1907,6 +1916,48 @@ describe('renderTab, the track mixer (#96)', () => {
         expect(panel.hidden).toBe(false)
         full.click()
         expect(panel.hidden).toBe(true)
+        block.done()
+    })
+
+    it('shows the tracks a file draws: its first one without tracks:, and Show draws exactly the set asked for', async () => {
+        const bytes = exportGp7(alphaTab, BAND)
+        const block = await draw('file: [[Band.gp]]', {
+            resolveFile: () => Promise.resolve(bytes)
+        })
+        const { api, q } = block
+        expect(block.drawn.ok).toBe(true)
+        expect(api.tracks.map((t) => t.index)).toEqual([0])
+        const shown = () => block.result.mixer()!.tracks.map((t) => t.shown)
+        expect(shown()).toEqual([true, false, false])
+        expect(q('.mn-tab-tracks')!.classList.contains('mn-settings-changed')).toBe(false)
+        const show = (i: number) =>
+            q<HTMLElement>(`.mn-mixer-row:nth-child(${i + 1})`)!.querySelector<HTMLButtonElement>(
+                '.mn-mixer-show'
+            )!
+        q<HTMLButtonElement>('.mn-tab-tracks')!.click()
+        expect(show(1).getAttribute('aria-pressed')).toBe('false')
+        show(1).click()
+        await new Promise((r) => setTimeout(r, 0))
+        expect(api.calls).toEqual([['render', [0, 1]]])
+        expect(api.tracks.map((t) => t.index)).toEqual([0, 1])
+        expect(shown()).toEqual([true, true, false])
+        show(0).click()
+        await new Promise((r) => setTimeout(r, 0))
+        expect(api.calls.at(-1)).toEqual(['render', [1]])
+        expect(shown()).toEqual([false, true, false])
+        // Reset goes back to what the file drew first.
+        q<HTMLButtonElement>('.mn-mixer-reset')!.click()
+        await new Promise((r) => setTimeout(r, 0))
+        expect(api.calls.at(-1)).toEqual(['render', [0]])
+        expect(shown()).toEqual([true, false, false])
+        block.done()
+    })
+
+    it('follows a tracks: line with a number past the score: Show is what alphaTab draws', async () => {
+        const block = await draw(`tracks: 2 7\n${BAND}`)
+        expect(block.api.tracks.map((t) => t.index)).toEqual([1])
+        expect(block.result.mixer()!.tracks.map((t) => t.shown)).toEqual([false, true, false])
+        expect(block.result.mixer()!.picked).toBe(1)
         block.done()
     })
 

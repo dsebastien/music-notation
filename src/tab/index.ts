@@ -1402,7 +1402,8 @@ export function renderTab(
                 if (settled) bar?.failed(message)
                 else fail(message, place)
             })
-            // All tracks unless the block names some.
+            // alphaTex: all tracks unless the block names some; a file without `tracks:`: its first
+            // track only (alphaTab's own choice; the mixer's Show follows what is drawn, #96).
             const tracks = parsed.tracks?.map((t) => t - 1)
             if (parsed.file) {
                 let bytes: Uint8Array | null
