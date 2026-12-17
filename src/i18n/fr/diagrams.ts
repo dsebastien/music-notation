@@ -10,7 +10,22 @@ export const frDiagrams = {
     'render.rootListsOnly':
         "root ne s'applique qu'aux listes de notes sur les manches et les claviers (notes: C E G avec root: C) : un accord a sa propre fondamentale",
     'render.unknownChord': "« {written} » n'est pas reconnu : essayez {suggestions}",
-    'render.tuning': 'Accordage inconnu « {text} »',
+    // fretboard/tuning (#188)
+    'tuning.unknown':
+        'Accordage « {text} » inconnu : écrivez un nom (standard, drop D, open de sol, DADGAD…) ou les cordes à vide, de la plus grave à la plus aiguë : E2 A2 D3 G3 B3 E4',
+    'tuning.didYouMean':
+        'Accordage « {text} » inconnu. Vouliez-vous dire {names} ? Sinon, écrivez les cordes à vide, de la plus grave à la plus aiguë : E2 A2 D3 G3 B3 E4',
+    'tuning.orList': '{head} ou {last}',
+    'tuning.retune.caption': 'Accordage de départ : {from}. {changes}.',
+    'tuning.retune.none': '{from} : aucune corde à changer.',
+    'tuning.retune.up': '{string} monte de {n} demi-tons, en {note}',
+    'tuning.retune.down': '{string} descend de {n} demi-tons, en {note}',
+    'tuning.retune.upOne': "{string} monte d'un demi-ton, en {note}",
+    'tuning.retune.downOne': "{string} descend d'un demi-ton, en {note}",
+    'tuning.retune.octaveUp': "{string} monte d'une octave, en {note}",
+    'tuning.retune.octaveDown': "{string} descend d'une octave, en {note}",
+    'tuning.retune.stays': ' ; {strings} ne change pas',
+    'tuning.retune.stay': ' ; {strings} ne changent pas',
     'render.yesNo': '{key} doit valoir yes ou no, reçu « {text} »',
     'render.hand.left': 'main gauche',
     'render.hand.right': 'main droite',
@@ -128,7 +143,6 @@ export const frDiagrams = {
         'Les arpèges utilisent les formes CAGED : position 1 à 5, ou shape: E, D, C, A ou G (pas 3nps)',
     'fretboard.exercise.positions':
         '{title} a {count} positions {system} : utilisez position 1 à {count}',
-    'fretboard.exercise.tuning': 'Accordage inconnu « {text} »',
     'fretboard.exercise.capo': 'capo : utilisez une case de 1 à 12 (0 pour aucun), reçu {text}',
     // fretboard/positions
     'fretboard.positions.numbering':

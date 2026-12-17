@@ -507,6 +507,9 @@ export function shownText(text: string, naming: Naming): string {
 let current: Naming = 'letters'
 let verbatim: readonly string[] = []
 
+/** The naming of the drawing in progress: letters outside `withNaming`. */
+export const currentNaming = (): Naming => current
+
 /**
  * Draws under a naming: what `shown` gives inside `draw`. `titles` written by hand are never
  * rewritten (nor a name that starts with one). Letters again after, even on a throw.

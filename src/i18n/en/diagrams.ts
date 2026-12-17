@@ -9,7 +9,22 @@ export const enDiagrams = {
     'render.rootListsOnly':
         'root only applies to lists of notes on fretboards and keyboards (notes: C E G with root: C): a chord has its own root',
     'render.unknownChord': 'Didn\'t recognize "{written}": try {suggestions}',
-    'render.tuning': 'Unknown tuning "{text}"',
+    // fretboard/tuning (#188)
+    'tuning.unknown':
+        'Unknown tuning "{text}": write a name (standard, drop D, open G, DADGAD…) or the open strings, lowest first: E2 A2 D3 G3 B3 E4',
+    'tuning.didYouMean':
+        'Unknown tuning "{text}". Did you mean {names}? Else write the open strings, lowest first: E2 A2 D3 G3 B3 E4',
+    'tuning.orList': '{head} or {last}',
+    'tuning.retune.caption': 'Start from {from}. {changes}.',
+    'tuning.retune.none': '{from}: no string to change.',
+    'tuning.retune.up': '{string} up {n} half steps to {note}',
+    'tuning.retune.down': '{string} down {n} half steps to {note}',
+    'tuning.retune.upOne': '{string} up a half step to {note}',
+    'tuning.retune.downOne': '{string} down a half step to {note}',
+    'tuning.retune.octaveUp': '{string} up an octave to {note}',
+    'tuning.retune.octaveDown': '{string} down an octave to {note}',
+    'tuning.retune.stays': '; {strings} stays',
+    'tuning.retune.stay': '; {strings} stay',
     'render.yesNo': '{key} must be yes or no, got "{text}"',
     'render.hand.left': 'left hand',
     'render.hand.right': 'right hand',
@@ -112,7 +127,6 @@ export const enDiagrams = {
         'Arpeggios use CAGED shapes: position 1 to 5, or shape: E, D, C, A or G (not 3nps)',
     'fretboard.exercise.positions':
         '{title} has {count} {system} positions: use position 1 to {count}',
-    'fretboard.exercise.tuning': 'Unknown tuning "{text}"',
     'fretboard.exercise.capo': 'capo: use a fret from 1 to 12 (0 for none), got {text}',
     // fretboard/positions
     'fretboard.positions.numbering':

@@ -26,7 +26,8 @@ import {
 import { parseChordPro } from '../chords/chordpro.js'
 import { renderChart } from '../chords/chart.js'
 import { renderFretboard } from '../fretboard/fretboard.js'
-import { parseTuning, tuningNames } from '../fretboard/tuning.js'
+import { nameOfTuning, parseTuning, tuningNames, unknownTuning } from '../fretboard/tuning.js'
+import { retuneInWords } from '../fretboard/retune.js'
 import {
     keyRangeOf,
     parseKeyRange,
@@ -58,7 +59,7 @@ import {
     respell,
     type NoteSet
 } from '../theory/note-set.js'
-import { chromaOf, splitChordSymbol } from '../theory/pitch.js'
+import { chromaOf, nameOf, splitChordSymbol } from '../theory/pitch.js'
 import { parseChord } from '../theory/chord-symbol.js'
 import { readChord, suggestChords } from '../theory/chord-name.js'
 import { detectChordFromFrets, detectChordFromPitches } from '../theory/detect.js'
@@ -234,7 +235,7 @@ const MAX_STRINGS = 12
 const MAX_KEYS = 88
 
 const tuningOf = (text: string) => {
-    const tuning = orFail(parseTuning(text), t('blocks.progression.unknownTuning', { text }))
+    const tuning = orFail(parseTuning(text), unknownTuning(text))
     if (tuning.length > MAX_STRINGS) {
         throw new Error(t('blocks.render.maxStrings', { max: MAX_STRINGS }))
     }
@@ -621,27 +622,29 @@ function setCaption(set: NoteSet): string[] {
 /**
  * A diagram with its captions under it, in HTML so they wrap, and screen readers and search read
  * them (the diagram's accessible name stays its title). One caption is the figure's
- * `figcaption.mn-fingering` or `figcaption.mn-formula`; both are spans of one
- * `figcaption.mn-captions`, the fingering first.
+ * `figcaption.mn-fingering`, `figcaption.mn-formula` or `figcaption.mn-tuning`; several are spans
+ * of one `figcaption.mn-captions`, in that order.
  */
 function captioned(
     doc: Document,
     diagram: Element,
     fingering: string[] | null,
-    formula: string[] | null = null
+    formula: string[] | null = null,
+    tuning: string | null = null
 ): HTMLElement {
     const figure = html(doc, 'figure', 'mn-captioned')
-    if (fingering && formula) {
-        const both = html(doc, 'figcaption', 'mn-captions')
-        both.append(
-            html(doc, 'span', 'mn-fingering', fingering.join(' ')),
-            html(doc, 'span', 'mn-formula', formula.join(' '))
-        )
-        figure.append(diagram, both)
-    } else if (fingering) {
-        figure.append(diagram, html(doc, 'figcaption', 'mn-fingering', fingering.join(' ')))
+    const parts = [
+        ['mn-fingering', fingering?.join(' ')],
+        ['mn-formula', formula?.join(' ')],
+        ['mn-tuning', tuning]
+    ].filter((part): part is [string, string] => typeof part[1] === 'string')
+    if (parts.length > 1) {
+        const all = html(doc, 'figcaption', 'mn-captions')
+        all.append(...parts.map(([cls, text]) => html(doc, 'span', cls, text)))
+        figure.append(diagram, all)
     } else {
-        figure.append(diagram, html(doc, 'figcaption', 'mn-formula', (formula ?? []).join(' ')))
+        const [cls, text] = parts[0] ?? ['mn-formula', '']
+        figure.append(diagram, html(doc, 'figcaption', cls, text))
     }
     return figure
 }
@@ -862,7 +865,7 @@ const renderKeyboardBlock: DiagramRenderer = (doc, block, options) => {
         // root from G3 up to F#4: Am7 A3-A5, C C4-C6).
         set.pitches = scaleKeysFrom(set, tonicNearMiddleC(set.root))
     }
-    const formula = captionsOf(block, false).length ? setCaption(set) : null
+    const formula = captionsOf(block, 'keyboard').length ? setCaption(set) : null
     const keyboard = renderKeyboard(doc, set, {
         // The pick layer (Music Practice #73): every key a target.
         pick: Boolean(options.pick),
@@ -889,7 +892,97 @@ const renderKeyboardBlock: DiagramRenderer = (doc, block, options) => {
     return formula ? captioned(doc, keyboard, null, formula) : keyboard
 }
 
+/** Keys that give a fretboard its notes; without any, a `tuning:` draws its open strings. */
+const NOTE_KEYS = ['scale', 'chord', 'arpeggio', 'notes', 'root']
+
+/**
+ * The keys a fretboard with only a tuning uses. Any other one (`exercise`, `highlight`, `strings`,
+ * `intervals`, `degrees`, `mode`…) needs notes: the block says to add them, as it did before the
+ * open-strings view, instead of drawing the open strings without it.
+ */
+const TUNING_ONLY_KEYS = new Set([
+    'tuning',
+    'capo',
+    'frets-from',
+    'frets',
+    'caption',
+    'title',
+    'labels',
+    'orientation',
+    'hand'
+])
+
+/** The open strings take their note names as labels, or none. */
+const TUNING_ONLY_LABELS = ['notes', 'none']
+
+/**
+ * A fretboard with a tuning and no notes (#188): its open strings, a dot on each, titled with the
+ * tuning's name (found from its notes: `C2 G2 D3 A3 E4 G4` is New standard), playing them as a
+ * reference to tune by ear. `caption: tuning` says what to change from standard.
+ */
+function renderTuningBlock(
+    doc: Document,
+    block: BlockSource,
+    options: RenderOptions,
+    text: string
+): Element {
+    for (const [key, value] of block.fields) {
+        const label = key === 'labels' ? value.trim().toLowerCase() : ''
+        if (!TUNING_ONLY_KEYS.has(key) || (label && !TUNING_ONLY_LABELS.includes(label))) {
+            throw new Error(
+                t('blocks.fretboard.tuningOnlyKey', { key: label ? `${key}: ${label}` : key })
+            )
+        }
+    }
+    const tuning = tuningOf(text)
+    const names = tuningNames(text) ?? []
+    const capoText = field(block, 'capo')
+    const capo = capoText ? parseCapo(capoText) : 0
+    // What the open strings sound: at the capo (spelled as the tuning writes them without one).
+    const sounding = tuning.map((p) => p + capo)
+    const set = orFail(
+        listNoteSet((capo ? sounding.map((p) => nameOf(p % 12)) : names).join(' ')),
+        unknownTuning(text)
+    )
+    set.pitches = sounding
+    const fretsFrom = parseFretsFrom(field(block, 'frets-from'))
+    const fromNut = capo > 0 && fretsFrom === 'nut'
+    const fretsText = field(block, 'frets')
+    const frets = fretsText
+        ? orFail(parseRange(fretsText), t('blocks.fretboard.invalidFrets', { text: fretsText }))
+        : ([fromNut ? capo : 0, (fromNut ? capo : 0) + 4] as [number, number])
+    if (frets[1] > MAX_FRET - (fromNut ? 0 : capo)) {
+        throw new Error(t('blocks.fretboard.maxFret', { max: MAX_FRET - (fromNut ? 0 : capo) }))
+    }
+    if (fromNut && frets[0] < capo) {
+        throw new Error(t('blocks.fretboard.nutStartsAtCapo', { capo, example: capo + 5 }))
+    }
+    // The open strings are drawn where they are played open: frets that leave it out show none.
+    const open = fromNut ? capo : 0
+    if (frets[0] > open) {
+        throw new Error(t('blocks.fretboard.tuningOnlyFrets', { from: open, to: frets[1] }))
+    }
+    const captions = captionsOf(block, 'tuning')
+    const drawn = renderFretboard(doc, set, {
+        pick: Boolean(options.pick),
+        title: field(block, 'title') ?? nameOfTuning(tuning) ?? names.join(' '),
+        label: labelField(block, 'notes'),
+        frets,
+        openOnly: true,
+        tuning,
+        ...(capo ? { capo, fretsFrom } : {}),
+        orientation: orientationOf(block, options.orientation?.fretboard),
+        hand: handOf(block, options)
+    })
+    const retune = captions.includes('tuning') ? retuneInWords(text) : null
+    return retune ? captioned(doc, drawn, null, null, retune) : drawn
+}
+
 const renderFretboardBlock: DiagramRenderer = (doc, block, options) => {
+    const tuningOnly = field(block, 'tuning')
+    if (tuningOnly && !block.head && !NOTE_KEYS.some((key) => block.fields.has(key))) {
+        return renderTuningBlock(doc, block, options, tuningOnly)
+    }
     const set = noteSetOf(block)
     const at = positionOf(field(block, 'position'), field(block, 'shape'))
     const capoText = field(block, 'capo')
@@ -966,7 +1059,9 @@ const renderFretboardBlock: DiagramRenderer = (doc, block, options) => {
     // A single position is titled like the diagrams of `positions:` ("G major, E shape",
     // "A minor pentatonic, box 2", "G7 arpeggio, A shape") (#73).
     const shapeTitle = at ? positionTitle(set, at, arpeggio, field(block, 'numbering')) : undefined
-    const formula = captionsOf(block, false).length ? setCaption(set) : null
+    const captions = captionsOf(block, 'fretboard')
+    const formula = captions.includes('formula') ? setCaption(set) : null
+    const retune = captions.includes('tuning') && tuningText ? retuneInWords(tuningText) : null
     const drawn = renderFretboard(doc, set, {
         // The pick layer (Music Practice #73): every string × fret a target.
         pick: Boolean(options.pick),
@@ -982,7 +1077,7 @@ const renderFretboardBlock: DiagramRenderer = (doc, block, options) => {
         orientation: orientationOf(block, options.orientation?.fretboard),
         hand: handOf(block, options)
     })
-    const diagram = formula ? captioned(doc, drawn, null, formula) : drawn
+    const diagram = formula || retune ? captioned(doc, drawn, null, formula, retune) : drawn
     if (!exercise) return diagram
     // The tab under the diagram, as a `tab` block's source: the app (or the tab bundle) draws it.
     const wrap = html(doc, 'div', 'mn-exercise-block')

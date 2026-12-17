@@ -821,6 +821,7 @@
 /* The formula (#52): under the diagram, as the fingering; both are lines of one caption. A scale's
    formula may be as wide as its fretboard. */
 .mn-block .mn-formula,
+.mn-block .mn-tuning,
 .mn-block .mn-captions {
     max-width: 24em;
     margin: 0;
@@ -830,13 +831,15 @@
 }
 
 .mn-block .mn-captions > .mn-fingering,
-.mn-block .mn-captions > .mn-formula {
+.mn-block .mn-captions > .mn-formula,
+.mn-block .mn-captions > .mn-tuning {
     display: block;
     max-width: none;
     font-size: 1em;
 }
 
-.mn-block .mn-captions > .mn-formula {
+/* Each caption line after the first one. */
+.mn-block .mn-captions > * + * {
     margin-top: 0.25em;
 }
 
