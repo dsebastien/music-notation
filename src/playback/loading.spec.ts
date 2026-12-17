@@ -174,6 +174,48 @@ describe("a block's bar while the sounds load (#183)", () => {
     })
 })
 
+describe('a play whose sounds are in, heard later (#212)', () => {
+    /**
+     * A player with its sounds loaded: it schedules its notes at once (`onScheduled`) and they're
+     * heard 300 ms later (a high output latency, alphaTab's lead for the app's click).
+     */
+    function late() {
+        const heard: (() => void)[] = []
+        const player: NotePlayer = {
+            reportsStart: true,
+            play(_events, options) {
+                queueMicrotask(() => options.onScheduled?.())
+                const timer = setTimeout(() => options.onStart?.(), 300)
+                heard.push(() => options.onStart?.())
+                return {
+                    stop() {
+                        clearTimeout(timer)
+                    }
+                }
+            }
+        }
+        return { player, heard }
+    }
+    const cases: [Parameters<typeof renderBlock>[0], string, string][] = [
+        ['chord', 'A x02220', '.mn-block-bar'],
+        ['strum', 'D DU UDU', '.mn-timed-bar'],
+        ['picking', 'pattern: travis\nchord: C', '.mn-timed-bar'],
+        ['progression', 'key: G\nI IV', '.mn-progression-play']
+    ]
+    for (const [language, source, bar] of cases)
+        it(`${language}: never shows the loading state`, async () => {
+            const { player } = late()
+            const h = host()
+            renderBlock(language, source, h, { play: { player } })
+            const button = () => h.querySelector(`${bar} .mn-play-toggle`) as HTMLButtonElement
+            button().click()
+            await sleep(LOADING_DELAY + 100)
+            expect(busy(button())).toBe(false)
+            expect(button().getAttribute('aria-label')).toBe('Stop')
+            button().click()
+        })
+})
+
 describe('the bars in time while the sounds load (#183)', () => {
     const cases: [Parameters<typeof renderBlock>[0], string, string][] = [
         ['strum', 'D DU UDU', '.mn-timed-bar'],
