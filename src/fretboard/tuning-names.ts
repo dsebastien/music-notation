@@ -1,7 +1,8 @@
 /**
- * The named tunings (#54, #188): open strings lowest first, with octaves. Each one was checked
- * against two tuning references or more; where players give one name two meanings, the more
- * common one is kept and the guide's tuning table says so. A name never changes its notes: blocks
+ * The named tunings (#54, #188): open strings lowest first, with octaves. The references of each
+ * one, and how many it has (a few have one, or none and are derived from their chord), are in
+ * `documentation/Tuning references.md`; where players give one name two meanings, the more common
+ * one is kept and the guide's tuning table says so. A name never changes its notes: blocks
  * written with it must draw the same.
  */
 
@@ -9,6 +10,34 @@
 export type TuningFamily = 'standard' | 'lowered' | 'drop' | 'open' | 'modal' | 'regular' | 'other'
 
 export type TuningInstrument = 'guitar' | 'bass' | 'ukulele'
+
+/**
+ * Strings other than the instrument's usual set, for a tuning whose strings go far from their
+ * standard pitch: `lighter` gauges (strings tuned up), `heavier` gauges or a baritone (strings
+ * tuned far down), or a `set` made for the tuning (strings that move far both ways, or an octave).
+ */
+export type TuningRestring = 'lighter' | 'heavier' | 'set'
+
+/**
+ * The tunings that need other strings, by id. Every string 3 half steps up or more, or 5 down or
+ * more, from the instrument's standard is here (a spec checks it); open F too, three strings up a
+ * half step each (its references ask for light strings).
+ */
+export const RESTRING: Readonly<Record<string, TuningRestring>> = {
+    'b-standard': 'heavier',
+    'a-standard': 'heavier',
+    'drop-b': 'heavier',
+    'drop-b-flat': 'heavier',
+    'drop-a': 'heavier',
+    'double-drop-b': 'heavier',
+    'double-drop-a': 'heavier',
+    'open-f': 'lighter',
+    'open-f-minor': 'lighter',
+    'open-d5': 'heavier',
+    'minor-thirds': 'set',
+    'new-standard': 'set',
+    'nashville': 'set'
+}
 
 /**
  * `[id, English name, French name, notes, family, English aliases, French aliases, instrument]`;
@@ -36,7 +65,7 @@ export const TUNING_ROWS: readonly TuningRow[] = [
         'E2 A2 D3 G3 B3 E4',
         'standard',
         'E standard|EADGBE',
-        'accordage standard|accordage en mi'
+        'accordage en mi'
     ],
     [
         'seven-string',
@@ -44,7 +73,7 @@ export const TUNING_ROWS: readonly TuningRow[] = [
         '7 cordes standard',
         'B1 E2 A2 D3 G3 B3 E4',
         'standard',
-        '7 strings|7-string|seven-string|seven strings',
+        '7 strings|7-string|seven strings',
         '7 cordes|guitare 7 cordes'
     ],
     [
@@ -53,7 +82,7 @@ export const TUNING_ROWS: readonly TuningRow[] = [
         '8 cordes standard',
         'F#1 B1 E2 A2 D3 G3 B3 E4',
         'standard',
-        '8 strings|8-string|eight-string|eight strings',
+        '8 strings|8-string|eight strings',
         '8 cordes|guitare 8 cordes'
     ],
     ['bass', 'Bass', 'Basse', 'E1 A1 D2 G2', 'standard', 'bass guitar|4-string bass', '', 'bass'],
@@ -75,8 +104,8 @@ export const TUNING_ROWS: readonly TuningRow[] = [
         'Un demi-ton plus bas',
         'Eb2 Ab2 Db3 Gb3 Bb3 Eb4',
         'lowered',
-        'Eb standard|E flat standard|half-step down|down a half step',
-        'accordage en mi bémol|mi bémol|demi-ton plus bas'
+        'Eb standard|down a half step',
+        'accordage en mi bémol|demi-ton plus bas'
     ],
     [
         'whole-step-down',
@@ -84,7 +113,7 @@ export const TUNING_ROWS: readonly TuningRow[] = [
         'Un ton plus bas',
         'D2 G2 C3 F3 A3 D4',
         'lowered',
-        'D standard|whole-step down|full step down|down a whole step',
+        'D standard|full step down|down a whole step',
         'accordage en ré|ré standard|ton plus bas'
     ],
     [
@@ -210,7 +239,7 @@ export const TUNING_ROWS: readonly TuningRow[] = [
     ],
     ['open-c-sharp', 'Open C#', 'Open de do#', 'C#2 G#2 C#3 F3 G#3 C#4', 'open', '', 'open do#'],
     ['open-e-flat', 'Open Eb', 'Open de mib', 'Eb2 Bb2 Eb3 G3 Bb3 Eb4', 'open', '', 'open mib'],
-    ['open-d5', 'Open D5', 'Open de ré5', 'D2 A2 D3 D3 A3 D4', 'open', 'Papa-Papa', ''],
+    ['open-d5', 'Open D5', 'Open D5', 'D2 A2 D3 D3 A3 D4', 'open', 'Papa-Papa', 'open de ré5'],
     [
         'open-e-minor',
         'Open E minor',
@@ -264,12 +293,12 @@ export const TUNING_ROWS: readonly TuningRow[] = [
         'D2 A2 D3 G3 A3 D4',
         'modal',
         'Dsus4|open Dsus4|D modal|Celtic',
-        'ré modal|accordage celte|celte'
+        'ré modal|accordage celte'
     ],
     ['gsus4', 'Gsus4', 'Gsus4', 'D2 G2 D3 G3 C4 D4', 'modal', 'DGDGCD|open Gsus4|sawmill', ''],
-    ['csus2', 'Open Csus2', 'Open Csus2', 'C2 G2 C3 G3 C4 D4', 'modal', 'Csus2|CGCGCD', ''],
-    ['dsus2', 'Open Dsus2', 'Open Dsus2', 'D2 A2 D3 E3 A3 D4', 'modal', 'Dsus2|DADEAD', ''],
-    ['esus2', 'Open Esus2', 'Open Esus2', 'E2 B2 E3 F#3 B3 E4', 'modal', 'Esus2', ''],
+    ['csus2', 'Open Csus2', 'Open Csus2', 'C2 G2 C3 G3 C4 D4', 'modal', 'CGCGCD', ''],
+    ['dsus2', 'Open Dsus2', 'Open Dsus2', 'D2 A2 D3 E3 A3 D4', 'modal', 'DADEAD', ''],
+    ['esus2', 'Open Esus2', 'Open Esus2', 'E2 B2 E3 F#3 B3 E4', 'modal', '', ''],
     ['c6', 'C6', 'C6', 'C2 A2 C3 G3 C4 E4', 'modal', 'modal C6|open C6', ''],
     // The same interval between every pair of strings, or nearly (new standard: fifths).
     [
@@ -279,25 +308,25 @@ export const TUNING_ROWS: readonly TuningRow[] = [
         'E2 A2 D3 G3 C4 F4',
         'regular',
         'fourths|perfect fourths|EADGCF',
-        'quartes'
+        ''
     ],
     [
         'major-thirds',
         'Major thirds',
-        'Tierces majeures',
+        'Accordage en tierces majeures',
         'E2 G#2 C3 E3 G#3 C4',
         'regular',
         'all major thirds',
-        'accordage en tierces majeures'
+        ''
     ],
     [
         'minor-thirds',
         'Minor thirds',
-        'Tierces mineures',
+        'Accordage en tierces mineures',
         'C2 Eb2 Gb2 A2 C3 Eb3',
         'regular',
         'all minor thirds',
-        'accordage en tierces mineures'
+        ''
     ],
     [
         'new-standard',
@@ -305,7 +334,7 @@ export const TUNING_ROWS: readonly TuningRow[] = [
         'New standard',
         'C2 G2 D3 A3 E4 G4',
         'regular',
-        'new standard tuning|NST|CGDAEG',
+        'NST|CGDAEG',
         'nouvel accordage standard'
     ],
     // Strings of another octave.
@@ -315,7 +344,7 @@ export const TUNING_ROWS: readonly TuningRow[] = [
         'Accordage Nashville',
         'E3 A3 D4 G4 B3 E4',
         'other',
-        'high strung|high-strung',
-        'Nashville'
+        'high strung',
+        ''
     ]
 ]

@@ -11,13 +11,16 @@ import {
     retuneSteps,
     similarTunings,
     tuningKey,
+    tuningKeys,
     tuningNames,
     tunings,
     unknownTuning
 } from './tuning.js'
+import { RESTRING, TUNING_ROWS } from './tuning-names.js'
 import { retuneInWords } from './retune.js'
 import { midiOf } from '../theory/pitch.js'
 import { withLanguage } from '../i18n/translate.js'
+import { withNaming } from '../theory/naming.js'
 
 const midis = (notes: string) => notes.split(' ').map((n) => midiOf(n)!)
 
@@ -217,6 +220,40 @@ describe('aliases', () => {
         same('drop réb', 'drop c#')
     })
 
+    it('holds no alias that another name of its tuning already gives', () => {
+        // The lookup reads any case, spaces, hyphens, a last "tuning", a first "accordage en" and
+        // either name of a note: an alias that reads like one before it adds nothing.
+        const redundant: string[] = []
+        for (const [id, en, fr, , , enAliases, frAliases] of TUNING_ROWS) {
+            const seen = new Set([id, en, fr].flatMap((name) => tuningKeys(name)))
+            for (const alias of [enAliases, frAliases].flatMap((a) => (a ? a.split('|') : []))) {
+                const keys = tuningKeys(alias)
+                if (keys.some((k) => seen.has(k))) redundant.push(`${id}: ${alias}`)
+                for (const k of keys) seen.add(k)
+            }
+        }
+        expect(redundant).toEqual([])
+    })
+
+    it('still read the spellings the aliases left out', () => {
+        same('half-step down', 'half step down')
+        same('E flat standard', 'half step down')
+        same('mi bémol', 'half step down')
+        same('whole-step down', 'whole step down')
+        same('seven-string', '7 strings')
+        same('eight-string', '8 strings')
+        same('Csus2', 'open csus2')
+        same('Dsus2', 'open dsus2')
+        same('Esus2', 'open esus2')
+        same('celte', 'dadgad')
+        same('quartes', 'all fourths')
+        same('tierces majeures', 'major thirds')
+        same('tierces mineures', 'minor thirds')
+        same('high-strung', 'nashville')
+        same('accordage standard', 'standard')
+        same('open de ré5', 'open d5')
+    })
+
     it('make one key from the words', () => {
         expect(tuningKey(' Drop-D ')).toBe('dropd')
         expect(tuningKey('Open G tuning')).toBe('openg')
@@ -233,6 +270,15 @@ describe('a name that does not read', () => {
         expect(similarTunings('nashvile')).toEqual(['Nashville'])
         expect(similarTunings('qwertyuiop')).toEqual([])
         expect(similarTunings('opne d', { language: 'fr' })).toEqual(['Open de ré'])
+    })
+
+    it('gives the nearest names of a French name that does not read', () => {
+        expect(similarTunings('ouvert de sol', { language: 'fr' })).toEqual(['Open de sol'])
+        expect(similarTunings('ouvert de ré', { language: 'fr' })).toEqual(['Open de ré'])
+        expect(similarTunings('ouvert de sol')).toEqual(['Open G'])
+        expect(similarTunings('tierce majeure', { language: 'fr' })).toEqual([
+            'Accordage en tierces majeures'
+        ])
     })
 
     it('says what to write, with the nearest names', () => {
@@ -303,7 +349,8 @@ describe('tunings()', () => {
             strings: 6,
             family: 'open',
             lowest: 'D2',
-            highest: 'D4'
+            highest: 'D4',
+            restring: null
         })
         // A re-entrant ukulele: its lowest string is not the first one.
         expect(byId.get('ukulele')).toMatchObject({ lowest: 'C4', highest: 'A4', strings: 4 })
@@ -318,6 +365,42 @@ describe('tunings()', () => {
         expect(fr.get('open-g')!.aliases).toContain('Open G')
         expect(fr.get('open-g')!.aliases).toContain('accord ouvert de sol')
         expect(fr.get('half-step-down')!.aliases).toContain('Eb standard')
+    })
+
+    it('names the French tunings in one style', () => {
+        const fr = tunings({ language: 'fr' })
+        // Open tunings of a major or minor chord: "Open de sol", as French guitarists write it;
+        // tunings named by a chord symbol keep it ("Open D5", "Open Csus2").
+        const note = '(do|ré|mi|fa|sol|la|si)(#|b)?'
+        const open = new RegExp(`^Open de ${note}( mineur)?(, .+)?$|^Open [A-G][#b]?(5|sus2)$`)
+        for (const t of fr.filter((t) => t.family === 'open' || t.id.endsWith('sus2'))) {
+            expect([t.id, open.test(t.name)]).toEqual([t.id, true])
+        }
+        // Tunings by one interval: "Accordage en quartes", "Accordage en tierces majeures".
+        expect(fr.filter((t) => t.family === 'regular').map((t) => t.name)).toEqual([
+            'Accordage en quartes',
+            'Accordage en tierces majeures',
+            'Accordage en tierces mineures',
+            'New standard'
+        ])
+    })
+
+    it('says which tunings need other strings than the usual set', () => {
+        const byId = new Map(tunings().map((t) => [t.id, t]))
+        expect(Object.keys(RESTRING).filter((id) => !byId.has(id))).toEqual([])
+        expect(byId.get('open-f-minor')!.restring).toBe('lighter')
+        expect(byId.get('open-f')!.restring).toBe('lighter')
+        expect(byId.get('open-d5')!.restring).toBe('heavier')
+        expect(byId.get('new-standard')!.restring).toBe('set')
+        expect(byId.get('minor-thirds')!.restring).toBe('set')
+        expect(byId.get('drop-d')!.restring).toBeNull()
+        // Every tuning with a string 3 half steps up or more, or 5 down or more, is marked.
+        for (const t of tunings()) {
+            const steps = retuneSteps(t.notes)!.map((s) => s.semitones)
+            const far = steps.some((n) => n >= 3 || n <= -5)
+            if (far) expect([t.id, t.restring]).not.toEqual([t.id, null])
+            if (t.family === 'standard') expect([t.id, t.restring]).toEqual([t.id, null])
+        }
     })
 
     it('keeps an instrument, or what a diagram of so many strings draws', () => {
@@ -380,6 +463,21 @@ describe('what to change from standard', () => {
             'Start from Drop D. The 3rd string (G) down a half step to F#, the 2nd string (B) down 2 half steps to A, the 1st string (E) down 2 half steps to D; the 6th string (D), the 5th string (A) and the 4th string (D) stay.'
         )
         expect(retuneInWords('nonsense')).toBeNull()
+    })
+
+    it('names the notes in the naming asked, else in the naming of the drawing', () => {
+        expect(retuneInWords('drop d', { naming: 'solfege' })).toBe(
+            'Start from Standard. The low Mi string down 2 half steps to Ré; the La string, the Ré string, the Sol string, the Si string and the high Mi string stay.'
+        )
+        expect(retuneInWords('drop d', { language: 'fr', naming: 'solfege' })).toBe(
+            'Accordage de départ : Standard. La corde Mi grave descend de 2 demi-tons, en Ré ; la corde La, la corde Ré, la corde Sol, la corde Si et la corde Mi aiguë ne changent pas.'
+        )
+        expect(retuneInWords('half step down', { naming: 'german' })).toContain(
+            'the H string down a half step to B'
+        )
+        expect(withNaming('solfege', () => retuneInWords('open d', { from: 'D A D G B E' }))).toBe(
+            'Start from Drop D. The 3rd string (Sol) down a half step to Fa♯, the 2nd string (Si) down 2 half steps to La, the 1st string (Mi) down 2 half steps to Ré; the 6th string (Ré), the 5th string (La) and the 4th string (Ré) stay.'
+        )
     })
 
     it('says it in French', () => {

@@ -4,7 +4,12 @@ export const enParse = {
     'blocks.source.strings':
         'strings: use string numbers from 1 (the highest) to {count}, e.g. 1-4',
     'blocks.caption.fingeringChordOnly':
-        'caption: fingering is for chord blocks: use formula or none here',
+        'caption: fingering is for chord blocks: use {choices} here',
+    'blocks.caption.or': '{head} or {last}',
+    'blocks.caption.formulaNeedsNotes':
+        'caption: formula needs notes: add "scale:", "chord:" or "notes:", or use caption: tuning (a fretboard with only a tuning has no chord or scale)',
+    'blocks.caption.useTuning':
+        'caption: a fretboard with only a tuning takes tuning (what to change from standard) or none, got "{written}"',
     'blocks.caption.useAll':
         'caption: use fingering (the fingering in words), formula (notes and intervals), fingering, formula (both) or none, got "{written}"',
     'blocks.caption.useFormula':
@@ -135,7 +140,11 @@ export const enParse = {
     'blocks.keyboard.handTitleLeft': '{title}, left hand',
     'blocks.keyboard.handTitleRight': '{title}, right hand',
     'blocks.fretboard.invalidFrets': 'Invalid frets "{text}": use e.g. 5-8',
+    'blocks.fretboard.tuningOnlyKey':
+        '{key} needs notes: add "scale:", "chord:" or "notes:" (a fretboard with only a tuning draws its open strings)',
     'blocks.fretboard.maxFret': 'Frets go up to {max}',
+    'blocks.fretboard.tuningOnlyFrets':
+        'frets: a fretboard with only a tuning draws its open strings at fret {from}: start the frets there, e.g. frets: {from}-{to}',
     'blocks.fretboard.nutStartsAtCapo':
         'With frets-from: nut, frets start at the capo ({capo}) or above: e.g. frets: {capo}-{example}',
     'blocks.fretboard.numberingNeedsPosition':

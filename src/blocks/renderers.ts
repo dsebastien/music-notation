@@ -896,6 +896,26 @@ const renderKeyboardBlock: DiagramRenderer = (doc, block, options) => {
 const NOTE_KEYS = ['scale', 'chord', 'arpeggio', 'notes', 'root']
 
 /**
+ * The keys a fretboard with only a tuning uses. Any other one (`exercise`, `highlight`, `strings`,
+ * `intervals`, `degrees`, `mode`…) needs notes: the block says to add them, as it did before the
+ * open-strings view, instead of drawing the open strings without it.
+ */
+const TUNING_ONLY_KEYS = new Set([
+    'tuning',
+    'capo',
+    'frets-from',
+    'frets',
+    'caption',
+    'title',
+    'labels',
+    'orientation',
+    'hand'
+])
+
+/** The open strings take their note names as labels, or none. */
+const TUNING_ONLY_LABELS = ['notes', 'none']
+
+/**
  * A fretboard with a tuning and no notes (#188): its open strings, a dot on each, titled with the
  * tuning's name (found from its notes: `C2 G2 D3 A3 E4 G4` is New standard), playing them as a
  * reference to tune by ear. `caption: tuning` says what to change from standard.
@@ -906,6 +926,14 @@ function renderTuningBlock(
     options: RenderOptions,
     text: string
 ): Element {
+    for (const [key, value] of block.fields) {
+        const label = key === 'labels' ? value.trim().toLowerCase() : ''
+        if (!TUNING_ONLY_KEYS.has(key) || (label && !TUNING_ONLY_LABELS.includes(label))) {
+            throw new Error(
+                t('blocks.fretboard.tuningOnlyKey', { key: label ? `${key}: ${label}` : key })
+            )
+        }
+    }
     const tuning = tuningOf(text)
     const names = tuningNames(text) ?? []
     const capoText = field(block, 'capo')
@@ -929,7 +957,12 @@ function renderTuningBlock(
     if (fromNut && frets[0] < capo) {
         throw new Error(t('blocks.fretboard.nutStartsAtCapo', { capo, example: capo + 5 }))
     }
-    const captions = captionsOf(block, 'fretboard')
+    // The open strings are drawn where they are played open: frets that leave it out show none.
+    const open = fromNut ? capo : 0
+    if (frets[0] > open) {
+        throw new Error(t('blocks.fretboard.tuningOnlyFrets', { from: open, to: frets[1] }))
+    }
+    const captions = captionsOf(block, 'tuning')
     const drawn = renderFretboard(doc, set, {
         pick: Boolean(options.pick),
         title: field(block, 'title') ?? nameOfTuning(tuning) ?? names.join(' '),
@@ -942,8 +975,7 @@ function renderTuningBlock(
         hand: handOf(block, options)
     })
     const retune = captions.includes('tuning') ? retuneInWords(text) : null
-    const formula = captions.includes('formula') ? setCaption(set) : null
-    return retune || formula ? captioned(doc, drawn, null, formula, retune) : drawn
+    return retune ? captioned(doc, drawn, null, null, retune) : drawn
 }
 
 const renderFretboardBlock: DiagramRenderer = (doc, block, options) => {

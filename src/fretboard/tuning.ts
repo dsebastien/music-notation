@@ -1,9 +1,15 @@
 /** Tunings of fretted instruments: open-string pitches (MIDI), lowest string first. */
 import { languageFrom, t, type Language } from '../i18n/index.js'
 import { chromaOf, midiOf } from '../theory/pitch.js'
-import { TUNING_ROWS, type TuningFamily, type TuningInstrument } from './tuning-names.js'
+import {
+    RESTRING,
+    TUNING_ROWS,
+    type TuningFamily,
+    type TuningInstrument,
+    type TuningRestring
+} from './tuning-names.js'
 
-export type { TuningFamily, TuningInstrument } from './tuning-names.js'
+export type { TuningFamily, TuningInstrument, TuningRestring } from './tuning-names.js'
 
 /** One named tuning, as `tunings()` lists it. */
 export interface TuningInfo {
@@ -23,6 +29,11 @@ export interface TuningInfo {
     /** The lowest and the highest open string (a re-entrant ukulele's lowest is its C4). */
     lowest: string
     highest: string
+    /**
+     * Null when the instrument's usual strings do. Else the strings go far from their standard
+     * pitch: `lighter` gauges, `heavier` gauges (or a baritone), or a `set` made for the tuning.
+     */
+    restring: TuningRestring | null
 }
 
 interface Entry {
@@ -33,6 +44,7 @@ interface Entry {
     pitches: number[]
     family: TuningFamily
     instrument: TuningInstrument
+    restring: TuningRestring | null
 }
 
 const split = (text: string) => (text ? text.split('|') : [])
@@ -46,7 +58,8 @@ const ENTRIES: readonly Entry[] = TUNING_ROWS.map(([id, en, fr, notes, family, e
         notes: list,
         pitches: list.map((n) => midiOf(n)!),
         family,
-        instrument: inst ?? 'guitar'
+        instrument: inst ?? 'guitar',
+        restring: RESTRING[id] ?? null
     }
 })
 
@@ -97,8 +110,8 @@ function words(text: string): string[] {
  */
 export const tuningKey = (text: string): string => words(text).join('')
 
-/** Every spelling of a name: the same note written with a sharp or a flat reads alike. */
-function spellings(name: string): string[] {
+/** Every key of a name: the same note written with a sharp or a flat reads alike. */
+export function tuningKeys(name: string): string[] {
     let out = [[] as string[]]
     for (const word of words(name)) {
         const other = ENHARMONIC[word]
@@ -118,7 +131,7 @@ const BY_KEY = new Map<string, Entry>()
 for (const entry of ENTRIES) {
     const all = [entry.id, ...Object.values(entry.names), ...Object.values(entry.aliases).flat()]
     for (const name of all) {
-        for (const key of spellings(name)) if (!BY_KEY.has(key)) BY_KEY.set(key, entry)
+        for (const key of tuningKeys(name)) if (!BY_KEY.has(key)) BY_KEY.set(key, entry)
     }
 }
 
@@ -260,7 +273,8 @@ function infoOf(entry: Entry, language: Language): TuningInfo {
         strings: entry.notes.length,
         family: entry.family,
         lowest: noteAt(sorted[0]!),
-        highest: noteAt(sorted.at(-1)!)
+        highest: noteAt(sorted.at(-1)!),
+        restring: entry.restring
     }
 }
 
@@ -309,8 +323,14 @@ export function similarTunings(text: string, options: TuningOptions = {}): strin
     const limit = key.length <= 4 ? 1 : key.length <= 8 ? 2 : 3
     const best = new Map<Entry, number>()
     for (const [name, entry] of BY_KEY) {
-        // A name that starts with what was written is close too ("drop" for the drop tunings).
-        const d = name.startsWith(key) && key.length >= 4 ? 1 : distance(key, name)
+        // A name that starts with what was written is close too ("drop" for the drop tunings),
+        // and one that holds it ("ouvert de sol" in "accord ouvert de sol").
+        const d =
+            key.length >= 4 && name.startsWith(key)
+                ? 1
+                : key.length >= 6 && name.includes(key)
+                  ? 2
+                  : distance(key, name)
         if (d <= limit && d < (best.get(entry) ?? Infinity)) best.set(entry, d)
     }
     // The nearest ones only: "opne d" is Open D, not Open G as well.

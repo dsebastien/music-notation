@@ -207,6 +207,7 @@ export {
     type TuningInfo,
     type TuningFamily,
     type TuningInstrument,
+    type TuningRestring,
     type TuningOptions,
     type TuningListOptions,
     type RetuneStep

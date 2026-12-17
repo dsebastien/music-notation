@@ -4,7 +4,12 @@ export const frParse = {
     'blocks.source.strings':
         'strings: utilisez des numéros de corde de 1 (la plus aiguë) à {count}, par ex. 1-4',
     'blocks.caption.fingeringChordOnly':
-        "caption: fingering ne sert qu'aux blocs d'accord : utilisez formula ou none ici",
+        "caption: fingering ne sert qu'aux blocs d'accord : utilisez {choices} ici",
+    'blocks.caption.or': '{head} ou {last}',
+    'blocks.caption.formulaNeedsNotes':
+        'caption: formula demande des notes : ajoutez "scale:", "chord:" ou "notes:", ou utilisez caption: tuning (un manche avec seulement un accordage n\'a ni accord ni gamme)',
+    'blocks.caption.useTuning':
+        'caption: un manche avec seulement un accordage prend tuning (ce qui change depuis l\'accordage standard) ou none, reçu "{written}"',
     'blocks.caption.useAll':
         'caption: utilisez fingering (le doigté en toutes lettres), formula (notes et intervalles), fingering, formula (les deux) ou none, reçu "{written}"',
     'blocks.caption.useFormula':
@@ -146,7 +151,11 @@ export const frParse = {
     'blocks.keyboard.handTitleLeft': '{title}, main gauche',
     'blocks.keyboard.handTitleRight': '{title}, main droite',
     'blocks.fretboard.invalidFrets': 'Cases "{text}" invalides : utilisez par ex. 5-8',
+    'blocks.fretboard.tuningOnlyKey':
+        '{key} demande des notes : ajoutez "scale:", "chord:" ou "notes:" (un manche avec seulement un accordage montre ses cordes à vide)',
     'blocks.fretboard.maxFret': "Les cases vont jusqu'à {max}",
+    'blocks.fretboard.tuningOnlyFrets':
+        'frets: un manche avec seulement un accordage montre ses cordes à vide à la case {from} : commencez-y les cases, par ex. frets: {from}-{to}',
     'blocks.fretboard.nutStartsAtCapo':
         'Avec frets-from: nut, les cases commencent au capodastre ({capo}) ou au-delà : par ex. frets: {capo}-{example}',
     'blocks.fretboard.numberingNeedsPosition':
