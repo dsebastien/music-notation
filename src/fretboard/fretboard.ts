@@ -3,7 +3,7 @@
  * on top like tabs; vertical has the nut on top, like a chord diagram.
  */
 import { t } from '../i18n/translate.js'
-import { shown } from '../theory/naming.js'
+import { shown } from '../theory/shown.js'
 import { noteMark } from '../render/root-mark.js'
 import {
     describeDiagram,
@@ -36,8 +36,8 @@ import {
 } from '../theory/note-set.js'
 import type { Cell } from './positions.js'
 import { nameOf } from '../theory/pitch.js'
-import { STANDARD_TUNING, chartNoteName } from '../chord/guitar.js'
-import { pickGroup, pickTarget } from '../render/pick.js'
+import { STANDARD_TUNING, chartNoteName } from '../chord/guitar-basics.js'
+import { pickGroup, pickTarget } from '../render/pick-target.js'
 
 export interface FretboardOptions {
     /** Open-string pitches (MIDI), lowest string first. */

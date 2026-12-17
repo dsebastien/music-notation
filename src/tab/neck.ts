@@ -23,7 +23,8 @@ import { withLanguage } from '../i18n/translate.js'
 import type { Language } from '../i18n/language.js'
 import { html, uniqueId } from '../render/dom.js'
 import type { Hand } from '../render/layout.js'
-import { withNaming, type Naming } from '../theory/naming.js'
+import { noteInNaming, type Naming } from '../theory/naming.js'
+import { drawShown } from '../theory/shown.js'
 import { emptyNoteSet } from '../theory/note-set.js'
 import { renderFretboard } from '../fretboard/fretboard.js'
 import { renderKeyboard } from '../keyboard/keyboard.js'
@@ -383,6 +384,14 @@ export function latencyOf(ctx: BaseAudioContext | null): number {
     }
 }
 
+/**
+ * How a neck shows its texts in a naming: the note names of its dots, strings and keys (a
+ * fretboard's fret numbers stay). The same names as `withNaming` gives them (a spec checks every
+ * drawing), without the chord reading it brings (tonal): the tab bundle has none.
+ */
+export const neckNaming = (naming: Naming): ((text: string) => string) | null =>
+    naming === 'letters' ? null : (text) => noteInNaming(text, naming)
+
 /** How far (ticks) a seek may land after a beat's start and still sound it. */
 const ON_BEAT = 10
 
@@ -506,7 +515,7 @@ export function tabNeck(
         let svgEl: SVGElement
         try {
             svgEl = withLanguage(options.language, () =>
-                withNaming(options.naming, () =>
+                drawShown(neckNaming(options.naming), () =>
                     neck.kind === 'fretboard'
                         ? renderFretboard(
                               doc,

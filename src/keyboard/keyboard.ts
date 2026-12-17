@@ -1,6 +1,6 @@
 /** Piano keyboards with highlighted notes, as SVG. */
 import { t } from '../i18n/translate.js'
-import { shown } from '../theory/naming.js'
+import { shown } from '../theory/shown.js'
 import { rootAsShape } from '../render/root-mark.js'
 import { describeDiagram, svg, svgLabel, svgRoot, svgText } from '../render/dom.js'
 import { titleWidth, type Orientation } from '../render/layout.js'
@@ -15,7 +15,7 @@ import {
 } from '../theory/note-set.js'
 import { midiOf, nameOf } from '../theory/pitch.js'
 import { chordVoicingIn } from './play-voicing.js'
-import { pickGroup, pickTarget } from '../render/pick.js'
+import { pickGroup, pickTarget } from '../render/pick-target.js'
 
 export interface KeyboardOptions {
     /** Lowest and highest MIDI pitch shown; computed from the notes when absent. */
