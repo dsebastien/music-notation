@@ -54,9 +54,12 @@ describe('parseTabSource', () => {
             hand: 'right',
             tex: ':4 3.3'
         })
-        expect(() => parseTabSource('tab', 'hand: both\n:4 3.3')).toThrow(
-            'hand: use left or right, got "both"'
-        )
+        // A wrong hand changes only the neck: a message, and the music is still read.
+        expect(parseTabSource('tab', 'hand: both\n:4 3.3')).toMatchObject({
+            hand: null,
+            tex: ':4 3.3',
+            notes: ['hand: use left or right, got "both"']
+        })
     })
 
     it('reads a text tab pasted from the web as the tab it shows (#71)', () => {
@@ -2041,6 +2044,19 @@ describe('renderTab, the track mixer (#96)', () => {
         ])
         // The wrong values are left out.
         expect(block.result.mixer()!.tracks.some((t) => t.muted || t.solo)).toBe(false)
+        block.done()
+    })
+
+    it("keeps the score with a message for a wrong hand: line, the neck in the app's hand (#100)", async () => {
+        const block = await draw(`hand: lefty\n${BAND}`, { hand: 'left' })
+        expect(block.drawn.ok).toBe(true)
+        expect(block.q('.mn-tab-surface')).not.toBeNull()
+        expect(block.q('.mn-tab-bar')).not.toBeNull()
+        const messages = [...block.h.querySelectorAll('.mn-tab-message')].map((m) => m.textContent)
+        expect(messages).toEqual(['hand: use left or right, got "lefty"'])
+        // The app's hand then, as without the line.
+        block.q<HTMLButtonElement>('.mn-tab-neck')!.click()
+        expect(block.q('.mn-neck svg')!.getAttribute('data-mn-hand')).toBe('left')
         block.done()
     })
 

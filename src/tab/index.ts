@@ -265,8 +265,8 @@ export interface TabSource {
     /** `hand: left` or `right` (#100): the neck's hand; null without the line (the app's then). */
     hand: Hand | null
     /**
-     * Messages for lines the block is drawn without (a wrong `mute:` or `solo:`: they say what to
-     * write); shown above the music, which is drawn all the same.
+     * Messages for lines the block is drawn without (a wrong `mute:`, `solo:` or `hand:`: they say
+     * what to write); shown above the music, which is drawn all the same.
      */
     notes: string[]
     /** The alphaTex itself. */
@@ -295,9 +295,9 @@ function trackNumbers(value: string): number[] | null {
  * A tab block's own settings (lines `staves:`, `file:`, `tracks:`, `engine:`, `layout:`, `names:`,
  * `mute:`, `solo:`, `hand:` at the top, `//` comments allowed among them), then its alphaTex, or a
  * plain-text tab, converted (#71). ```tab blocks show tablature, ```score blocks standard
- * notation, unless `staves:` says otherwise. Throws a message for the user; a wrong `mute:` or
- * `solo:` only adds one to `notes` (the music is still worth reading), and is no setting at all
- * when the block from it on is a text tab (a `Solo:` section label).
+ * notation, unless `staves:` says otherwise. Throws a message for the user; a wrong `mute:`,
+ * `solo:` or `hand:` only adds one to `notes` (the music is still worth reading); `mute:` and
+ * `solo:` are no setting at all when the block from it on is a text tab (a `Solo:` label).
  */
 export function parseTabSource(language: 'tab' | 'score', source: string): TabSource {
     const lines = source.split(/\r?\n/)
@@ -354,9 +354,11 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
             }
             out.layout = v
         } else if (key === 'hand') {
+            // The neck's hand only (#100): a wrong value is said above the music, drawn all
+            // the same with the app's hand, as a wrong `mute:`.
             const v = value.toLowerCase()
-            if (v !== 'left' && v !== 'right') throw new Error(t('tab.source.hand', { value }))
-            out.hand = v
+            if (v === 'left' || v === 'right') out.hand = v
+            else out.notes.push(t('tab.source.hand', { value }))
         } else if (key === 'names') {
             const names = namesOf(value)
             if (names === null) throw new Error(t('tab.source.names', { value }))
