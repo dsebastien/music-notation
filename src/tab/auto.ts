@@ -25,6 +25,7 @@ import { lightPlayer, type NotePlayer } from '../playback/player.js'
 import { DEFAULT_VOLUME } from '../playback/bar-parts.js'
 import { pageFullScreen } from '../playback/full-screen.js'
 import { pageEffects } from '../playback/effects.js'
+import { layoutDefaults } from '../render/layout.js'
 
 declare global {
     interface Window {
@@ -133,6 +134,8 @@ function renderAllTabs(doc: Document): void {
             // Note names on tabs (#112): the page's naming (as for the diagrams) and its default.
             const page = (window.musicNotationOptions ?? {}) as Record<string, unknown>
             const naming = namingOf(page['naming'])
+            // Left-handed pages (#100): the neck that follows the music, as for the diagrams.
+            const hand = layoutDefaults(window.musicNotationOptions).hand
             const tabs = page['tab']
             // `tab: { names: true }` shows them on every tab that has no `names:` line.
             const names =
@@ -158,6 +161,7 @@ function renderAllTabs(doc: Document): void {
                     ...(engine ? { engine } : {}),
                     ...(naming ? { naming } : {}),
                     ...(names ? { names } : {}),
+                    ...(hand ? { hand } : {}),
                     fullScreen: pageFullScreen(window.musicNotationOptions),
                     ...(pageTempoUnit() ? { tempoUnit: pageTempoUnit()! } : {}),
                     onTempoUnit: (unit) => (tempoUnit = unit)

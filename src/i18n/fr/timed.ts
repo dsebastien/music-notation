@@ -76,10 +76,7 @@ export const frTimed = {
     'strum.name': 'Rythmique {written}, {time}, {subdivision}{feel}',
     'strum.name.titled': '{title} : rythmique {written}, {time}, {subdivision}{feel}',
     'strum.name.feel': ', {feel}',
-    'strum.tuning.unknown':
-        'Accordage « {tuning} » inconnu : utilisez par exemple tuning: standard, drop d, ukulele ou E2 A2 D3 G3 B3 E4',
     'strum.tuning.tooManyStrings': '12 cordes au plus',
-    'strum.tuning.unknownGiven': 'Accordage « {tuning} » inconnu',
 
     // --- picking/pattern.ts, render.ts, voicing.ts ------------------------------------------
     'picking.help':
@@ -101,8 +98,6 @@ export const frTimed = {
     'picking.pattern.missing':
         'Écrivez un motif : une ligne comme p i m a p i m a, ou pattern: travis, alternate bass ou 1-2-3-4',
     'picking.chords.tooMany': '{max} accords au plus, {found} trouvés',
-    'picking.tuning.unknown':
-        'Accordage « {tuning} » inconnu : utilisez par exemple tuning: standard, drop d, open g ou E2 A2 D3 G3 B3 E4',
     'picking.name': 'Motif de picking {written}, {time}, {subdivision}{over}',
     'picking.name.titled': '{title} : motif de picking {written}, {time}, {subdivision}{over}',
     'picking.name.over': ', sur {chords}',

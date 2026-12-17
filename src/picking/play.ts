@@ -4,9 +4,8 @@
  * stressed; in time (swung when asked), over one chord or one chord a bar, with a count-in, a
  * metronome click and a loop (`runPasses`, the timing of strumming patterns and progressions).
  */
-import { t } from '../i18n/translate.js'
 import { STANDARD_TUNING } from '../chord/guitar.js'
-import { parseTuning } from '../fretboard/tuning.js'
+import { parseTuning, unknownTuning } from '../fretboard/tuning.js'
 import type { VoicingLookup } from '../voicings/index.js'
 import { lightPlayer, type NoteEvent, type NotePlayer, type Sound } from '../playback/player.js'
 import { withClickSound, type ClickSound } from '../playback/click.js'
@@ -251,7 +250,7 @@ export function playPicking(
             : typeof given === 'string'
               ? parseTuning(given)
               : [...given]
-    if (!tuning) throw new Error(t('strum.tuning.unknownGiven', { tuning: String(given) }))
+    if (!tuning) throw new Error(unknownTuning(String(given)))
     const score = pickingScore(parsed, {
         ...(options.chord !== undefined ? { chord: options.chord } : {}),
         ...(options.chords ? { chords: options.chords } : {}),

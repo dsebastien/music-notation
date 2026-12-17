@@ -254,13 +254,25 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
         surface.style.position = 'relative'
         surface.insertBefore(layer, surface.firstChild)
     }
+    /**
+     * Where a beat is drawn. A beat of a track no longer drawn (the track mixer's Show, #96) is
+     * marked on the beat of a drawn track at its time: the mark stays, and the start (its tick)
+     * doesn't change.
+     */
+    const drawnBeat = (lookup: AT.rendering.BoundsLookup, beat: AT.model.Beat) => {
+        const own = lookup.findBeat(beat)
+        if (own) return own
+        const drawn = new Set((events.tracks ?? []).map((track) => track.index))
+        const other = api.tickCache?.findBeat(drawn, tickOf(beat))?.beat
+        return other ? lookup.findBeat(other) : null
+    }
     /** The marks of the start, not yet on the page; null without a mark. */
     function marks(): HTMLElement | null {
         const beats = ordered()
         const lookup = events.renderer?.boundsLookup
         if (!before || theirs || !beats || !lookup) return null
-        const start = lookup.findBeat(beats[0])
-        const end = beats[1] ? lookup.findBeat(beats[1]) : null
+        const start = drawnBeat(lookup, beats[0])
+        const end = beats[1] ? drawnBeat(lookup, beats[1]) : null
         if (!start || (beats[1] && !end)) return null
         const doc = surface.ownerDocument
         const made = html(doc, 'div', 'mn-tab-start')

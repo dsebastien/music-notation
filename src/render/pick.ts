@@ -4,6 +4,7 @@
  * Renderers draw it with the `pick` option (`pickTarget`); `attachPick` makes it live.
  */
 import { svg, uniqueId } from './dom.js'
+export { pickGroup, pickTarget, type PickTargetData } from './pick-target.js'
 import { playerFor, type PlayOptions } from '../playback/controls.js'
 import { volumeOf } from '../playback/bar-parts.js'
 import type { PlayHandle, Sound } from '../playback/player.js'
@@ -62,49 +63,6 @@ export interface PickLayer {
     focus(at?: PickAt): boolean
     /** Stops picking: listeners off, marks, names and tab stops removed. */
     destroy(): void
-}
-
-export interface PickTargetData {
-    pitch: number
-    note: string
-    /** 1 is the highest string (fretboards). */
-    string?: number
-    fret?: number
-    /** The place, for screen readers ("String 5, fret 3"): never the note, so it gives no answer away. */
-    name: string
-    /** Where a mark goes, and its radius. */
-    mark: [number, number]
-    radius: number
-}
-
-/** The layer's group, drawn last (above the dots and labels). */
-export function pickGroup(doc: Document): SVGElement {
-    return svg(doc, 'g', { class: 'mn-picks' })
-}
-
-/** One target: a transparent rectangle that takes clicks, without the stylesheet too. */
-export function pickTarget(
-    doc: Document,
-    area: { x: number; y: number; width: number; height: number },
-    data: PickTargetData
-): SVGElement {
-    return svg(doc, 'rect', {
-        'class': 'mn-pick',
-        'x': area.x,
-        'y': area.y,
-        'width': area.width,
-        'height': area.height,
-        'fill': 'transparent',
-        'pointer-events': 'all',
-        'data-mn-pitch': data.pitch,
-        'data-mn-note': data.note,
-        'data-mn-string': data.string,
-        'data-mn-fret': data.fret,
-        'data-mn-pick-name': data.name,
-        'data-mn-mark-x': data.mark[0],
-        'data-mn-mark-y': data.mark[1],
-        'data-mn-mark-r': data.radius
-    })
 }
 
 const NAV_KEYS = new Set([

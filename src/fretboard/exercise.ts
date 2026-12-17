@@ -18,7 +18,7 @@ import { t } from '../i18n/translate.js'
 import { chordNoteSet, scaleNoteSet, type NoteSet } from '../theory/note-set.js'
 import { noteOf } from '../theory/pitch.js'
 import { STANDARD_TUNING } from '../chord/guitar.js'
-import { parseTuning } from './tuning.js'
+import { parseTuning, unknownTuning } from './tuning.js'
 import { capoTuning } from '../chord/capo.js'
 import {
     isArpeggio,
@@ -224,8 +224,7 @@ export function exerciseTab(notes: ExerciseNotes, options: ExerciseOptions = {})
         typeof options.tuning === 'string'
             ? parseTuning(options.tuning)
             : (options.tuning ?? STANDARD_TUNING)
-    if (!tuning || tuning.length < 2)
-        throw new Error(t('fretboard.exercise.tuning', { text: String(options.tuning) }))
+    if (!tuning || tuning.length < 2) throw new Error(unknownTuning(String(options.tuning)))
     const capo = options.capo ?? 0
     if (!Number.isInteger(capo) || capo < 0 || capo > 12) {
         throw new Error(t('fretboard.exercise.capo', { text: String(options.capo) }))

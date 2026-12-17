@@ -139,8 +139,9 @@ describe('caption: formula in blocks (#52)', () => {
         expect(render('chord', 'Mystery x02220\ncaption: formula').result.error).toBe(
             'caption: formula needs a chord the library knows: add its symbol (e.g. symbol: A)'
         )
+        // A fretboard also takes caption: tuning (#188).
         expect(render('fretboard', 'C major\ncaption: fingering').result.error).toBe(
-            'caption: fingering is for chord blocks: use formula or none here'
+            'caption: fingering is for chord blocks: use formula, tuning or none here'
         )
         expect(render('keyboard', 'C major\ncaption: words').result.error).toBe(
             'caption: use formula (notes and intervals) or none, got "words"'

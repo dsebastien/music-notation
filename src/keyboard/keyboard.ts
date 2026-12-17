@@ -1,6 +1,6 @@
 /** Piano keyboards with highlighted notes, as SVG. */
 import { t } from '../i18n/translate.js'
-import { shown } from '../theory/naming.js'
+import { shown } from '../theory/shown.js'
 import { rootAsShape } from '../render/root-mark.js'
 import { describeDiagram, svg, svgLabel, svgRoot, svgText } from '../render/dom.js'
 import { titleWidth, type Orientation } from '../render/layout.js'
@@ -15,7 +15,7 @@ import {
 } from '../theory/note-set.js'
 import { midiOf, nameOf } from '../theory/pitch.js'
 import { chordVoicingIn } from './play-voicing.js'
-import { pickGroup, pickTarget } from '../render/pick.js'
+import { pickGroup, pickTarget } from '../render/pick-target.js'
 
 export interface KeyboardOptions {
     /** Lowest and highest MIDI pitch shown; computed from the notes when absent. */
@@ -36,6 +36,13 @@ export interface KeyboardOptions {
      * above the keys and labels; `attachPick` makes it live. Off by default.
      */
     pick?: boolean
+    /**
+     * A keyboard that a player lights later (#100, a tab's Keys): every key gets its note's name
+     * (`text.mn-live-label`, right after the key, with `data-mn-key`), hidden by the stylesheet
+     * until a class on the key lights it: lighting a note changes classes, never the drawing. The
+     * set's own notes are not drawn (pass an empty set). Names follow the naming in effect.
+     */
+    live?: boolean
 }
 
 const BLACK = new Set([1, 3, 6, 8, 10])
@@ -238,6 +245,25 @@ export function renderKeyboard(
         root.appendChild(el)
     }
 
+    /** A live keyboard's name of every key (#100), hidden until its key is lit. */
+    const liveLabel = (midi: number, point: [number, number], black: boolean) => {
+        if (!options.live) return
+        const text = nameOf(((midi % 12) + 12) % 12, set.preferFlats)
+        const words = shown(text)
+        const el = svgLabel(
+            doc,
+            words,
+            point,
+            black ? 'mn-key-label mn-key-label-black mn-live-label' : 'mn-key-label mn-live-label'
+        )
+        el.setAttribute('data-mn-key', String(midi))
+        if (words !== text && [...words].length >= 3) {
+            el.setAttribute('textLength', String((black ? BLACK_W : WHITE_W) - 2))
+            el.setAttribute('lengthAdjust', 'spacingAndGlyphs')
+        }
+        root.appendChild(el)
+    }
+
     // The root as a shape too (#14): a small square on the key, above its label, after it (the
     // label's sibling selectors stay), never taking a click from the key.
     const rootMark = (midi: number, along: number, depth: number) => {
@@ -274,6 +300,7 @@ export function renderKeyboard(
             })
         )
         caption(midi, at(along + WHITE_W / 2, WHITE_H - 13), false)
+        liveLabel(midi, at(along + WHITE_W / 2, WHITE_H - 13), false)
         rootMark(midi, along + WHITE_W / 2, WHITE_H - 28)
     })
     whites.forEach((midi, i) => {
@@ -295,6 +322,7 @@ export function renderKeyboard(
             })
         )
         caption(black, at(along + BLACK_W / 2, BLACK_H - 13), true)
+        liveLabel(black, at(along + BLACK_W / 2, BLACK_H - 13), true)
         rootMark(black, along + BLACK_W / 2, BLACK_H - 28)
     })
     if (fingerRow) {
@@ -441,5 +469,6 @@ export function renderKeyboard(
         root,
         keysLit.length ? t('keyboard.lit.keys', { keys: keysLit.join(', ') }) : ''
     )
+    if (options.live) root.setAttribute('data-mn-live', '')
     return root
 }
