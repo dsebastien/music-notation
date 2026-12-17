@@ -17,7 +17,9 @@
  *
  * An app closes it too (#201): `close(false)`, which the tab's `closeSettings()` calls, or a click
  * on a button it put in the panel with `data-mn-close-settings` (`CLOSE_SETTINGS`), at any time
- * after the draw. Neither moves the focus: the app decides where it goes.
+ * after the draw. Neither chooses a new place for the focus. When the focus was in the panel, the
+ * browser drops it to the page's body (about a frame after the panel hides) unless the app moves
+ * it, for example to the Settings button or to its own control.
  */
 import type { Translator } from '../i18n/translate.js'
 import { html, uniqueId } from '../render/dom.js'
@@ -87,8 +89,9 @@ export interface SettingsPanel extends PanelSection {
 }
 
 /**
- * The attribute of a button an app puts in the panel (#201): a click on it closes the panel, the
- * focus left where it is. Any value; read at each click, so a button added after the draw counts.
+ * The attribute of a button an app puts in the panel (#201): a click on it closes the panel before
+ * the button's own handlers run, with no new place for the focus (the app moves it). Any value;
+ * read at each click, so a button added after the draw counts.
  */
 export const CLOSE_SETTINGS = 'data-mn-close-settings'
 

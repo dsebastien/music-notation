@@ -1578,14 +1578,15 @@ describe('renderTab, the settings panel (#185)', () => {
         block.done()
     })
 
-    it('closeSettings() closes the panel and leaves the focus where it is (#201)', async () => {
+    it('closeSettings() closes the panel and chooses no new place for the focus (#201)', async () => {
         const { h, result, settings, panel, done } = await draw()
         settings.click()
         expect(panel.hidden).toBe(false)
         result.closeSettings()
         expect(panel.hidden).toBe(true)
         expect(settings.getAttribute('aria-expanded')).toBe('false')
-        // The app decides where the focus goes: not the Settings button.
+        // Not sent to the Settings button: the app moves the focus (a browser drops a focus
+        // left in the hidden panel to the body a frame later; happy-dom doesn't).
         expect(document.activeElement).not.toBe(settings)
         // Closed already: nothing changes, the focus stays where the app put it.
         const own = h.appendChild(document.createElement('button'))
@@ -1627,10 +1628,11 @@ describe('renderTab, the settings panel (#185)', () => {
         const views = panel.querySelector('.mn-tab-views')!
         const text = views.appendChild(document.createElement('button'))
         text.setAttribute('data-mn-close-settings', '')
-        let shown = false
+        /** Whether the panel was hidden when the app's handler ran. */
+        const hiddenInHandler: boolean[] = []
         text.addEventListener('click', (event) => {
             event.stopPropagation()
-            shown = true
+            hiddenInHandler.push(panel.hidden)
         })
         // Another button of the app, without the attribute.
         const other = views.appendChild(document.createElement('button'))
@@ -1638,7 +1640,8 @@ describe('renderTab, the settings panel (#185)', () => {
         other.click()
         expect(panel.hidden).toBe(false)
         text.click()
-        expect(shown).toBe(true)
+        // Closed before the app's handler, which ran although it stops the click.
+        expect(hiddenInHandler).toEqual([true])
         expect(panel.hidden).toBe(true)
         expect(settings.getAttribute('aria-expanded')).toBe('false')
         // The panel no longer listens to presses on the page.
@@ -1650,9 +1653,10 @@ describe('renderTab, the settings panel (#185)', () => {
     it('focusSettings() gives the focus to the Settings button of the block drawn again after Keep this view (#201)', async () => {
         // The app writes `staves:` in the block (onKeepView); its editor draws the block again:
         // the old one is destroyed with the focus in its panel, and the new one gets it back.
-        const next: { redraw?: ReturnType<typeof draw> } = {}
+        const next: { redraw?: ReturnType<typeof draw>; focusAtKeep?: Element | null } = {}
         const first = await draw('names: on\n:4 0.6 3.6', {
             onKeepView: () => {
+                next.focusAtKeep = document.activeElement
                 first.done()
                 next.redraw = draw('staves: score\nnames: on\n:4 0.6 3.6')
             }
@@ -1663,8 +1667,11 @@ describe('renderTab, the settings panel (#185)', () => {
         keep.focus()
         keep.click()
         const redrawn = await next.redraw!
-        // The library can't follow the focus to another block: it is nowhere now.
-        expect(redrawn.h.contains(document.activeElement)).toBe(false)
+        // Keep had the focus when the app was called, in the block it then removed.
+        expect(next.focusAtKeep).toBe(keep)
+        expect(keep.isConnected).toBe(false)
+        // The new block doesn't take the focus by itself: the app asks for it.
+        expect(document.activeElement).not.toBe(redrawn.settings)
         expect(redrawn.result.focusSettings()).toBe(true)
         expect(document.activeElement).toBe(redrawn.settings)
         expect(redrawn.panel.hidden).toBe(true)

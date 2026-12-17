@@ -131,31 +131,35 @@ describe('settingsPanel (#185)', () => {
         const row = panel.panel.querySelector('.mn-settings-row')!
         const text = row.appendChild(document.createElement('button'))
         text.setAttribute('data-mn-close-settings', '')
-        const icon = text.appendChild(document.createElement('span'))
-        let clicks = 0
+        const svg = 'http://www.w3.org/2000/svg'
+        const icon = text.appendChild(document.createElementNS(svg, 'svg'))
+        const path = icon.appendChild(document.createElementNS(svg, 'path'))
+        /** Whether the panel was open when the app's handler ran, at each click. */
+        const openInHandler: boolean[] = []
         text.addEventListener('click', (event) => {
             event.stopPropagation()
-            clicks++
+            openInHandler.push(panel.isOpen())
         })
         before.focus()
         panel.open()
         text.focus()
-        // A click on the button's icon counts too.
-        icon.click()
-        expect(clicks).toBe(1)
+        // A click on a part of the button's icon counts too.
+        path.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+        // Closed before the app's handler ran, and that handler ran even though it stops the click.
+        expect(openInHandler).toEqual([false])
         expect(panel.isOpen()).toBe(false)
         expect(panel.panel.hidden).toBe(true)
         expect(panel.button.getAttribute('aria-expanded')).toBe('false')
-        // The focus doesn't go to the Settings button: the app decides where it goes.
+        // The panel doesn't send the focus to the Settings button: the app moves it.
         expect(document.activeElement).not.toBe(panel.button)
         // Closed, a click on it changes nothing.
         text.click()
-        expect(clicks).toBe(2)
+        expect(openInHandler).toEqual([false, false])
         expect(panel.isOpen()).toBe(false)
     })
 
     it('stays open on a click on a button of the app without data-mn-close-settings (#201)', () => {
-        const { panel } = bar()
+        const { el, panel } = bar()
         switchOf(panel, 'Count-in')
         const own = panel.panel
             .querySelector('.mn-settings-row')!
@@ -168,9 +172,13 @@ describe('settingsPanel (#185)', () => {
         outside.setAttribute('data-mn-close-settings', '')
         outside.click()
         expect(panel.isOpen()).toBe(true)
+        // Nor on an element around the panel (the bar): only the panel's own buttons count.
+        el.setAttribute('data-mn-close-settings', '')
+        own.click()
+        expect(panel.isOpen()).toBe(true)
     })
 
-    it('closes on data-mn-close-settings in a popout window too (#201)', () => {
+    it('closes on data-mn-close-settings in another document it was made in (same realm: not a real popout window) (#201)', () => {
         const other = document.implementation.createHTMLDocument('popout')
         const { panel } = bar('en', other)
         switchOf(panel, 'Count-in')

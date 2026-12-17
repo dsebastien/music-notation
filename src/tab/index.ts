@@ -566,9 +566,11 @@ export interface TabResult {
     speed(): number
     /**
      * Closes the Settings panel of the player bar (#201), with or without the focus in the
-     * window, and leaves the focus where it is: the app decides where it goes. Does nothing when
-     * the panel is closed, before the bar is drawn, without a bar, and after `destroy`. A button
-     * the app puts in the panel closes it on a click with `data-mn-close-settings`.
+     * window. It doesn't choose a new place for the focus: when the focus was in the panel, the
+     * browser drops it to the page's body unless the app moves it (with `focusSettings()` or to
+     * its own control). Does nothing when the panel is closed, before the bar is drawn, without a
+     * bar, and after `destroy`. A button the app puts in the panel closes it on a click with
+     * `data-mn-close-settings`.
      */
     closeSettings(): void
     /**
@@ -1371,7 +1373,7 @@ export function renderTab(
             return api
         },
         speed: () => speedOf(),
-        // The panel's own close, without its focus on the button.
+        // The panel's own close, without sending the focus to the button: the app moves it.
         closeSettings: () => panelOf?.close(false),
         focusSettings() {
             const button = panelOf?.button
