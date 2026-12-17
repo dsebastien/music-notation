@@ -234,7 +234,7 @@ Set the variables that Obsidian's themes set, in your site's CSS, and the blocks
 - Set them on `:root` or `body`. A value set on `.mn-block` doesn't reach the drawings: each drawing sets the library's colors again.
 - To change one of the library's own colors (`--mn-accent`, `--mn-root`, `--mn-playing`), set it on `.mn-block, .mn-svg, .mn-chart`, with a selector stronger than the library's, such as `body .mn-block, body .mn-svg, body .mn-chart`.
 - A site with a dark mode switch puts the same variables under the selector its dark mode uses.
-- The Play button of the bars is the accent a little darker: more in a light theme, less in a dark one, so it stands out from the bar and its icon stays readable. It knows the theme from `color-scheme`: a dark mode sets `color-scheme: dark` on the same selector (Obsidian does).
+- The Play button of the bars takes the accent's hue at a middle lightness, with a white icon: with any accent, on a light or a dark page, it stands out from the bar and its icon stays readable. It needs no `color-scheme` and no setting.
 
 ## In an app
 

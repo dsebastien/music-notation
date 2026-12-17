@@ -149,19 +149,25 @@
     opacity: 0;
     pointer-events: none;
     transition: opacity 120ms ease;
-    /* Play's fill (#184): the accent, a little darker, so its white icon keeps 4.5:1 on the light
-       accents of themes; below, a share for light themes and one for dark ones. */
-    --mn-play-fill: color-mix(in srgb, var(--mn-accent) 88%, #000);
+    /* Play's fill and a pressed button's ring (#184): the accent where nothing better is known. A
+       custom property takes any value, so the fallbacks are rules under @supports, not a second
+       declaration (an invalid color here would leave Play with no fill at all). */
+    --mn-play-fill: var(--mn-accent);
 }
 
-/* A light theme darkens the accent more (the icon on it), a dark theme less (the fill against the
-   dark bar): 3:1 against the bar and 4.5:1 for the icon with Obsidian's default accent, in both. */
-@supports (color: light-dark(#000, #fff)) {
+/* Without relative colors: the accent a little darker, for its white icon. */
+@supports (color: color-mix(in srgb, red 50%, blue)) {
     .mn-play {
-        --mn-play-fill: light-dark(
-            color-mix(in srgb, var(--mn-accent) 84%, #000),
-            color-mix(in srgb, var(--mn-accent) 95%, #000)
-        );
+        --mn-play-fill: color-mix(in srgb, var(--mn-accent) 88%, #000);
+    }
+}
+
+/* The accent's hue with its lightness held in a band and its chroma capped: a white icon keeps
+   4:1 (4.5:1 with Obsidian's default accent) and the fill keeps 3:1 against a white, a dark or a
+   black bar, with any accent (yellow, pale pink, near white, near black), and no theme detection. */
+@supports (color: oklch(from red l c h)) {
+    .mn-play {
+        --mn-play-fill: oklch(from var(--mn-accent) clamp(0.53, l, 0.57) min(c, 0.12) h);
     }
 }
 
@@ -273,18 +279,30 @@
     background: color-mix(in srgb, var(--mn-fg) 12%, transparent);
 }
 
+/* Keyboard focus (#184): an outline in the text color outside the button, menu or slider, apart
+   from a pressed button's ring and from Play's fill. The slider's selector outranks its own
+   `all: unset` rule further down. */
+.mn-play button:focus-visible,
+.mn-play select:focus-visible,
+.mn-play input:focus-visible,
+.mn-play input[type='range']:focus-visible {
+    outline: 2px solid var(--mn-fg);
+    outline-offset: 1px;
+}
+
 /* A pressed button (loop, count-in, click, full screen, Simplify, a chosen word in the settings
-   panel): tinted and ringed in the accent color, so only Play is filled (#184). The ring keeps
-   3:1 against the bar. */
+   panel): tinted and ringed, so only Play is filled (#184). The 2 px ring shows the state without
+   color too; it takes Play's fill, which keeps 3:1 against the bar with any accent. */
 .mn-play button.mn-on {
-    background: color-mix(in srgb, var(--mn-accent) 18%, transparent);
+    background: color-mix(in srgb, var(--mn-play-fill) 16%, transparent);
     color: var(--mn-fg);
-    box-shadow: inset 0 0 0 1.5px var(--mn-accent);
+    box-shadow: inset 0 0 0 2px var(--mn-play-fill);
 }
 
 /* Play (#184): the first thing to see on every bar (diagrams, strumming, picking, progressions,
    charts, tabs), a little larger, round and filled. Hover and keyboard focus keep the fill; a
-   ring shows them. A spinner in it (the sounds load) is drawn in its icon's color. */
+   ring shows them. A spinner in it (the sounds load) is drawn in its icon's color: white, as the
+   fill is made for it. */
 .mn-play button.mn-play-toggle {
     width: 28px;
     height: 28px;
@@ -292,7 +310,7 @@
     padding: 0;
     border-radius: 50%;
     background: var(--mn-play-fill);
-    color: var(--mn-on-accent);
+    color: #fff;
 }
 
 .mn-play button.mn-play-toggle:hover,
@@ -1759,6 +1777,16 @@
         height: 30px;
     }
 
+    /* A slider's touch area 44 px high around its 9 px line: padding a finger can press, taken
+       back out of the line by negative margins (the bar keeps its height), the track drawn in the
+       middle only. The second class outranks the sheet's own slider rule on every host. */
+    .mn-play.mn-play-static input[type='range'] {
+        padding-block: 17.5px;
+        margin-block: -17.5px;
+        background-clip: content-box;
+        background-origin: content-box;
+    }
+
     .mn-play .mn-play-icon {
         width: 18px;
         height: 18px;
@@ -1812,13 +1840,13 @@
         background: CanvasText;
     }
 
-    /* Fills and shadows are dropped there: Play keeps a ring, a pressed button an outline. */
+    /* Fills and shadows are dropped there: Play keeps a ring, a pressed button a border (the
+       outline stays for keyboard focus). */
     .mn-play button.mn-play-toggle {
         border: 2px solid ButtonText;
     }
 
     .mn-play button.mn-on {
-        outline: 2px solid Highlight;
-        outline-offset: -2px;
+        border: 2px solid Highlight;
     }
 }
