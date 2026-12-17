@@ -32,6 +32,7 @@ import { withAlphaTabSheets } from './style-sheets.js'
 import { withAlphaTabWorker } from './worker.js'
 import { alphaTabFiles } from './folder.js'
 import { tempoAt, tempoControl, type TempoUnit } from './tempo.js'
+import { firstPlay, type FirstPlay } from './before-play.js'
 import {
     instrumentSounds,
     soundsOfScore,
@@ -583,7 +584,8 @@ function playerBar(
     alphaTab: AlphaTabModule,
     assets: TabAssets,
     volume: TabOptions['volume'],
-    tempoOptions: Pick<TabOptions, 'tempoUnit' | 'onTempoUnit'> = {}
+    tempoOptions: Pick<TabOptions, 'tempoUnit' | 'onTempoUnit'> = {},
+    first: FirstPlay | null = null
 ): {
     bar: HTMLElement
     failed: (message: string) => void
@@ -655,6 +657,8 @@ function playerBar(
                 api.countInVolume = state.countIn ? 1 : 0
                 api.playbackSpeed = state.speed
                 api.masterVolume = level()
+                // Starts at the beat or the range marked before (#182).
+                first?.play()
             }
             return ok
         })
@@ -742,6 +746,7 @@ function playerBar(
         set: (n) => {
             state.speed = n
             live(() => (api.playbackSpeed = state.speed))
+            showStart()
         },
         ...(tempoOptions.onTempoUnit ? { unitChanged: tempoOptions.onTempoUnit } : {})
     })
@@ -760,18 +765,32 @@ function playerBar(
         play.title = playing ? tr('tab.player.pause') : tr('playback.play')
         play.setAttribute('aria-label', play.title)
     })
-    api.playerPositionChanged.on((e) => {
-        position.textContent = `${time(e.currentTime)} / ${time(e.endTime)}`
-        const tempo = tempoAt(
-            api.tickCache?.masterBars ?? [],
-            e.currentTick,
-            api.score?.tempo ?? null
-        )
+    /** The tempo at a tick (#114). */
+    const tempoTo = (tick: number) => {
+        const tempo = tempoAt(api.tickCache?.masterBars ?? [], tick, api.score?.tempo ?? null)
         if (tempo !== tempoNow) {
             tempoNow = tempo
             speed.refresh()
         }
+    }
+    /**
+     * Before the first Play (#182): the length, and the time of the beat marked, at the speed
+     * set, as alphaTab shows them once it plays. Then alphaTab's position says it.
+     */
+    function showStart() {
+        const at = first?.times()
+        if (!first || !at) return
+        position.textContent = `${time(at.start / state.speed)} / ${time(at.length / state.speed)}`
+        tempoTo(first.tick())
+    }
+    if (first) first.changed = showStart
+    api.playerPositionChanged.on((e) => {
+        // alphaTab says 0:00 / 0:00 until its player runs (also when this listener is added).
+        if (first?.times()) return showStart()
+        position.textContent = `${time(e.currentTime)} / ${time(e.endTime)}`
+        tempoTo(e.currentTick)
     })
+    showStart()
     return {
         bar,
         speed: () => state.speed,
@@ -982,6 +1001,9 @@ export function renderTab(
             // to alphaTab's workers, and with an element among them the score was drawn far too
             // wide (1,202 px in a 657 px column, on one line).
             current.settings.player.scrollElement = surface
+            // The length and a start before the first Play (#182): alphaTab makes its MIDI as
+            // the score loads, so this watches from now.
+            const first = options.player !== false ? firstPlay(current, surface) : null
             if (gone) {
                 current.destroy()
                 return
@@ -1019,7 +1041,8 @@ export function renderTab(
                             at,
                             engineAssets(assets, wish),
                             options.volume,
-                            options
+                            options,
+                            first
                         )
                         unbar = bar.destroy
                         speedOf = bar.speed
