@@ -1425,9 +1425,15 @@
     background: color-mix(in srgb, var(--mn-fg) 12%, transparent);
 }
 
-/* A narrow screen (a phone) keeps the sliders alone, and the tab bar's gaps get smaller: the bar
-   stays on one line in a 360 px wide screen. */
-@media (max-width: 520px) {
+/* A narrow block (a phone, a narrow pane in a wide window) keeps the sliders alone, and the tab
+   bar's gaps get smaller: the bar stays on one line in a block 344 px wide. The block's width, not
+   the window's: a tab or a score is drawn at the block's width anyway, so its inline size never
+   comes from what it holds. Its padding in full screen follows the screen (it is the screen). */
+.mn-tab {
+    container: mn-tab / inline-size;
+}
+
+@container mn-tab (max-width: 520px) {
     .mn-play .mn-settings-word {
         display: none;
     }
@@ -1436,7 +1442,9 @@
         gap: 2px 4px;
         padding: 3px 4px;
     }
+}
 
+@media (max-width: 520px) {
     .mn-tab.mn-fullscreen {
         padding: 8px 8px 6px;
     }

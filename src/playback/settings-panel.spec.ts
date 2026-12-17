@@ -5,6 +5,7 @@
  */
 import { afterEach, describe, expect, it } from 'bun:test'
 import { translatorFor } from '../i18n/translate.js'
+import { listeners } from './listeners.fixture.js'
 import { settingsPanel, type SettingsPanel } from './settings-panel.js'
 
 const made: SettingsPanel[] = []
@@ -306,14 +307,19 @@ describe('settingsPanel (#185)', () => {
     })
 
     it('stops listening to the page once destroyed', () => {
-        const { panel } = bar()
-        switchOf(panel, 'Count-in')
-        panel.open()
-        panel.destroy()
-        expect(panel.isOpen()).toBe(false)
-        panel.panel.hidden = false
-        document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
-        // Nothing listens any more: the panel is left as it is.
-        expect(panel.panel.hidden).toBe(false)
+        // The listeners on the document and the window, as added and removed.
+        const live = listeners(document)
+        try {
+            const { panel } = bar()
+            switchOf(panel, 'Count-in')
+            expect(live.now()).toEqual([])
+            panel.open()
+            expect(live.now()).toEqual(['document pointerdown capture', 'window resize'])
+            panel.destroy()
+            expect(panel.isOpen()).toBe(false)
+            expect(live.now()).toEqual([])
+        } finally {
+            live.stop()
+        }
     })
 })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import * as alphaTab from '@coderline/alphatab'
 import { volumeChanged } from '../playback/live-volume.js'
+import { listeners } from '../playback/listeners.fixture.js'
 import {
     alphaTabCdn,
     ALPHATAB_VERSION,
@@ -1426,6 +1427,140 @@ describe('renderTab, the settings panel (#185)', () => {
         switchOf('mn-tab-count').dispatchEvent(space)
         expect(space.defaultPrevented).toBe(false)
         done()
+    })
+
+    it("closes when the browser's own full screen ends (Escape there is the browser's)", async () => {
+        // The browser's full screen: the browser takes Escape, the page hears no key, and only
+        // `fullscreenchange` tells that it ended.
+        const fullscreen = (el: Element | null) => {
+            Object.defineProperty(document, 'fullscreenElement', { value: el, configurable: true })
+            document.dispatchEvent(new Event('fullscreenchange'))
+        }
+        const live = listeners(document)
+        try {
+            const { result, settings, panel, view, h, done } = await draw()
+            result.el.requestFullscreen = () => {
+                fullscreen(result.el)
+                return Promise.resolve()
+            }
+            const button = h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-tab-full')!
+            for (const focus of ['in the panel', 'on its button']) {
+                button.click()
+                expect(document.fullscreenElement).toBe(result.el)
+                const before = live.now().length
+                settings.click()
+                expect(document.activeElement).toBe(view('tab'))
+                // On its own button the panel stays open: the focus didn't leave it.
+                if (focus === 'on its button') settings.focus()
+                expect(panel.hidden).toBe(false)
+                fullscreen(null)
+                expect(result.el.classList.contains('mn-fullscreen')).toBe(false)
+                expect(panel.hidden).toBe(true)
+                expect(settings.getAttribute('aria-expanded')).toBe('false')
+                // The focus is where leaving full screen puts it: its button.
+                expect(document.activeElement).toBe(button)
+                // The panel's listeners are gone.
+                expect(live.now().length).toBe(before)
+                expect(live.now()).not.toContain('document pointerdown capture')
+            }
+            done()
+        } finally {
+            live.stop()
+            Reflect.deleteProperty(document, 'fullscreenElement')
+        }
+    })
+
+    it('leaves Space and Enter on the Settings button to it in full screen, not to Play', async () => {
+        const { settings, panel, h, done } = await draw()
+        let plays = 0
+        h.querySelector('.mn-tab-bar .mn-play-toggle')!.addEventListener('click', () => plays++)
+        h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-tab-full')!.click()
+        settings.focus()
+        for (const name of [' ', 'Enter'])
+            for (const type of ['keydown', 'keyup']) {
+                const event = new KeyboardEvent(type, {
+                    key: name,
+                    bubbles: true,
+                    cancelable: true
+                })
+                settings.dispatchEvent(event)
+                // The browser makes it a click on the button.
+                expect(event.defaultPrevented).toBe(false)
+            }
+        expect(plays).toBe(0)
+        // A click (what the browser makes of both keys) opens and closes it.
+        settings.click()
+        expect(panel.hidden).toBe(false)
+        settings.click()
+        expect(panel.hidden).toBe(true)
+        done()
+    })
+
+    it('shows the page again in the Follow row and the mark when full screen ends', async () => {
+        const block = await draw()
+        const { h, switchOf, marked } = block
+        const full = h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-tab-full')!
+        const surface = h.querySelector('.mn-tab-surface')!
+        const follow = () => switchOf('mn-tab-follow')
+        // Paused by a scroll by hand in full screen.
+        full.click()
+        surface.dispatchEvent(new Event('wheel'))
+        expect(follow().textContent).toBe('Follow the music (paused)')
+        full.click()
+        // Out of it, the page's own: off, not paused, nothing differs.
+        expect(follow().getAttribute('aria-checked')).toBe('false')
+        expect(follow().textContent).toBe('Follow the music')
+        expect(follow().classList.contains('mn-follow-paused')).toBe(false)
+        expect(marked()).toBe(false)
+        // Turned on on the page: the mark stays through full screen and after it.
+        follow().click()
+        expect(marked()).toBe(true)
+        full.click()
+        surface.dispatchEvent(new Event('wheel'))
+        full.click()
+        expect(follow().getAttribute('aria-checked')).toBe('true')
+        expect(marked()).toBe(true)
+        block.done()
+    })
+
+    it("Reset reaches both Follow choices, the page's and full screen's", async () => {
+        const block = await draw()
+        const { h, settings, panel, switchOf, marked } = block
+        const full = h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-tab-full')!
+        const reset = panel.querySelector<HTMLButtonElement>('.mn-settings-reset')!
+        const follow = () => switchOf('mn-tab-follow')
+        // Off in full screen, then a scroll by hand there, then out of it.
+        full.click()
+        follow().click()
+        expect(follow().getAttribute('aria-checked')).toBe('false')
+        h.querySelector('.mn-tab-surface')!.dispatchEvent(new Event('wheel'))
+        full.click()
+        // The page's switch is the block's own (off), but full screen's choice differs.
+        expect(follow().getAttribute('aria-checked')).toBe('false')
+        expect(marked()).toBe(true)
+        expect(reset.disabled).toBe(false)
+        settings.click()
+        reset.click()
+        expect(marked()).toBe(false)
+        expect(reset.disabled).toBe(true)
+        settings.click()
+        // The next full screen follows again, as the block says.
+        full.click()
+        expect(follow().getAttribute('aria-checked')).toBe('true')
+        expect(marked()).toBe(false)
+        full.click()
+        // In full screen, Reset reaches the page's choice too.
+        follow().click()
+        full.click()
+        expect(follow().getAttribute('aria-checked')).toBe('true')
+        expect(marked()).toBe(true)
+        settings.click()
+        reset.click()
+        settings.click()
+        full.click()
+        expect(follow().getAttribute('aria-checked')).toBe('false')
+        expect(marked()).toBe(false)
+        block.done()
     })
 
     it('has no view row for drums alone, and no panel without the player bar', async () => {

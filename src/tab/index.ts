@@ -1106,10 +1106,12 @@ export function renderTab(
                                 note: () => (followPaused() ? tr('tab.followPausedNote') : null),
                                 title: () => (followPaused() ? tr('tab.followPaused') : null),
                                 // The block's own: on in full screen and on one line, else off.
-                                changed: () => (inFull() ? !fullWish : follow.on() !== line),
+                                // Both choices count, the page's and full screen's, in either
+                                // place: Reset reaches the one that isn't shown too.
+                                changed: () => follow.on() !== line || !fullWish,
                                 reset: () => {
-                                    if (!inFull()) return follow.set(line)
                                     fullWish = true
+                                    follow.set(line)
                                     applyScroll()
                                 }
                             })
@@ -1175,7 +1177,21 @@ export function renderTab(
                                     fullFollows = on
                                     applyScroll()
                                 },
-                                { changed: (on) => (on ? fit.enter() : fit.leave()) }
+                                {
+                                    changed: (on) => {
+                                        if (on) fit.enter()
+                                        else {
+                                            fit.leave()
+                                            // Full screen ended with the panel open (Escape in
+                                            // the browser's full screen: the page hears no key).
+                                            // It closes; the focus goes where full screen puts it.
+                                            settings.close(false)
+                                        }
+                                        // The Follow row and the mark show the page's state
+                                        // again (a scroll by hand there left nothing to tell).
+                                        showFollow()
+                                    }
+                                }
                             )
                             full = control
                             // Once the drawing is in the page (alphaTab sets its area's size last).

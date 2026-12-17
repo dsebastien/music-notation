@@ -9,9 +9,11 @@
  *
  * The panel goes in the bar, after its button: it opens over the drawing, inside the block (so in
  * full screen too), and the bar keeps the presses an editor would take as a click on the block.
- * It closes with Escape (the key goes no further: full screen stays), a press outside, or the
- * focus leaving it, and gives the focus back to its button. It only listens to its own document
- * (popout windows), and only while it is open.
+ * It closes with Escape, a press outside, or the focus leaving it, and gives the focus back to its
+ * button. Escape goes no further, so full screen stays when the block covers the window; in the
+ * browser's own full screen the browser takes Escape (the page hears no key) and leaves full
+ * screen, and the bar closes the panel then. It only listens to its own document (popout
+ * windows), and only while it is open.
  */
 import type { Translator } from '../i18n/translate.js'
 import { html, uniqueId } from '../render/dom.js'
@@ -185,7 +187,8 @@ export function settingsPanel(doc: Document, tr: Translator, cls?: string): Sett
     button.addEventListener('click', () => (opened ? close() : open()))
     const escape = (event: KeyboardEvent) => {
         if (!opened || event.key !== 'Escape') return
-        // Full screen leaves on an Escape that reaches the block: this one is the panel's.
+        // Full screen (the block covering the window) leaves on an Escape that reaches the block:
+        // this one is the panel's. The browser's own full screen never lets the page hear it.
         event.preventDefault()
         event.stopPropagation()
         close()
