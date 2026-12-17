@@ -190,14 +190,21 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
     let before = true
     let layer: HTMLElement | null = null
 
-    /** The beat's tick as alphaTab seeks to it on a click (`_seekToBeat`). */
-    const tickOf = (beat: AT.model.Beat) => {
-        const lookup = api.tickCache
-        if (!lookup) return beat.absolutePlaybackStart
-        return (
-            lookup.getMasterBarStart(beat.voice.bar.masterBar) +
-            (lookup.getRelativeBeatPlaybackRange(beat)?.startTick ?? beat.playbackStart)
-        )
+    /**
+     * The beat's tick as alphaTab seeks to it on a click (`_seekToBeat`); NaN when its lookup
+     * can't say (another alphaTab: everything here fails soft, as if there were no mark).
+     */
+    const tickOf = (beat: AT.model.Beat): number => {
+        try {
+            const lookup = api.tickCache
+            if (!lookup) return beat.absolutePlaybackStart
+            return (
+                lookup.getMasterBarStart(beat.voice.bar.masterBar) +
+                (lookup.getRelativeBeatPlaybackRange(beat)?.startTick ?? beat.playbackStart)
+            )
+        } catch {
+            return NaN
+        }
     }
     /** The marked beats, the earlier first. */
     const ordered = (): [AT.model.Beat, AT.model.Beat | null] | null => {
@@ -209,36 +216,51 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
     const draw = () => {
         layer?.remove()
         layer = null
+        try {
+            layer = marks()
+        } catch {
+            // Bounds of another shape: no mark, the music stays.
+            return
+        }
+        if (!layer) return
+        // Where alphaTab puts its cursors: first in its element, which it sets relative too.
+        surface.style.position = 'relative'
+        surface.insertBefore(layer, surface.firstChild)
+    }
+    /** The marks of the start, not yet on the page; null without a mark. */
+    function marks(): HTMLElement | null {
         const beats = ordered()
         const lookup = events.renderer?.boundsLookup
-        if (!before || !beats || !lookup) return
+        if (!before || !beats || !lookup) return null
         const start = lookup.findBeat(beats[0])
         const end = beats[1] ? lookup.findBeat(beats[1]) : null
-        if (!start || (beats[1] && !end)) return
+        if (!start || (beats[1] && !end)) return null
         const doc = surface.ownerDocument
-        layer = html(doc, 'div', 'mn-tab-start')
-        layer.setAttribute('aria-hidden', 'true')
+        const made = html(doc, 'div', 'mn-tab-start')
+        made.setAttribute('aria-hidden', 'true')
         for (const { kind, box } of startMarks(start, end, lookup.staffSystems)) {
             const part = html(doc, 'div', `mn-tab-start-${kind}`)
             part.style.left = `${box.x}px`
             part.style.top = `${box.y}px`
             part.style.width = `${box.w}px`
             part.style.height = `${box.h}px`
-            layer.appendChild(part)
+            made.appendChild(part)
         }
-        // Where alphaTab puts its cursors: first in its element, which it sets relative too.
-        surface.style.position = 'relative'
-        surface.insertBefore(layer, surface.firstChild)
+        return made
     }
     const result: FirstPlay = {
         times() {
             if (!before || !song) return null
-            const start = mark ? timeOfTick(song, result.tick()) : 0
+            const beats = ordered()
+            const start = beats ? timeOfTick(song, tickOf(beats[0])) : 0
+            // A time alphaTab's MIDI doesn't give (NaN): the bar keeps alphaTab's own.
+            if (!Number.isFinite(start) || !Number.isFinite(song.endTime)) return null
             return { start, length: song.endTime }
         },
         tick() {
             const beats = ordered()
-            return beats ? tickOf(beats[0]) : 0
+            const tick = beats ? tickOf(beats[0]) : 0
+            return Number.isFinite(tick) ? tick : 0
         },
         changed: () => {},
         play() {
@@ -247,8 +269,12 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
             draw()
             const beats = ordered()
             if (!beats) return
-            api.highlightPlaybackRange(beats[0], beats[1] ?? beats[0])
-            api.applyPlaybackRangeFromHighlight()
+            try {
+                api.highlightPlaybackRange(beats[0], beats[1] ?? beats[0])
+                api.applyPlaybackRangeFromHighlight()
+            } catch {
+                // Another alphaTab: Play starts where its player is, as before.
+            }
         }
     }
     const changed = () => {
@@ -257,7 +283,13 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
     }
     events.midiLoad?.on((midi) => {
         if (!before) return
-        song = songTimes(midi)
+        // Runs inside alphaTab's loadMidiForScore, which catches nothing: a throw here would stop
+        // the drawing, or the player's MIDI at the first Play.
+        try {
+            song = songTimes(midi)
+        } catch {
+            song = null
+        }
         result.changed()
     })
     events.beatMouseDown?.on((beat) => {

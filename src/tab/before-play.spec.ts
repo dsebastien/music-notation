@@ -330,33 +330,24 @@ describe('the first Play of a tab (#182)', () => {
         result.destroy()
     })
 
-    it('loads no sound file, no synthesizer and no worker before the first Play', async () => {
-        const workers: unknown[] = []
-        const Real = globalThis.Worker
-        globalThis.Worker = class {
-            constructor(...args: unknown[]) {
-                workers.push(args)
-            }
-        } as unknown as typeof Worker
-        try {
-            const { api, beats, time, play, result } = await drawn()
-            api.beatMouseDown.fire(beats[1])
-            api.beatMouseMove.fire(beats[6])
-            api.beatMouseUp.fire(beats[6])
-            api.beatMouseDown.fire(beats[3])
-            api.beatMouseUp.fire(beats[3])
-            expect(time()).toBe('0:02 / 0:06')
-            expect(api.settings.player['playerMode']).toBe(0)
-            expect(api.calls).toEqual([])
-            expect(workers).toEqual([])
-            // The first Play turns the player on.
-            play.click()
-            expect(api.settings.player['playerMode']).toBe(2)
-            expect(api.calls).toEqual(['updateSettings 2'])
-            result.destroy()
-        } finally {
-            globalThis.Worker = Real
-        }
+    it('turns no player on before the first Play: player mode 0, no updateSettings, no soundfont', async () => {
+        // alphaTab makes its player, its worker and its audio only in updateSettings with a player
+        // mode (or the constructor with one). The stand-in makes no worker: the network record in
+        // headless Chrome is the proof that nothing loads (see the history of 2026-12-17).
+        const { api, beats, time, play, result } = await drawn()
+        api.beatMouseDown.fire(beats[1])
+        api.beatMouseMove.fire(beats[6])
+        api.beatMouseUp.fire(beats[6])
+        api.beatMouseDown.fire(beats[3])
+        api.beatMouseUp.fire(beats[3])
+        expect(time()).toBe('0:02 / 0:06')
+        expect(api.settings.player['playerMode']).toBe(0)
+        expect(api.calls).toEqual([])
+        // The first Play turns the player on.
+        play.click()
+        expect(api.settings.player['playerMode']).toBe(2)
+        expect(api.calls).toEqual(['updateSettings 2'])
+        result.destroy()
     })
 })
 
@@ -393,5 +384,69 @@ describe('firstPlay', () => {
         const api = new FakeApi(surface, { player: { playerMode: 0 } })
         firstPlay(api as unknown as alphaTab.AlphaTabApi, surface).play()
         expect(api.calls).toEqual([])
+    })
+
+    it('fails soft on a MIDI it does not know: no length, no throw into alphaTab', () => {
+        const surface = document.createElement('div')
+        const api = new FakeApi(surface, { player: { playerMode: 0 } })
+        const first = firstPlay(api as unknown as alphaTab.AlphaTabApi, surface)
+        // Another shape of MIDI file (no events): alphaTab's emitter catches nothing.
+        expect(() => api.midiLoad.fire({ division: 960, tickShift: 0 })).not.toThrow()
+        expect(first.times()).toBeNull()
+        // A tempo change without its tempo: no NaN on the bar.
+        api.midiLoad.fire({
+            division: 960,
+            tickShift: 0,
+            events: [
+                { tick: 0, type: 81 },
+                { tick: 960, type: 128 }
+            ]
+        })
+        expect(first.times()).toBeNull()
+    })
+
+    it('fails soft when the tick lookup or the bounds throw: no mark, no time, no throw', () => {
+        const surface = document.createElement('div')
+        const api = new FakeApi(surface, { player: { playerMode: 0 } })
+        const { score, midi } = midiOf(':4 0.6 0.6 0.6 0.6')
+        api.score = score
+        const broken = () => {
+            throw new TypeError('not a function')
+        }
+        api.tickCache = {
+            getMasterBarStart: broken,
+            getRelativeBeatPlaybackRange: broken
+        } as unknown as alphaTab.midi.MidiTickLookup
+        api.renderer.boundsLookup.findBeat = broken
+        const first = firstPlay(api as unknown as alphaTab.AlphaTabApi, surface)
+        api.midiLoad.fire(midi)
+        const beats = score.tracks[0]!.staves[0]!.bars[0]!.voices[0]!.beats
+        expect(() => {
+            api.beatMouseDown.fire(beats[2])
+            api.beatMouseMove.fire(beats[3])
+            api.beatMouseUp.fire(beats[3])
+            api.postRenderFinished.fire()
+        }).not.toThrow()
+        expect(first.times()).toBeNull()
+        expect(first.tick()).toBe(0)
+        expect(surface.querySelector('.mn-tab-start')).toBeNull()
+    })
+
+    it('plays from the start when alphaTab cannot take the mark', () => {
+        const surface = document.createElement('div')
+        const api = new FakeApi(surface, { player: { playerMode: 0 } })
+        const { score, midi, lookup } = midiOf(':4 0.6 0.6 0.6 0.6')
+        api.score = score
+        api.tickCache = lookup
+        api.highlightPlaybackRange = () => {
+            throw new TypeError('not a function')
+        }
+        const first = firstPlay(api as unknown as alphaTab.AlphaTabApi, surface)
+        api.midiLoad.fire(midi)
+        const beat = score.tracks[0]!.staves[0]!.bars[0]!.voices[0]!.beats[2]
+        api.beatMouseDown.fire(beat)
+        api.beatMouseUp.fire(beat)
+        expect(() => first.play()).not.toThrow()
+        expect(surface.querySelector('.mn-tab-start')).toBeNull()
     })
 })
