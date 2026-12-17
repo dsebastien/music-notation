@@ -1813,9 +1813,9 @@
     display: none;
 }
 
-.mn-mixer-instrument:not(:empty) + .mn-mixer-state::before {
-    content: '· ';
-    font-weight: 400;
+/* The dot ends the instrument's line, so a narrow panel never starts a line with it. */
+.mn-mixer-detail:has(.mn-mixer-state:not([hidden])) .mn-mixer-instrument:not(:empty)::after {
+    content: ' ·';
 }
 
 .mn-mixer-buttons {
