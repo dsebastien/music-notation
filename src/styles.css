@@ -1950,7 +1950,9 @@
 @supports (color: color-mix(in srgb, red 50%, blue)) {
     .mn-tab .mn-neck {
         --mn-play-fill: color-mix(in srgb, var(--mn-accent) 88%, #000);
-        --mn-live-fill: color-mix(in srgb, var(--mn-accent) 60%, #000);
+        /* Without relative colors: 45 % of the accent keeps the white name at 4.5:1 (5.1:1 at
+           least) with the pale accents too (yellow, near white, pale blue). */
+        --mn-live-fill: color-mix(in srgb, var(--mn-accent) 45%, #000);
     }
 }
 

@@ -518,6 +518,18 @@ describe('the neck that follows the music (#100): lit notes in any accent', () =
         }
     })
 
+    it("keeps 4.5:1 for a lit note's white name with every accent without relative colors too", () => {
+        // A browser with color-mix but no relative colors (Safari before 18, Firefox before
+        // 128) takes a share of black: the name on a lit dot (and a lit key) keeps 4.5:1 there.
+        const MIX = 'color: color-mix(in srgb, red 50%, blue)'
+        expect(valueOf('.mn-svg .mn-key-white.mn-live-now', 'fill')).toBe('var(--mn-live-fill)')
+        for (const [name, accent] of ACCENTS) {
+            const fill = paint(valueOf(NECK, '--mn-live-fill', MIX)!, accent, WHITE)
+            const ratio = Math.round(contrast(WHITE, fill) * 100) / 100
+            expect({ name, ok: ratio >= 4.5 }).toEqual({ name, ok: true })
+        }
+    })
+
     it('sets every mark apart from the neck at 3:1, light, dark and black, with every accent', () => {
         // A lit note: its ring in the text color. Where the play is and the bar: a ring of the
         // bar's fill (Play's, 3:1 against the page with any accent).
