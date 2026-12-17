@@ -593,6 +593,32 @@ describe('the neck follows the music (#100)', () => {
         expect(name.textContent).toContain('left-handed')
     })
 
+    it('paints the changes in their order when the output latency changes between them', async () => {
+        const stand = standIn(GUITAR)
+        const { neck, lit } = neckOn(stand)
+        neck.show(true)
+        stand.start(0.06)
+        const context = (stand.api.player as { output: { context: { outputLatency: number } } })
+            .output.context
+        stand.state(PLAYING)
+        stand.position(Q + 5)
+        // The latency drops (alphaTab's output settling): the next change waits for this one.
+        context.outputLatency = 0.01
+        stand.position(2 * Q + 5)
+        await wait(30)
+        expect(lit()).toEqual([])
+        await wait(60)
+        expect(lit()).toEqual(['2:1', '3:0'])
+        // A pause right after a change, with no latency then: nothing stays lit as sounding.
+        context.outputLatency = 0.06
+        stand.position(4 * Q + 5)
+        context.outputLatency = 0
+        stand.state(PAUSED)
+        await wait(100)
+        expect(lit()).toEqual([])
+        expect(lit('mn-live-at')).toEqual(['1:5'])
+    })
+
     it('stops listening and its timers when closed or destroyed', async () => {
         const stand = standIn(GUITAR)
         const { neck, lit } = neckOn(stand)
@@ -603,10 +629,38 @@ describe('the neck follows the music (#100)', () => {
         neck.show(false)
         expect(stand.api.playerPositionChanged.handlers).toHaveLength(0)
         expect(stand.api.playerStateChanged.handlers).toHaveLength(0)
+        // Shown again at once (drawn again, nothing heard since): a change of before never
+        // paints on it.
+        neck.show(true)
         await wait(40)
         expect(lit()).toEqual([])
-        neck.show(true)
-        neck.destroy()
+        // Destroyed with a change waiting: its timer never fires.
+        const win = document.defaultView!
+        const set = win.setTimeout.bind(win)
+        const cleared = win.clearTimeout.bind(win)
+        const pending = new Set<unknown>()
+        win.setTimeout = ((fn: () => void, ms?: number) => {
+            const id = set(() => {
+                pending.delete(id)
+                fn()
+            }, ms)
+            pending.add(id)
+            return id
+        }) as typeof win.setTimeout
+        win.clearTimeout = ((id: number) => {
+            pending.delete(id)
+            cleared(id)
+        }) as typeof win.clearTimeout
+        try {
+            stand.state(PLAYING)
+            stand.position(2 * Q + 5)
+            expect(pending.size).toBe(1)
+            neck.destroy()
+            expect(pending.size).toBe(0)
+        } finally {
+            win.setTimeout = set
+            win.clearTimeout = cleared
+        }
         expect(stand.api.playerPositionChanged.handlers).toHaveLength(0)
     })
 

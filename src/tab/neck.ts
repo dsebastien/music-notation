@@ -590,7 +590,8 @@ export function tabNeck(
     let barMarks = new Set<string>()
     /** What will be painted last (the timers' queue end), to skip a change that changes nothing. */
     let target: Lit = EMPTY
-    const timers = new Set<number>()
+    /** Changes waiting for the output latency, by the time they are due. */
+    const queue: { due: number; lit: Lit; timer: number }[] = []
 
     const find = (tick: number): Found | null => {
         const cache = at.tickCache
@@ -648,23 +649,42 @@ export function tabNeck(
         }
         return { notes, style, bar: barOfFound(found) }
     }
+    /** The time now (ms), as the timers count it. */
+    const clock = () => win?.performance?.now?.() ?? Date.now()
+    /** Paints every change due up to `due` (ms), in the order they came. */
+    const flush = (due: number) => {
+        while (queue.length && queue[0]!.due <= due) {
+            const next = queue.shift()!
+            win?.clearTimeout(next.timer)
+            painted = paint(marks, painted, next.lit)
+        }
+    }
+    /**
+     * Paints `lit` once the output latency has passed. Its latency is read again at each change
+     * and moves while it plays (0 to 64 ms seen as the audio starts): a change is never painted
+     * before one that came before it (it waits for it), so a pause never leaves a note lit as
+     * sounding.
+     */
     const later = (lit: Lit) => {
         if (same(lit, target)) return
         target = lit
-        const delay = latencyOf(contextOf(at.player ?? null))
-        if (delay <= 0 || !win) {
+        const now = clock()
+        const due = Math.max(
+            now + latencyOf(contextOf(at.player ?? null)),
+            queue.at(-1)?.due ?? -Infinity
+        )
+        if (due <= now || !win) {
+            flush(Infinity)
             painted = paint(marks, painted, lit)
             return
         }
-        const timer = win.setTimeout(() => {
-            timers.delete(timer)
-            painted = paint(marks, painted, lit)
-        }, delay)
-        timers.add(timer)
+        const change = { due, lit, timer: 0 }
+        change.timer = win.setTimeout(() => flush(change.due), due - now)
+        queue.push(change)
     }
     const clearTimers = () => {
-        for (const timer of timers) win?.clearTimeout(timer)
-        timers.clear()
+        for (const change of queue) win?.clearTimeout(change.timer)
+        queue.length = 0
     }
     /** Before the first Play: the notes at the start marked (or the first beat). */
     const beforePlay = () => !at.player || (options.first?.times() ?? null) !== null
