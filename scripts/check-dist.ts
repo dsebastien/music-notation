@@ -113,9 +113,9 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // review: a change that passes one is a choice to state in its pull request, then raise the limit.
 // The tab bundle has no tonal (alphaTab is its weight): tonal's chord data never shows in it. The
 // markers must be in the Publish bundle, which bundles tonal, or the guard is blind.
-// The named tunings (#188) add 4,186 bytes gzip to dist/tab/index.js (102,505 to 106,691 with
-// the neck; 4,224 on main alone): its limit went from 104 to 108 KB, the table's weight, no more.
-// The browser bundle stays under its limit with them (82,553 to 85,179).
+// The named tunings (#188) add 4,272 bytes gzip to dist/tab/index.js (102,698 to 106,970 with
+// the neck; 4,169 on main alone): its limit went from 104 to 108 KB, the table's weight, no more.
+// The browser bundle stays under its limit with them (82,615 to 85,171).
 const GZIP_LIMITS: Record<string, number> = {
     'dist/music-notation.tab.min.js': 84 * 1024,
     'dist/tab/index.js': 108 * 1024
