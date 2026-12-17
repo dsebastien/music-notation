@@ -443,6 +443,12 @@
     bottom: 6px;
 }
 
+/* alphaTab lifts the parts of its drawing (z-index 1) and its cursor (1000): kept inside the
+   score's area, so the bar and its settings panel (#185) stay over the music. */
+.mn-tab .mn-tab-surface {
+    isolation: isolate;
+}
+
 /* alphaTab's cursor (the bar that plays, the beat line) and the notes of the beat that sounds, in
    the player bar's accent color: alphaTab ships no style for them, so they didn't show. */
 .mn-tab .at-cursor-bar {
@@ -1326,7 +1332,8 @@
 }
 
 .mn-tab.mn-fullscreen .mn-play.mn-play-static.mn-tab-bar {
-    position: static;
+    /* Not static: the settings panel (#185) is placed from the bar. */
+    position: relative;
     flex: none;
     margin-top: 8px;
 }
@@ -1390,4 +1397,241 @@
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
+}
+
+/* The settings panel of the play bars (#185): a Settings button (two sliders and the word) opens
+   a small panel above the bar, over the drawing, inside the block. Its rows are switches and
+   choices in words; Reset at the bottom. A dot on the button while a setting differs from the
+   block's own. */
+.mn-play button.mn-settings-button {
+    position: relative;
+    gap: 4px;
+    padding: 0 5px;
+}
+
+.mn-play button.mn-settings-button.mn-settings-changed::after {
+    content: '';
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--mn-accent);
+    box-shadow: 0 0 0 1.5px var(--mn-bg);
+}
+
+.mn-play button.mn-settings-button[aria-expanded='true'] {
+    background: color-mix(in srgb, var(--mn-fg) 12%, transparent);
+}
+
+/* A narrow screen (a phone) keeps the sliders alone, and the tab bar's gaps get smaller: the bar
+   stays on one line in a 360 px wide screen. */
+@media (max-width: 520px) {
+    .mn-play .mn-settings-word {
+        display: none;
+    }
+
+    .mn-tab .mn-play.mn-play-static.mn-tab-bar {
+        gap: 2px 4px;
+        padding: 3px 4px;
+    }
+
+    .mn-tab.mn-fullscreen {
+        padding: 8px 8px 6px;
+    }
+}
+
+.mn-play .mn-settings-panel {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 4px);
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    box-sizing: border-box;
+    width: max-content;
+    min-width: min(15rem, 100%);
+    max-width: 22rem;
+    padding: 6px;
+    overflow-y: auto;
+    font-size: 12px;
+    line-height: 1.3;
+    text-align: left;
+    white-space: normal;
+    color: var(--mn-fg);
+    background: var(--mn-bg);
+    border: 1px solid var(--mn-faint);
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+    cursor: default;
+}
+
+.mn-play .mn-settings-panel[hidden] {
+    display: none;
+}
+
+.mn-settings-rows,
+.mn-settings-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.mn-settings-group {
+    margin-top: 4px;
+    padding-top: 4px;
+    border-top: 1px solid var(--mn-faint);
+}
+
+.mn-settings-heading {
+    padding: 2px 6px;
+    font-size: 0.85em;
+    font-weight: 600;
+    opacity: 0.75;
+}
+
+.mn-settings-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    min-height: 30px;
+    padding: 0 6px;
+}
+
+/* A switch fills its row: the whole row is the target, its state the track at the end. */
+.mn-settings-row:has(> .mn-settings-switch) {
+    padding: 0;
+}
+
+.mn-play .mn-settings-panel button {
+    height: auto;
+    min-height: 26px;
+    font-size: inherit;
+}
+
+.mn-play .mn-settings-panel button.mn-settings-switch {
+    flex: 1 1 auto;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 30px;
+    padding: 0 6px;
+    border-radius: 6px;
+}
+
+.mn-settings-track {
+    position: relative;
+    flex: none;
+    width: 28px;
+    height: 16px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--mn-fg) 25%, transparent);
+    transition: background 120ms ease;
+}
+
+.mn-settings-track::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--mn-bg);
+    transition: transform 120ms ease;
+}
+
+.mn-settings-switch[aria-checked='true'] .mn-settings-track {
+    background: var(--mn-accent);
+}
+
+.mn-settings-switch[aria-checked='true'] .mn-settings-track::after {
+    transform: translateX(12px);
+}
+
+/* Follow the music paused by a scroll by hand: the note says it; the track dims. */
+.mn-settings-switch.mn-follow-paused .mn-settings-track {
+    opacity: 0.55;
+}
+
+/* Choices: two or three words side by side, the one chosen in the accent color. A tab's view
+   control (Tab, Score, Both, Keep this view) is one of them. */
+.mn-settings-choice,
+.mn-settings-panel .mn-tab-views {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    padding: 0;
+    border: none;
+}
+
+.mn-play .mn-settings-panel .mn-settings-choice button,
+.mn-play .mn-settings-panel .mn-tab-views button {
+    padding: 0 8px;
+    border: 1px solid var(--mn-faint);
+}
+
+.mn-play .mn-settings-panel .mn-tab-views .mn-tab-keep {
+    margin-left: 0;
+    border-color: transparent;
+}
+
+.mn-settings-footer {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 2px;
+    padding-top: 4px;
+    border-top: 1px solid var(--mn-faint);
+}
+
+.mn-play .mn-settings-panel button.mn-settings-reset {
+    padding: 0 6px;
+    color: var(--mn-accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.mn-play .mn-settings-panel button.mn-settings-reset:disabled {
+    color: inherit;
+    text-decoration: none;
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* Touch screens: rows and choices at least 40 px high. */
+@media (pointer: coarse) {
+    .mn-settings-row,
+    .mn-play .mn-settings-panel button.mn-settings-switch {
+        min-height: 40px;
+    }
+
+    .mn-play .mn-settings-panel button {
+        min-height: 36px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mn-settings-track,
+    .mn-settings-track::after {
+        transition: none;
+    }
+}
+
+@media (forced-colors: active) {
+    .mn-play button.mn-settings-button.mn-settings-changed::after,
+    .mn-settings-switch[aria-checked='true'] .mn-settings-track {
+        background: Highlight;
+    }
+
+    .mn-settings-track {
+        border: 1px solid CanvasText;
+    }
+
+    .mn-settings-track::after {
+        background: CanvasText;
+    }
 }

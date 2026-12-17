@@ -1,0 +1,313 @@
+/**
+ * The settings panel of the play bars (#185): the options you rarely change leave the bar for a
+ * small panel, in words, as switches and choices. A Settings button opens it; Reset goes back to
+ * what the block and the app say; the button shows a mark while a setting differs from them.
+ *
+ * One shared part: only the bar of a tab or a score uses it for now. A bar adds its rows with
+ * `toggle`, `choice` or `row` (any control), and a group with a heading with `group`; each row
+ * says whether it differs from the block's own value (`changed`) and how to go back (`reset`).
+ *
+ * The panel goes in the bar, after its button: it opens over the drawing, inside the block (so in
+ * full screen too), and the bar keeps the presses an editor would take as a click on the block.
+ * It closes with Escape (the key goes no further: full screen stays), a press outside, or the
+ * focus leaving it, and gives the focus back to its button. It only listens to its own document
+ * (popout windows), and only while it is open.
+ */
+import type { Translator } from '../i18n/translate.js'
+import { html, uniqueId } from '../render/dom.js'
+import { icon } from './bar-parts.js'
+
+/** What every row tells the panel: for the button's mark, and for Reset. */
+export interface RowHooks {
+    /** Whether the value differs from the block's own (the block's line, else the app's). */
+    changed: () => boolean
+    /** Goes back to the block's own value. */
+    reset: () => void
+}
+
+/** An on or off row: a switch named in words. */
+export interface SwitchOptions extends RowHooks {
+    /** A class for the switch (`mn-tab-follow`). */
+    cls?: string
+    label: string
+    on: () => boolean
+    /** The reader pressed the switch. */
+    press: () => void
+    /** A word after the label, while it applies ("paused"). */
+    note?: () => string | null
+    /** A tooltip, while it applies. */
+    title?: () => string | null
+}
+
+/** A row of two or three words, one of them chosen (Auto, Sharp, Flat). */
+export interface ChoiceOptions<T extends string> extends RowHooks {
+    cls?: string
+    label: string
+    values: readonly T[]
+    names: Record<T, string>
+    value: () => T
+    choose: (value: T) => void
+}
+
+export interface PanelRow {
+    el: HTMLElement
+    /** Shows the row's state again (it may change from outside the panel). */
+    show: () => void
+}
+
+/** Adds rows to the panel, or to one of its groups. */
+export interface PanelSection {
+    toggle(options: SwitchOptions): PanelRow
+    choice<T extends string>(options: ChoiceOptions<T>): PanelRow
+    /** Any control, after its label (the control is named by it unless it has a name). */
+    row(label: string, control: HTMLElement, hooks: RowHooks): PanelRow
+}
+
+export interface SettingsPanel extends PanelSection {
+    /** The bar's Settings button. */
+    button: HTMLButtonElement
+    /** The panel: put it in the bar, right after the button. */
+    panel: HTMLElement
+    /** A group of rows with a heading (General, Tab, Chords), after the rows without one. */
+    group(title: string): PanelSection
+    /** Shows every row again, and the button's mark. */
+    refresh(): void
+    isOpen(): boolean
+    open(): void
+    /** Closes it; the focus goes back to the button unless `focusButton` is false. */
+    close(focusButton?: boolean): void
+    /** Closes it and stops listening to the page. */
+    destroy(): void
+}
+
+/** Room between the panel and the edges it must stay within. */
+const MARGIN = 8
+
+/**
+ * A Settings button and its panel, in `doc` (the block's document), with the texts of `tr` (the
+ * block's language, kept for what changes after the draw). `cls` is added to the button.
+ */
+export function settingsPanel(doc: Document, tr: Translator, cls?: string): SettingsPanel {
+    const win = doc.defaultView
+    const label = tr('playback.settings')
+    const button = html(doc, 'button', cls ? `mn-settings-button ${cls}` : 'mn-settings-button')
+    button.type = 'button'
+    button.append(icon(doc, 'settings'), html(doc, 'span', 'mn-settings-word', label))
+    button.setAttribute('aria-haspopup', 'dialog')
+    button.setAttribute('aria-expanded', 'false')
+    const panel = html(doc, 'div', 'mn-settings-panel')
+    panel.id = uniqueId()
+    panel.hidden = true
+    panel.setAttribute('role', 'dialog')
+    panel.setAttribute('aria-label', label)
+    button.setAttribute('aria-controls', panel.id)
+    const plain = html(doc, 'div', 'mn-settings-rows')
+    const footer = html(doc, 'div', 'mn-settings-footer')
+    const reset = html(doc, 'button', 'mn-settings-reset', tr('playback.settings.reset'))
+    reset.type = 'button'
+    reset.title = tr('playback.settings.resetTitle')
+    footer.appendChild(reset)
+    panel.append(plain, footer)
+
+    const rows: (RowHooks & { show(): void })[] = []
+    const refresh = () => {
+        for (const row of rows) row.show()
+        const changed = rows.some((row) => row.changed())
+        button.classList.toggle('mn-settings-changed', changed)
+        const name = changed ? tr('playback.settings.changed') : label
+        button.title = name
+        button.setAttribute('aria-label', name)
+        reset.disabled = !changed
+    }
+
+    const focusables = () =>
+        [...panel.querySelectorAll<HTMLElement>('button, select, input, [tabindex]')].filter(
+            (el) =>
+                !(el as HTMLButtonElement).disabled &&
+                el.getAttribute('tabindex') !== '-1' &&
+                el.closest('[hidden]') === null
+        )
+
+    /** Above the bar, or below it when there is more room there; within the block's width. */
+    const place = () => {
+        const bar = panel.offsetParent ?? panel.parentElement
+        const block = panel.closest<HTMLElement>('.mn-block') ?? bar
+        for (const property of ['left', 'right', 'top', 'bottom', 'max-width', 'max-height'])
+            panel.style.removeProperty(property)
+        if (!win || !bar || !block) return
+        const area = block.getBoundingClientRect()
+        const from = bar.getBoundingClientRect()
+        if (area.width <= 0) return
+        // Never wider than the block (the stylesheet's own limit stays).
+        panel.style.maxWidth = `min(22rem, ${area.width}px)`
+        const own = panel.getBoundingClientRect()
+        // Right under its button's end of the bar, unless it would leave the block on the left.
+        if (own.left < area.left) panel.style.right = `${from.right - own.width - area.left}px`
+        const tall = panel.scrollHeight
+        if (!tall) return
+        const above = from.top - MARGIN
+        const below = win.innerHeight - from.bottom - MARGIN
+        if (tall > above && below > above) {
+            panel.style.bottom = 'auto'
+            panel.style.top = `calc(100% + 4px)`
+            if (tall > below) panel.style.maxHeight = `${below}px`
+        } else if (tall > above) panel.style.maxHeight = `${Math.max(0, above)}px`
+    }
+
+    let opened = false
+    /** A press outside the panel and its button closes it. */
+    const outside = (event: Event) => {
+        const target = event.target as Node | null
+        if (target && (panel.contains(target) || button.contains(target))) return
+        // The focus was in the panel: back to the button, not to nowhere.
+        close(panel.contains(doc.activeElement))
+    }
+    const open = () => {
+        if (opened) return
+        opened = true
+        panel.hidden = false
+        button.setAttribute('aria-expanded', 'true')
+        refresh()
+        place()
+        doc.addEventListener('pointerdown', outside, true)
+        win?.addEventListener('resize', place)
+        focusables()[0]?.focus({ preventScroll: true })
+    }
+    function close(focusButton = true) {
+        if (!opened) return
+        opened = false
+        panel.hidden = true
+        button.setAttribute('aria-expanded', 'false')
+        doc.removeEventListener('pointerdown', outside, true)
+        win?.removeEventListener('resize', place)
+        if (focusButton) button.focus({ preventScroll: true })
+    }
+    button.addEventListener('click', () => (opened ? close() : open()))
+    const escape = (event: KeyboardEvent) => {
+        if (!opened || event.key !== 'Escape') return
+        // Full screen leaves on an Escape that reaches the block: this one is the panel's.
+        event.preventDefault()
+        event.stopPropagation()
+        close()
+    }
+    panel.addEventListener('keydown', escape)
+    button.addEventListener('keydown', escape)
+    // The focus left for another part of the page (Tab past the last row): it closes.
+    panel.addEventListener('focusout', (event) => {
+        const to = event.relatedTarget as Node | null
+        if (!opened || !to || panel.contains(to) || to === button) return
+        close(false)
+    })
+    // A control of the caller's own (the view of a tab) changed something: the mark follows.
+    panel.addEventListener('click', () => refresh())
+    reset.addEventListener('click', () => {
+        for (const row of rows) if (row.changed()) row.reset()
+        refresh()
+        // Reset is disabled now: the focus goes to the first row.
+        if (opened) focusables()[0]?.focus({ preventScroll: true })
+    })
+
+    /** A row with its label, named for screen readers by it. */
+    const labelled = (text: string) => {
+        const el = html(doc, 'div', 'mn-settings-row')
+        const name = html(doc, 'span', 'mn-settings-label', text)
+        name.id = uniqueId()
+        el.appendChild(name)
+        return { el, name }
+    }
+    const add = (into: HTMLElement, row: RowHooks & PanelRow): PanelRow => {
+        into.appendChild(row.el)
+        rows.push(row)
+        refresh()
+        return { el: row.el, show: row.show }
+    }
+    const section = (into: HTMLElement): PanelSection => ({
+        toggle(options) {
+            const el = html(doc, 'div', 'mn-settings-row')
+            const control = html(
+                doc,
+                'button',
+                options.cls ? `mn-settings-switch ${options.cls}` : 'mn-settings-switch'
+            )
+            control.type = 'button'
+            control.setAttribute('role', 'switch')
+            const text = html(doc, 'span', 'mn-settings-label')
+            const track = html(doc, 'span', 'mn-settings-track')
+            track.setAttribute('aria-hidden', 'true')
+            control.append(text, track)
+            el.appendChild(control)
+            const show = () => {
+                control.setAttribute('aria-checked', String(options.on()))
+                const note = options.note?.() ?? null
+                text.textContent = note ? `${options.label} (${note})` : options.label
+                const title = options.title?.() ?? null
+                if (title) control.title = title
+                else control.removeAttribute('title')
+            }
+            control.addEventListener('click', () => {
+                options.press()
+                refresh()
+            })
+            return add(into, { el, show, changed: options.changed, reset: options.reset })
+        },
+        choice(options) {
+            const { el, name } = labelled(options.label)
+            const group = html(
+                doc,
+                'span',
+                options.cls ? `mn-settings-choice ${options.cls}` : 'mn-settings-choice'
+            )
+            group.setAttribute('role', 'group')
+            group.setAttribute('aria-labelledby', name.id)
+            const buttons = options.values.map((value) => {
+                const b = html(doc, 'button', 'mn-settings-option', options.names[value])
+                b.type = 'button'
+                b.dataset['value'] = value
+                b.addEventListener('click', () => {
+                    if (value !== options.value()) options.choose(value)
+                    refresh()
+                })
+                group.appendChild(b)
+                return { b, value }
+            })
+            el.appendChild(group)
+            const show = () => {
+                const chosen = options.value()
+                for (const { b, value } of buttons) {
+                    b.setAttribute('aria-pressed', String(value === chosen))
+                    b.classList.toggle('mn-on', value === chosen)
+                }
+            }
+            return add(into, { el, show, changed: options.changed, reset: options.reset })
+        },
+        row(text, control, hooks) {
+            const { el, name } = labelled(text)
+            if (!control.hasAttribute('aria-label') && !control.hasAttribute('aria-labelledby'))
+                control.setAttribute('aria-labelledby', name.id)
+            el.appendChild(control)
+            return add(into, { el, show: () => {}, changed: hooks.changed, reset: hooks.reset })
+        }
+    })
+
+    refresh()
+    return {
+        button,
+        panel,
+        ...section(plain),
+        group(title) {
+            const el = html(doc, 'div', 'mn-settings-group')
+            const heading = html(doc, 'div', 'mn-settings-heading', title)
+            heading.id = uniqueId()
+            el.setAttribute('role', 'group')
+            el.setAttribute('aria-labelledby', heading.id)
+            el.appendChild(heading)
+            panel.insertBefore(el, footer)
+            return section(el)
+        },
+        refresh,
+        isOpen: () => opened,
+        open,
+        close,
+        destroy: () => close(false)
+    }
+}

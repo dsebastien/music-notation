@@ -341,31 +341,29 @@ describe('renderTab', () => {
         const h = host()
         const result = renderTab('tab', ':4 3.3', h, { alphaTab: fakeAlphaTab(), assets })
         expect(await result.ready).toEqual({ ok: true, error: null })
-        const labels = [...h.querySelectorAll('.mn-tab-bar button')].map(
-            (b) => b.getAttribute('aria-label') ?? b.textContent
-        )
-        // Then the view control (#83).
+        const labels = [...h.querySelectorAll('.mn-tab-bar button')]
+            .filter((b) => !b.closest('.mn-settings-panel'))
+            .map((b) => b.getAttribute('aria-label') ?? b.textContent)
         expect(labels).toEqual([
             'Play',
             'Stop',
             'Loop',
             'Metronome',
-            'Count-in',
             // The tempo (#114).
             'Slower',
             'Show the speed in percent',
             'Faster',
             'Back to 100 %',
-            'Tab',
-            'Score',
-            'Both',
-            // Note names (#112).
-            'Note names',
-            // Follow the music (#97).
-            'Follow the music',
+            // The options you rarely change, in a panel (#185).
+            'Settings',
             // And full screen (#113).
             'Full screen'
         ])
+        // The view control (#83), Note names (#112), Follow the music (#97) and Count-in.
+        const rows = [...h.querySelectorAll('.mn-settings-panel .mn-settings-row')].map(
+            (row) => row.querySelector('.mn-settings-label')?.textContent
+        )
+        expect(rows).toEqual(['View', 'Note names', 'Follow the music', 'Count-in'])
         expect(h.querySelector('.mn-tab-time')?.textContent).toBe('')
     })
 
@@ -900,7 +898,8 @@ describe('the tab and score bar looks and works like the other bars (#82)', () =
         expect(bar.getAttribute('aria-label')).toBe('Playback')
         const iconOf = (label: string) =>
             bar.querySelector(`button[aria-label="${label}"] svg`)!.getAttribute('class')
-        expect(iconOf('Count-in')).toContain('mn-play-icon-count')
+        // Count-in is a switch of the settings panel (#185).
+        expect(bar.querySelector('.mn-settings-panel [role="switch"].mn-tab-count')).not.toBeNull()
         expect(iconOf('Metronome')).toContain('mn-play-icon-click')
         expect(iconOf('Loop')).toContain('mn-play-icon-loop')
         // The tempo shows in BPM, with the speed in percent next to it (#114).
@@ -1048,29 +1047,31 @@ describe('renderTab, full screen (#113)', () => {
         await result.ready
         const api = made[0]!
         const follow = followOf(h)
-        expect(follow.getAttribute('aria-pressed')).toBe('false')
+        expect(follow.getAttribute('aria-checked')).toBe('false')
         expect(api.updates).toBe(0)
         follow.click()
-        expect(follow.getAttribute('aria-pressed')).toBe('true')
-        expect(follow.classList.contains('mn-on')).toBe(true)
+        expect(follow.getAttribute('aria-checked')).toBe('true')
         // The page is scrolled by the library's own steps: alphaTab's scrolling stays off.
         api.playerStateChanged.fire({ state: 1 })
         expect(api.settings.player['scrollMode'] ?? 0).toBe(0)
         // A scroll by hand pauses it; Play follows again.
         h.dispatchEvent(new Event('wheel', { bubbles: true }))
         expect(follow.classList.contains('mn-follow-paused')).toBe(true)
-        expect(follow.getAttribute('aria-pressed')).toBe('true')
+        expect(follow.getAttribute('aria-checked')).toBe('true')
         expect(follow.title).toContain('paused')
+        // Said in words too, for touch screens (#185).
+        expect(follow.textContent).toBe('Follow the music (paused)')
         api.playerStateChanged.fire({ state: 1 })
         expect(follow.classList.contains('mn-follow-paused')).toBe(false)
-        expect(follow.title).toBe('Follow the music')
+        expect(follow.hasAttribute('title')).toBe(false)
+        expect(follow.textContent).toBe('Follow the music')
         // A click while paused follows again; the next one turns it off.
         h.dispatchEvent(new Event('wheel', { bubbles: true }))
         follow.click()
         expect(follow.classList.contains('mn-follow-paused')).toBe(false)
-        expect(follow.getAttribute('aria-pressed')).toBe('true')
+        expect(follow.getAttribute('aria-checked')).toBe('true')
         follow.click()
-        expect(follow.getAttribute('aria-pressed')).toBe('false')
+        expect(follow.getAttribute('aria-checked')).toBe('false')
         result.destroy()
         h.remove()
     })
@@ -1123,10 +1124,10 @@ describe('renderTab, full screen (#113)', () => {
         const api = made[0]!
         const follow = followOf(h)
         full(h)!.click()
-        expect(follow.getAttribute('aria-pressed')).toBe('true')
+        expect(follow.getAttribute('aria-checked')).toBe('true')
         expect(api.settings.player['scrollMode']).toBe(2)
         follow.click()
-        expect(follow.getAttribute('aria-pressed')).toBe('false')
+        expect(follow.getAttribute('aria-checked')).toBe('false')
         expect(api.settings.player['scrollMode']).toBe(0)
         // Off by the reader's choice: the music playing doesn't turn it on again.
         api.playerStateChanged.fire({ state: 1 })
@@ -1142,7 +1143,7 @@ describe('renderTab, full screen (#113)', () => {
         expect(follow.classList.contains('mn-follow-paused')).toBe(false)
         // Out of full screen: the button shows the page's own choice again (off).
         full(h)!.click()
-        expect(follow.getAttribute('aria-pressed')).toBe('false')
+        expect(follow.getAttribute('aria-checked')).toBe('false')
         expect(api.settings.player['scrollMode']).toBe(0)
         result.destroy()
         h.remove()
@@ -1164,7 +1165,7 @@ describe('renderTab, full screen (#113)', () => {
         expect(api.settings.player['scrollElement']).toBe(h.querySelector('.mn-tab-surface')!)
         expect(api.settings.player['scrollMode']).toBe(1)
         const follow = followOf(h)
-        expect(follow.getAttribute('aria-pressed')).toBe('true')
+        expect(follow.getAttribute('aria-checked')).toBe('true')
         follow.click()
         expect(api.settings.player['scrollMode']).toBe(0)
         result.destroy()
@@ -1204,11 +1205,11 @@ describe('renderTab, full screen (#113)', () => {
         const api = made[0]! as Made & { renders: number }
         expect(lyricsOf(api)).toEqual([['E'], ['G'], ['E', 'C', 'G']])
         const button = namesButton(h)
-        expect(button.getAttribute('aria-pressed')).toBe('true')
+        expect(button.getAttribute('aria-checked')).toBe('true')
         button.click()
         expect(lyricsOf(api)).toEqual([null, null, null])
         expect(api.renders).toBe(1)
-        expect(button.getAttribute('aria-pressed')).toBe('false')
+        expect(button.getAttribute('aria-checked')).toBe('false')
         button.click()
         expect(lyricsOf(api)).toEqual([['E'], ['G'], ['E', 'C', 'G']])
         expect(api.renders).toBe(2)
@@ -1223,7 +1224,7 @@ describe('renderTab, full screen (#113)', () => {
         const plain = renderTab('tab', ':4 0.6 3.6', h, { alphaTab: mod, assets })
         await plain.ready
         expect(lyricsOf(made[0]!)).toEqual([null, null])
-        expect(namesButton(h).getAttribute('aria-pressed')).toBe('false')
+        expect(namesButton(h).getAttribute('aria-checked')).toBe('false')
         plain.destroy()
         const named = renderTab('tab', ':4 0.6 3.6', h, {
             alphaTab: mod,
@@ -1275,5 +1276,180 @@ describe('renderTab, full screen (#113)', () => {
         expect(el.classList.contains('mn-fullscreen')).toBe(false)
         expect(made[0]!.settings.player['scrollMode']).toBe(0)
         h.remove()
+    })
+})
+
+describe('renderTab, the settings panel (#185)', () => {
+    const assets = {
+        scriptFile: null,
+        font: 'data:font/woff2;base64,',
+        soundFont: new Uint8Array()
+    }
+    type Made = {
+        countInVolume: number
+        player: unknown
+        playerReady: { fire(): void }
+        playerStateChanged: { fire(e: unknown): void }
+        settings: { player: Record<string, unknown> }
+        renders: number
+    }
+    async function draw(source = ':4 3.3', options: Partial<Parameters<typeof renderTab>[3]> = {}) {
+        const mod = fakeAlphaTab()
+        ;(mod as unknown as { synth: unknown }).synth = { PlayerState: { Paused: 0, Playing: 1 } }
+        const made: Made[] = []
+        const Base = mod.AlphaTabApi as unknown as new (...args: unknown[]) => Made
+        ;(mod as { AlphaTabApi: unknown }).AlphaTabApi = class extends Base {
+            constructor(...args: unknown[]) {
+                super(...args)
+                made.push(this)
+            }
+        }
+        const h = document.createElement('div')
+        document.body.appendChild(h)
+        const result = renderTab('tab', source, h, { alphaTab: mod, assets, ...options })
+        await result.ready
+        const q = <E extends Element>(selector: string) => h.querySelector<E>(selector)!
+        const settings = q<HTMLButtonElement>('.mn-tab-bar .mn-settings-button')
+        const panel = q<HTMLElement>('.mn-tab-bar .mn-settings-panel')
+        const switchOf = (cls: string) => q<HTMLButtonElement>(`.mn-settings-panel .${cls}`)
+        const view = (staves: string) =>
+            q<HTMLButtonElement>(`.mn-settings-panel .mn-tab-view[data-staves="${staves}"]`)
+        const marked = () => settings.classList.contains('mn-settings-changed')
+        const done = () => {
+            result.destroy()
+            h.remove()
+        }
+        return { h, result, api: made[0]!, settings, panel, switchOf, view, marked, done }
+    }
+
+    it('puts the panel right after its button in the bar, before Full screen', async () => {
+        const { h, settings, panel, done } = await draw()
+        expect(settings.nextElementSibling).toBe(panel)
+        expect(panel.nextElementSibling?.getAttribute('aria-label')).toBe('Full screen')
+        expect(panel.hidden).toBe(true)
+        // An app's buttons, added to the bar after the draw (Save BPM), stay on the bar.
+        const own = h.querySelector('.mn-tab-bar')!.appendChild(document.createElement('button'))
+        expect(own.closest('.mn-settings-panel')).toBeNull()
+        done()
+    })
+
+    it('turns the count-in on and off from the panel, before and while it plays', async () => {
+        const { api, switchOf, h, marked, done } = await draw()
+        const count = switchOf('mn-tab-count')
+        expect(count.getAttribute('role')).toBe('switch')
+        expect(count.getAttribute('aria-checked')).toBe('false')
+        count.click()
+        expect(count.getAttribute('aria-checked')).toBe('true')
+        expect(marked()).toBe(true)
+        h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
+        api.player = {}
+        api.playerReady.fire()
+        await new Promise((r) => setTimeout(r, 0))
+        expect(api.countInVolume).toBe(1)
+        count.click()
+        expect(api.countInVolume).toBe(0)
+        expect(marked()).toBe(false)
+        done()
+    })
+
+    it("marks the button while a setting differs from the block's own, and Reset goes back", async () => {
+        const kept: string[] = []
+        const block = await draw('names: on\n:4 0.6 3.6', { onKeepView: (s) => kept.push(s) })
+        const { api, settings, panel, switchOf, view, marked } = block
+        expect(marked()).toBe(false)
+        expect(settings.getAttribute('aria-label')).toBe('Settings')
+        // Tab / Score / Both and Keep this view are in the panel only.
+        view('score').click()
+        expect(view('score').getAttribute('aria-pressed')).toBe('true')
+        expect(api.renders).toBe(1)
+        expect(marked()).toBe(true)
+        expect(settings.getAttribute('aria-label')).toBe(
+            "Settings (some differ from the block's own)"
+        )
+        const keep = panel.querySelector<HTMLButtonElement>('.mn-tab-views .mn-tab-keep')!
+        expect(keep.hidden).toBe(false)
+        keep.click()
+        expect(kept).toEqual(['score'])
+        // Note names: the block says on.
+        switchOf('mn-tab-names').click()
+        expect(switchOf('mn-tab-names').getAttribute('aria-checked')).toBe('false')
+        switchOf('mn-tab-follow').click()
+        switchOf('mn-tab-count').click()
+        settings.click()
+        panel.querySelector<HTMLButtonElement>('.mn-settings-reset')!.click()
+        expect(view('tab').getAttribute('aria-pressed')).toBe('true')
+        expect(keep.hidden).toBe(true)
+        expect(switchOf('mn-tab-names').getAttribute('aria-checked')).toBe('true')
+        expect(switchOf('mn-tab-follow').getAttribute('aria-checked')).toBe('false')
+        expect(switchOf('mn-tab-count').getAttribute('aria-checked')).toBe('false')
+        expect(marked()).toBe(false)
+        // Drawn again once for the view and once for the names.
+        expect(api.renders).toBe(4)
+        block.done()
+    })
+
+    it("follows the block's own wish: on with layout: line, and in full screen", async () => {
+        const line = await draw('layout: line\n:4 3.3')
+        expect(line.switchOf('mn-tab-follow').getAttribute('aria-checked')).toBe('true')
+        expect(line.marked()).toBe(false)
+        line.switchOf('mn-tab-follow').click()
+        expect(line.marked()).toBe(true)
+        line.done()
+        const page = await draw()
+        const full = page.h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-tab-full')!
+        full.click()
+        expect(page.switchOf('mn-tab-follow').getAttribute('aria-checked')).toBe('true')
+        expect(page.marked()).toBe(false)
+        page.switchOf('mn-tab-follow').click()
+        expect(page.marked()).toBe(true)
+        page.done()
+    })
+
+    it('opens inside the block in full screen; Escape closes the panel, not full screen', async () => {
+        const { result, settings, panel, switchOf, view, h, done } = await draw()
+        h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-tab-full')!.click()
+        expect(result.el.classList.contains('mn-fullscreen')).toBe(true)
+        settings.click()
+        expect(panel.hidden).toBe(false)
+        expect(result.el.contains(panel)).toBe(true)
+        // The first row: the view.
+        expect(document.activeElement).toBe(view('tab'))
+        switchOf('mn-tab-count').dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+        )
+        expect(panel.hidden).toBe(true)
+        expect(document.activeElement).toBe(settings)
+        expect(result.el.classList.contains('mn-fullscreen')).toBe(true)
+        // Space on a switch of the panel is the switch's, not Play's.
+        settings.click()
+        const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+        switchOf('mn-tab-count').dispatchEvent(space)
+        expect(space.defaultPrevented).toBe(false)
+        done()
+    })
+
+    it('has no view row for drums alone, and no panel without the player bar', async () => {
+        const drums = textTabToAlphaTex('HH|x-x-x-x-|\nS |--o---o-|\nB |o---o---|')!
+        const block = await draw(drums)
+        const rows = [...block.panel.querySelectorAll('.mn-settings-row .mn-settings-label')].map(
+            (l) => l.textContent
+        )
+        expect(rows).toEqual(['Note names', 'Follow the music', 'Count-in'])
+        block.done()
+        const none = await draw(':4 3.3', { player: false })
+        expect(none.h.querySelector('.mn-settings-button')).toBeNull()
+        none.done()
+    })
+
+    it('says everything in French in a French block', async () => {
+        const block = await draw(':4 3.3', { language: 'fr' })
+        expect(block.settings.textContent).toBe('Réglages')
+        const rows = [...block.panel.querySelectorAll('.mn-settings-row .mn-settings-label')].map(
+            (l) => l.textContent
+        )
+        expect(rows).toEqual(['Vue', 'Noms des notes', 'Suivre la musique', 'Décompte'])
+        expect(block.view('both').textContent).toBe('Les deux')
+        expect(block.panel.querySelector('.mn-settings-reset')?.textContent).toBe('Réinitialiser')
+        block.done()
     })
 })

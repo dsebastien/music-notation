@@ -25,6 +25,9 @@ export const ICONS = {
     names: 'M3.5 13.5 8 2.5l4.5 11M5.3 9.5h5.4',
     /** A target: the score follows the music (#97). */
     follow: 'M8 5a3 3 0 1 0 0 6a3 3 0 0 0 0-6M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2',
+    /** Two sliders: the settings panel (#185). */
+    settings:
+        'M1.5 4.5h3.5M9 4.5h5.5M1.5 11.5h7.5M13 11.5h1.5M7 2.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4M11 9.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4',
     exit: 'M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5'
 } as const
 
@@ -39,7 +42,8 @@ const STROKED = new Set<IconName>([
     'full',
     'exit',
     'follow',
-    'names'
+    'names',
+    'settings'
 ])
 
 export function icon(doc: Document, name: IconName): SVGElement {

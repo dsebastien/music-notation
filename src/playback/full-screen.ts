@@ -173,7 +173,8 @@ export function fullScreenControl(
     })
     /**
      * Space plays and pauses in full screen, wherever the focus is (the score, a button of the bar,
-     * nothing): it presses the bar's Play. Fields that take a space keep it. The key goes no
+     * nothing): it presses the bar's Play. Fields that take a space keep it, and so does the
+     * settings panel (#185). The key goes no
      * further, so it never scrolls, and a focused button doesn't take it as a click too.
      */
     const space = (event: KeyboardEvent) => {
@@ -184,7 +185,12 @@ export function fullScreenControl(
             return
         }
         const target = event.target as HTMLElement | null
-        if (target?.closest('input:not([type=range]), textarea, select, [contenteditable=true]'))
+        // The settings panel's switches take Space as a press (#185).
+        if (
+            target?.closest(
+                'input:not([type=range]), textarea, select, [contenteditable=true], .mn-settings-panel'
+            )
+        )
             return
         event.preventDefault()
         event.stopPropagation()

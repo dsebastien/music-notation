@@ -53,6 +53,12 @@ export const enPlay = {
     'playback.full.enter': 'Full screen',
     'playback.full.exit': 'Exit full screen',
 
+    // playback/settings-panel.ts: the options you rarely change (#185)
+    'playback.settings': 'Settings',
+    'playback.settings.changed': "Settings (some differ from the block's own)",
+    'playback.settings.reset': 'Reset',
+    'playback.settings.resetTitle': 'Back to what the block and the app say',
+
     // playback/controls.ts: a diagram redrawn for the other instrument
     'playback.redraw.sounds': '{heading} (sounds {chord})',
     'playback.redraw.guitar': '{name}, drawn for guitar',
@@ -85,6 +91,7 @@ export const enPlay = {
     'tab.names': 'Note names',
     'tab.follow': 'Follow the music',
     'tab.followPaused': 'Follow the music (paused while you scroll: Play or click to follow again)',
+    'tab.followPausedNote': 'paused',
 
     // tab/index.ts: the view switch
     'tab.view.group': 'View',
