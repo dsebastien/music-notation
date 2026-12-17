@@ -215,6 +215,18 @@ class FakeApi {
     score: alphaTab.model.Score | null = null
     tickCache: alphaTab.midi.MidiTickLookup | null = null
     playbackSpeed = 1
+    /**
+     * Where alphaTab's cursor shows: made by `updateSettings` with a player and the cursor on, on
+     * the beat it was last told (the first: the draw tells it tick 0); moved by a hand-over (at
+     * once while paused) and by its player's positions (a frame later).
+     */
+    cursor: string | null = null
+    private told = 'beat 1'
+    private highlighted: alphaTab.model.Beat | null = null
+    /** Its player answers one seek of its own (to 0) before the next one sent: alphaTab's. */
+    staleSeek = false
+    /** Where the cursor showed after each of its player's positions (null: no cursor). */
+    shownAt: (string | null)[] = []
     constructor(_el: HTMLElement, settings: { player: Record<string, unknown> }) {
         this.settings = { player: { ...settings.player }, core: {} }
         FakeApi.made.push(this)
@@ -232,16 +244,49 @@ class FakeApi {
         })
     }
     updateSettings() {
-        this.calls.push(`updateSettings ${String(this.settings.player['playerMode'])}`)
+        const on = this.settings.player['playerMode'] !== 0 && this.settings.player['enableCursor']
+        const mode = String(this.settings.player['playerMode'])
+        this.calls.push(`updateSettings ${mode}${on ? '' : ' no cursor'}`)
+        if (!on) this.cursor = null
+        else this.cursor ??= this.told
     }
     loadSoundFont() {
         this.calls.push('loadSoundFont')
     }
     highlightPlaybackRange(start: alphaTab.model.Beat, end: alphaTab.model.Beat) {
         this.calls.push(`highlight ${start.id} ${end.id}`)
+        this.highlighted = start
     }
     applyPlaybackRangeFromHighlight() {
         this.calls.push('apply')
+        const beat = this.highlighted
+        if (!beat) return
+        const at = `beat id ${beat.id}`
+        this.goTo(at)
+        // Its player seeks and says so a moment later, after what it was sent before.
+        const tick = this.tickCache?.getBeatStart(beat) ?? 0
+        queueMicrotask(() => {
+            if (this.staleSeek) {
+                this.staleSeek = false
+                this.position(0, 'beat 1')
+            }
+            this.position(tick + 1, at)
+        })
+    }
+    private goTo(at: string) {
+        this.told = at
+        if (this.cursor !== null) this.cursor = at
+    }
+    /** Its player's position: listeners first, the cursor after (alphaTab moves it in a frame). */
+    private position(tick: number, at: string) {
+        this.playerPositionChanged.fire({
+            currentTime: 0,
+            endTime: 0,
+            currentTick: tick,
+            isSeek: true
+        })
+        this.goTo(at)
+        this.shownAt.push(this.cursor)
     }
     playPause() {
         this.calls.push('playPause')
@@ -346,8 +391,98 @@ describe('the first Play of a tab (#182)', () => {
         // The first Play turns the player on.
         play.click()
         expect(api.settings.player['playerMode']).toBe(2)
-        expect(api.calls).toEqual(['updateSettings 2'])
+        expect(api.calls).toEqual(['updateSettings 2 no cursor'])
         result.destroy()
+    })
+
+    /** The marks that show: the start marked before Play, alphaTab's cursor. */
+    const shown = (h: HTMLElement, api: FakeApi) => [
+        ...(h.querySelector('.mn-tab-start') ? ['mark'] : []),
+        ...(api.cursor !== null ? [`cursor ${api.cursor}`] : [])
+    ]
+    const tick = () => new Promise((r) => setTimeout(r, 0))
+
+    it('shows one mark while the sounds load, the beat marked, then hands it to alphaTab', async () => {
+        const { h, api, beats, play, result } = await drawn()
+        // Its player answers a seek of its own (to 0) after it is ready: never on beat 1.
+        api.staleSeek = true
+        api.beatMouseDown.fire(beats[5])
+        api.beatMouseUp.fire(beats[5])
+        expect(shown(h, api)).toEqual(['mark'])
+        play.click()
+        // The player exists and loads its sounds: alphaTab's cursor stays off, not on beat 1.
+        expect(api.calls).toEqual(['updateSettings 2 no cursor'])
+        expect(shown(h, api)).toEqual(['mark'])
+        api.postRenderFinished.fire()
+        api.player = {}
+        await tick()
+        expect(shown(h, api)).toEqual(['mark'])
+        api.playerReady.fire()
+        await tick()
+        // The seek, its answer (after its own to 0), then the cursor turns on, moves to the beat
+        // in the same frame, and the music plays.
+        expect(api.calls).toEqual([
+            'updateSettings 2 no cursor',
+            `highlight ${beats[5]!.id} ${beats[5]!.id}`,
+            'apply',
+            'updateSettings 2',
+            `highlight ${beats[5]!.id} ${beats[5]!.id}`,
+            'apply',
+            'playPause'
+        ])
+        expect(shown(h, api)).toEqual([`cursor beat id ${beats[5]!.id}`])
+        // Its seek to 0 came while the cursor was off; then the cursor showed on the beat only.
+        expect(api.shownAt).toEqual([null, `beat id ${beats[5]!.id}`, `beat id ${beats[5]!.id}`])
+        result.destroy()
+    })
+
+    it("shows alphaTab's cursor on beat 1 at a first Play with no start marked, as before", async () => {
+        const { h, api, beats, play, result } = await drawn()
+        play.click()
+        expect(api.settings.player['enableCursor']).toBe(true)
+        expect(shown(h, api)).toEqual(['cursor beat 1'])
+        // A click while the sounds load: alphaTab's cursor marks it, no mark of ours next to it.
+        api.beatMouseDown.fire(beats[2])
+        api.beatMouseUp.fire(beats[2])
+        expect(shown(h, api)).toEqual(['cursor beat 1'])
+        api.player = {}
+        api.playerReady.fire()
+        await tick()
+        expect(api.calls).toEqual([
+            'updateSettings 2',
+            `highlight ${beats[2]!.id} ${beats[2]!.id}`,
+            'apply',
+            'playPause'
+        ])
+        result.destroy()
+    })
+
+    it('keeps the mark and no cursor when the sounds fail', async () => {
+        const { h, api, beats, play, result } = await drawn()
+        api.beatMouseDown.fire(beats[5])
+        api.beatMouseUp.fire(beats[5])
+        play.click()
+        api.error.fire(new Error('no sound'))
+        await tick()
+        expect(play.disabled).toBe(true)
+        api.playerReady.fire()
+        await tick()
+        expect(api.calls).toEqual(['updateSettings 2 no cursor'])
+        expect(shown(h, api)).toEqual(['mark'])
+        result.destroy()
+    })
+
+    it('never plays nor turns a cursor on once the block is gone during the wait', async () => {
+        const { api, beats, play, result } = await drawn()
+        api.beatMouseDown.fire(beats[5])
+        api.beatMouseUp.fire(beats[5])
+        play.click()
+        result.destroy()
+        api.player = {}
+        expect(() => api.playerReady.fire()).not.toThrow()
+        await tick()
+        expect(api.calls).toEqual(['updateSettings 2 no cursor'])
+        expect(api.cursor).toBeNull()
     })
 })
 
@@ -371,7 +506,7 @@ describe('firstPlay', () => {
         api.beatMouseDown.fire(beats[2])
         api.beatMouseUp.fire(beats[2])
         expect(rounded()).toEqual({ start: 1000, length: 2000 })
-        first.play()
+        void first.play()
         expect(first.times()).toBeNull()
         api.beatMouseDown.fire(beats[1])
         api.beatMouseUp.fire(beats[1])
@@ -379,10 +514,84 @@ describe('firstPlay', () => {
         expect(api.calls).toEqual([`highlight ${beats[2]!.id} ${beats[2]!.id}`, 'apply'])
     })
 
+    it('keeps its mark and no alphaTab cursor for a start that waits and never plays', () => {
+        const surface = document.createElement('div')
+        const api = new FakeApi(surface, { player: { playerMode: 0 } })
+        const { score, midi, lookup } = midiOf(':4 0.6 0.6 0.6 0.6')
+        api.score = score
+        api.tickCache = lookup
+        const first = firstPlay(api as unknown as alphaTab.AlphaTabApi, surface)
+        api.midiLoad.fire(midi)
+        const beats = score.tracks[0]!.staves[0]!.bars[0]!.voices[0]!.beats
+        api.beatMouseDown.fire(beats[2])
+        api.beatMouseUp.fire(beats[2])
+        // The first Play: the cursor stays off. A cancel then simply never calls play().
+        expect(first.starting()).toBe(false)
+        api.postRenderFinished.fire()
+        api.beatMouseDown.fire(beats[3])
+        api.beatMouseUp.fire(beats[3])
+        expect(surface.querySelectorAll('.mn-tab-start .mn-tab-start-beat')).toHaveLength(1)
+        expect(first.tick()).toBe(lookup.getBeatStart(beats[3]!))
+        expect(api.calls).toEqual([])
+        expect(api.settings.player['enableCursor']).toBeUndefined()
+    })
+
+    it('turns the cursor on at the hand-over even when alphaTab cannot take it', async () => {
+        const surface = document.createElement('div')
+        const api = new FakeApi(surface, { player: { playerMode: 2 } })
+        const { score, midi, lookup } = midiOf(':4 0.6 0.6 0.6 0.6')
+        api.score = score
+        api.tickCache = lookup
+        api.updateSettings = () => {
+            throw new TypeError('not a function')
+        }
+        const first = firstPlay(api as unknown as alphaTab.AlphaTabApi, surface)
+        api.midiLoad.fire(midi)
+        const beat = score.tracks[0]!.staves[0]!.bars[0]!.voices[0]!.beats[1]!
+        api.beatMouseDown.fire(beat)
+        api.beatMouseUp.fire(beat)
+        api.settings.player['enableCursor'] = first.starting()
+        await first.play()
+        expect(api.settings.player['enableCursor']).toBe(true)
+        expect(api.calls).toEqual([
+            `highlight ${beat.id} ${beat.id}`,
+            'apply',
+            `highlight ${beat.id} ${beat.id}`,
+            'apply'
+        ])
+        expect(surface.querySelector('.mn-tab-start')).toBeNull()
+    })
+
+    it("hands over at once when alphaTab's player can't say where it is", async () => {
+        const surface = document.createElement('div')
+        const api = new FakeApi(surface, { player: { playerMode: 2 } })
+        const { score, midi, lookup } = midiOf(':4 0.6 0.6 0.6 0.6')
+        api.score = score
+        api.tickCache = lookup
+        Object.assign(api, {
+            playerPositionChanged: {
+                on: () => {
+                    throw new TypeError('not a function')
+                }
+            }
+        })
+        const first = firstPlay(api as unknown as alphaTab.AlphaTabApi, surface)
+        api.midiLoad.fire(midi)
+        const beat = score.tracks[0]!.staves[0]!.bars[0]!.voices[0]!.beats[1]!
+        api.beatMouseDown.fire(beat)
+        api.beatMouseUp.fire(beat)
+        api.settings.player['enableCursor'] = first.starting()
+        const done = first.play()
+        // No wait: the cursor is on and the mark gone before play() returns.
+        expect(api.calls).toEqual(['updateSettings 2', `highlight ${beat.id} ${beat.id}`, 'apply'])
+        expect(surface.querySelector('.mn-tab-start')).toBeNull()
+        await done
+    })
+
     it('hands nothing over without a mark', () => {
         const surface = document.createElement('div')
         const api = new FakeApi(surface, { player: { playerMode: 0 } })
-        firstPlay(api as unknown as alphaTab.AlphaTabApi, surface).play()
+        void firstPlay(api as unknown as alphaTab.AlphaTabApi, surface).play()
         expect(api.calls).toEqual([])
     })
 

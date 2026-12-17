@@ -615,7 +615,9 @@ function playerBar(
                 }
             })
             api.settings.player.playerMode = alphaTab.PlayerMode.EnabledSynthesizer
-            api.settings.player.enableCursor = true
+            // Off while a start marked before (#182) waits: the mark shows it until the music
+            // starts.
+            api.settings.player.enableCursor = first ? first.starting() : true
             if (!assets.instruments) {
                 api.playerReady.on(() => resolve(true))
                 if (typeof assets.soundFont === 'string')
@@ -656,8 +658,6 @@ function playerBar(
                 api.countInVolume = state.countIn ? 1 : 0
                 api.playbackSpeed = state.speed
                 api.masterVolume = level()
-                // Starts at the beat or the range marked before (#182).
-                first?.play()
             }
             return ok
         })
@@ -668,9 +668,15 @@ function playerBar(
         if (api.player) apply()
     }
     const play = iconButton(doc, 'mn-play-toggle', tr('playback.play'), 'play')
+    /** The block is gone: a start still waiting never plays. */
+    let gone = false
     play.addEventListener('click', () => {
-        void start().then((ok) => {
-            if (ok) api.playPause()
+        void start().then(async (ok) => {
+            if (!ok || gone) return
+            // Starts at the beat or the range marked before (#182), as the music starts: a start
+            // that never plays keeps its mark.
+            await first?.play()
+            if (!gone) api.playPause()
         })
     })
     cant = (message) => {
@@ -768,7 +774,10 @@ function playerBar(
     return {
         bar,
         speed: () => state.speed,
-        destroy: unfollow,
+        destroy: () => {
+            gone = true
+            unfollow()
+        },
         // The score stays; only playback is off (no soundfont, no audio).
         failed: (message) => {
             cantStart?.()

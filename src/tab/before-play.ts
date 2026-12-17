@@ -11,8 +11,10 @@
  * time of a beat are worked out here from that MIDI, the way alphaTab's sequencer counts time
  * (`songTimes`, `timeOfTick`: the same numbers its player shows once it plays), the marks are
  * drawn here where alphaTab draws its own (`startMarks`), and the first Play hands the beat or the
- * range to alphaTab once its player is ready (`highlightPlaybackRange`, then
- * `applyPlaybackRangeFromHighlight`: what alphaTab does with a click when its player runs).
+ * range to alphaTab as the music starts (`highlightPlaybackRange`, then
+ * `applyPlaybackRangeFromHighlight`: what alphaTab does with a click when its player runs). While
+ * the sounds load, alphaTab's cursor stays off when a start is marked (`starting`): it would show
+ * on the first beat as soon as the player exists, next to the mark.
  */
 import type * as AT from '@coderline/alphatab'
 import { html } from '../render/dom.js'
@@ -171,9 +173,28 @@ export interface FirstPlay {
     tick(): number
     /** Called when the start or the length changes. */
     changed: () => void
-    /** The player is ready: alphaTab takes the beat or the range, and its cursor shows it. */
-    play(): void
+    /**
+     * The player starts (the first Play, before alphaTab makes its player): whether alphaTab's
+     * cursor shows while its sounds load. Not while a start is marked: alphaTab puts its cursor on
+     * the beat it was last told (the first) as soon as it makes it, so the mark stays the only
+     * one until the hand-over (`play`). Without a mark, its cursor shows as it always did.
+     */
+    starting(): boolean
+    /**
+     * The music starts: alphaTab takes the beat or the range, its cursor shows it, and the mark
+     * goes. Call `playPause` once it resolves. With the cursor kept off, alphaTab's player first
+     * answers the seek to the start (its earlier seeks, to 0, come before: they moved the cursor
+     * to beat 1 for a frame), then its cursor turns on there in the same frame as the mark goes.
+     * A start that never plays (the sounds fail, the block goes, a cancel) never calls it: its
+     * mark stays, and no cursor shows.
+     */
+    play(): Promise<void>
 }
+
+/** How far (ticks) alphaTab's player may say it is from the tick it was sent to (rounding). */
+const SEEK_SLACK = 10
+/** How long the hand-over waits for alphaTab's player to answer the seek (another alphaTab). */
+const SEEK_WAIT = 1000
 
 /**
  * Watches a score before its first Play: alphaTab's MIDI for the length, a click or a drag on the
@@ -188,6 +209,12 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
     let pressed: AT.model.Beat | null = null
     /** Before the first Play; then alphaTab's own cursor and selection take over. */
     let before = true
+    /** alphaTab's cursor shows while the sounds load (no mark at the first Play): it marks. */
+    let theirs = false
+    /** alphaTab's cursor was kept off at the first Play: the hand-over turns it on. */
+    let kept = false
+    /** The hand-over, once started. */
+    let handing: Promise<void> | null = null
     let layer: HTMLElement | null = null
 
     /**
@@ -231,7 +258,7 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
     function marks(): HTMLElement | null {
         const beats = ordered()
         const lookup = events.renderer?.boundsLookup
-        if (!before || !beats || !lookup) return null
+        if (!before || theirs || !beats || !lookup) return null
         const start = lookup.findBeat(beats[0])
         const end = beats[1] ? lookup.findBeat(beats[1]) : null
         if (!start || (beats[1] && !end)) return null
@@ -263,18 +290,71 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
             return Number.isFinite(tick) ? tick : 0
         },
         changed: () => {},
-        play() {
-            if (!before) return
-            before = false
+        starting() {
+            if (!before) return true
+            kept = ordered() !== null
+            // A click while the sounds load moves alphaTab's cursor then: no mark of ours too.
+            theirs = !kept
             draw()
-            const beats = ordered()
-            if (!beats) return
-            try {
-                api.highlightPlaybackRange(beats[0], beats[1] ?? beats[0])
-                api.applyPlaybackRangeFromHighlight()
-            } catch {
-                // Another alphaTab: Play starts where its player is, as before.
+            return theirs
+        },
+        play() {
+            if (handing) return handing
+            const beats = before ? ordered() : null
+            if (!beats || !kept) {
+                before = false
+                handOver(beats)
+                draw()
+                return Promise.resolve()
             }
+            const target = tickOf(beats[0])
+            const win = surface.ownerDocument.defaultView ?? globalThis
+            handing = new Promise<void>((resolve) => {
+                let off = () => {}
+                let timer: ReturnType<typeof setTimeout> | undefined
+                const finish = () => {
+                    if (!before) return
+                    before = false
+                    off()
+                    win.clearTimeout(timer)
+                    // Its cursor and selection, made now: on the beat it was last told (maybe
+                    // the first), then on the start in the same frame (alphaTab places it in one).
+                    try {
+                        api.settings.player.enableCursor = true
+                        api.updateSettings()
+                    } catch {
+                        // Another alphaTab: no cursor, the music plays.
+                    }
+                    handOver(beats)
+                    draw()
+                    resolve()
+                }
+                try {
+                    // Before the seek: a new listener gets the player's position at once.
+                    const unsubscribe = api.playerPositionChanged.on((e) => {
+                        if (e.isSeek && Math.abs(e.currentTick - target) <= SEEK_SLACK) finish()
+                    })
+                    if (typeof unsubscribe === 'function') off = unsubscribe
+                } catch {
+                    return finish()
+                }
+                // Its player answers this seek once it ran all it was sent before.
+                if (!Number.isFinite(target) || !handOver(beats)) return finish()
+                if (before) timer = win.setTimeout(finish, SEEK_WAIT)
+            })
+            return handing
+        }
+    }
+    /** alphaTab takes the beat or the range: its player seeks there. False when it can't. */
+    function handOver(beats: [AT.model.Beat, AT.model.Beat | null] | null): boolean {
+        if (!beats) return false
+        try {
+            api.highlightPlaybackRange(beats[0], beats[1] ?? beats[0])
+            api.applyPlaybackRangeFromHighlight()
+            return true
+        } catch {
+            // Another alphaTab: Play starts where its player is, as before.
+            return false
         }
     }
     const changed = () => {
