@@ -71,6 +71,16 @@ export interface FretboardOptions {
      * fret, note and pitch, drawn above the dots; `attachPick` makes it live. Off by default.
      */
     pick?: boolean
+    /**
+     * A neck that a player lights later (#100, a tab's Neck): every string × fret shown gets a
+     * cell (`g.mn-live-cell`, `data-mn-string` from the highest, `data-mn-fret`, `data-mn-pitch`)
+     * with a dot, the note's name and an empty finger mark, and every string an `x` for a dead
+     * note (`g.mn-live-dead`), all hidden by the stylesheet until a class lights them: lighting
+     * a note changes classes, never the drawing. The set's own notes are not drawn (pass an empty
+     * set); the inlays all are. No hit areas and no `data-midi`: nothing on it plays. Names follow
+     * the naming in effect, spelled with flats when the set prefers them.
+     */
+    live?: boolean
 }
 
 const STRING_GAP = 20
@@ -310,6 +320,54 @@ export function renderFretboard(
             described.push(
                 t('fretboard.string', { n: strings - s, name, notes: notesHere.join(', ') })
             )
+    }
+    if (options.live) {
+        // Above the strings and frets: highest string first, as the document reads.
+        const layer = svg(doc, 'g', { class: 'mn-live' })
+        for (let s = strings - 1; s >= 0; s--) {
+            const string = strings - s
+            // A dead note: an x where an open string's mark goes (before the first fret shown).
+            const [xx, xy] = frame.at(across(s), from === 0 ? OPEN_W / 2 : wire(from) - FRET_W)
+            const arm = 4.5
+            layer.appendChild(
+                svg(doc, 'g', { 'class': 'mn-live-dead', 'data-mn-string': string }, [
+                    svgLine(doc, [xx - arm, xy - arm], [xx + arm, xy + arm], 'mn-live-x'),
+                    svgLine(doc, [xx - arm, xy + arm], [xx + arm, xy - arm], 'mn-live-x')
+                ])
+            )
+            for (let fret = from; fret <= to; fret++) {
+                if (fromNut && fret < capo) continue
+                const pitch = tuning[s]! + fret
+                const point = frame.at(across(s), center(fret))
+                const [cx, cy] = point
+                const name = chartNoteName(nameOf(pitch % 12, set.preferFlats))
+                const finger = svgText(doc, '', {
+                    'class': 'mn-live-finger',
+                    'x': cx + DOT_R + 1,
+                    'y': cy - DOT_R + 2,
+                    'text-anchor': 'start'
+                })
+                layer.appendChild(
+                    svg(
+                        doc,
+                        'g',
+                        {
+                            'class': 'mn-live-cell',
+                            'data-mn-string': string,
+                            'data-mn-fret': fret,
+                            'data-mn-pitch': pitch
+                        },
+                        [
+                            svg(doc, 'circle', { class: 'mn-live-dot', cx, cy, r: DOT_R }),
+                            dotLabel(doc, name, point, DOT_R),
+                            finger
+                        ]
+                    )
+                )
+            }
+        }
+        root.appendChild(layer)
+        root.setAttribute('data-mn-live', '')
     }
     // Low string first, as players read a neck.
     describeDiagram(root, described.reverse().join(' '))

@@ -35,6 +35,8 @@ import { alphaTabFiles } from './folder.js'
 import { tempoAt, tempoControl, type TempoUnit } from './tempo.js'
 import { firstPlay, type FirstPlay } from './before-play.js'
 import { mixerProblems, trackMixer, type MixerState, type TrackMixer } from './mixer.js'
+import { tabNeck, type NeckState, type TabNeck } from './neck.js'
+import type { Hand } from '../render/layout.js'
 import {
     instrumentSounds,
     soundsOfScore,
@@ -222,6 +224,11 @@ export interface TabOptions {
      * shows next to it. Percent when the score has no tempo.
      */
     tempoUnit?: TempoUnit
+    /**
+     * Left-handed players (#100): the fretboard that follows the music (the bar's Fretboard) is
+     * mirrored with `left`. A block's `hand:` line comes first. Right by default.
+     */
+    hand?: Hand
     /** The reader switched the tempo's unit on the bar: an app may remember it for the next scores. */
     onTempoUnit?: (unit: TempoUnit) => void
 }
@@ -254,6 +261,8 @@ export interface TabSource {
      */
     mute: number[] | null
     solo: number[] | null
+    /** `hand: left` or `right` (#100): the neck's hand; null without the line (the app's then). */
+    hand: Hand | null
     /**
      * Messages for lines the block is drawn without (a wrong `mute:` or `solo:`: they say what to
      * write); shown above the music, which is drawn all the same.
@@ -270,7 +279,7 @@ export interface TabSource {
     fromText: boolean
 }
 
-const SETTING = /^\s*(staves|file|tracks?|engine|layout|names|mute|solo)\s*:\s*(.*)$/i
+const SETTING = /^\s*(staves|file|tracks?|engine|layout|names|mute|solo|hand)\s*:\s*(.*)$/i
 
 /** Track numbers from 1 (`2 3`, `2, 3`); null when the value isn't that. */
 function trackNumbers(value: string): number[] | null {
@@ -283,7 +292,7 @@ function trackNumbers(value: string): number[] | null {
 
 /**
  * A tab block's own settings (lines `staves:`, `file:`, `tracks:`, `engine:`, `layout:`, `names:`,
- * `mute:`, `solo:` at the top, `//` comments allowed among them), then its alphaTex, or a
+ * `mute:`, `solo:`, `hand:` at the top, `//` comments allowed among them), then its alphaTex, or a
  * plain-text tab, converted (#71). ```tab blocks show tablature, ```score blocks standard
  * notation, unless `staves:` says otherwise. Throws a message for the user; a wrong `mute:` or
  * `solo:` only adds one to `notes` (the music is still worth reading), and is no setting at all
@@ -301,6 +310,7 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
         names: null,
         mute: null,
         solo: null,
+        hand: null,
         notes: [],
         tex: '',
         texLine: 0,
@@ -342,6 +352,10 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
                 throw new Error(t('tab.source.layout', { value }))
             }
             out.layout = v
+        } else if (key === 'hand') {
+            const v = value.toLowerCase()
+            if (v !== 'left' && v !== 'right') throw new Error(t('tab.source.hand', { value }))
+            out.hand = v
         } else if (key === 'names') {
             const names = namesOf(value)
             if (names === null) throw new Error(t('tab.source.names', { value }))
@@ -630,6 +644,13 @@ export interface TabResult {
      * Tracks button. Null before the bar is drawn, without a bar, and after `destroy`.
      */
     mixer(): MixerState | null
+    /**
+     * The fretboard (or keyboard) that follows the music (#100), read only (a copy): whether it
+     * is shown, the track it follows (the one picked in the mixer, else the first drawn with
+     * strings), what it draws for it, and what it lights (`beat` or `bar`). Null before the bar
+     * is drawn, without a bar, and after `destroy`.
+     */
+    neck(): NeckState | null
     destroy(): void
 }
 
@@ -986,6 +1007,8 @@ export function renderTab(
     let panelOf: SettingsPanel | null = null
     /** The track mixer (#96), once the bar is drawn and until destroy. */
     let mixerOf: TrackMixer | null = null
+    /** The neck that follows the music (#100), once the bar is drawn and until destroy. */
+    let neckOf: TabNeck | null = null
     let gone = false
     let settled = false
     let settle: (result: { ok: boolean; error: string | null } & TabErrorPlace) => void = () => {}
@@ -1167,6 +1190,32 @@ export function renderTab(
                             else settings.button.before(mixer.button)
                             mixer.button.after(mixer.panel)
                         }
+                        // The fretboard or keyboard that follows the music (#100), in a module of
+                        // its own: its button after Tracks (else the metronome), on a touch
+                        // screen's first line; its drawing above the bar, in the area that stays
+                        // at the bottom of the screen.
+                        const neck = tabNeck(doc, current, at, {
+                            tr,
+                            language: lang,
+                            naming,
+                            hand: (parsed.hand ?? options.hand) === 'left' ? 'left' : 'right',
+                            first,
+                            mixer: () => mixer.state()
+                        })
+                        neckOf = neck
+                        if (neck.button)
+                            (mixer.panel ?? bar.bar.querySelector('.mn-tab-click'))?.after(
+                                neck.button
+                            )
+                        area.insertBefore(neck.el, bar.bar)
+                        mixer.onChange(() => neck.trackChanged())
+                        if (first) {
+                            const told = first.changed
+                            first.changed = () => {
+                                told()
+                                neck.startChanged()
+                            }
+                        }
                         // Drums and piano have one view only: no control then.
                         if (options.views !== false && tablature) {
                             const views = viewControl(
@@ -1288,6 +1337,7 @@ export function renderTab(
                             changed: played.countIn.on,
                             reset: () => played.countIn.set(false)
                         })
+                        neck.addRows(settings)
                         current.playerStateChanged.on((e) => {
                             if (Number(e.state) === Number(at.synth?.PlayerState.Playing))
                                 follow.playing()
@@ -1307,8 +1357,10 @@ export function renderTab(
                             unbar = () => {
                                 panelOf = null
                                 mixerOf = null
+                                neckOf = null
                                 settings.destroy()
                                 mixer.destroy()
+                                neck.destroy()
                                 follow.destroy()
                                 off()
                             }
@@ -1467,6 +1519,7 @@ export function renderTab(
             return button.ownerDocument.activeElement === button
         },
         mixer: () => (gone ? null : (mixerOf?.state() ?? null)),
+        neck: () => (gone ? null : (neckOf?.state() ?? null)),
         destroy() {
             gone = true
             unbar()

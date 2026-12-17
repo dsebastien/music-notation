@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import { renderFretboard } from './fretboard.js'
 import { parseTuning } from './tuning.js'
-import { listNoteSet, scaleNoteSet } from '../theory/note-set.js'
+import { emptyNoteSet, listNoteSet, scaleNoteSet } from '../theory/note-set.js'
+import { withNaming } from '../theory/naming.js'
 
 describe('parseTuning', () => {
     it('knows named tunings', () => {
@@ -138,5 +139,69 @@ describe('fretboard titles (#74)', () => {
         expect(n(long, 'width')).toBe(n(plain, 'width'))
         expect(long.querySelectorAll('.mn-title tspan').length).toBeGreaterThan(1)
         expect(long.querySelector('.mn-title')!.textContent).toBe(title)
+    })
+})
+
+describe('a live neck (#100): every string and fret, lit later by classes', () => {
+    const live = (options: Parameters<typeof renderFretboard>[2] = {}) =>
+        renderFretboard(document, emptyNoteSet(), { frets: [0, 5], live: true, ...options })
+
+    it('draws a cell on every string and fret with its string, fret and pitch, and no playable note', () => {
+        const svg = live()
+        const cells = [...svg.querySelectorAll('.mn-live-cell')]
+        expect(cells).toHaveLength(6 * 6)
+        const cell = svg.querySelector('.mn-live-cell[data-mn-string="6"][data-mn-fret="3"]')!
+        expect(cell.getAttribute('data-mn-pitch')).toBe('43')
+        expect(cell.querySelector('.mn-live-dot')).not.toBeNull()
+        expect(cell.querySelector('.mn-dot-text')!.textContent).toBe('G')
+        expect(cell.querySelector('.mn-live-finger')!.textContent).toBe('')
+        expect(svg.querySelectorAll('[data-midi], .mn-dot, .mn-hit')).toHaveLength(0)
+        expect(svg.hasAttribute('data-mn-live')).toBe(true)
+        // The inlays stay: no dot is drawn over them until one is lit.
+        expect(svg.querySelectorAll('.mn-inlay')).toHaveLength(2)
+    })
+
+    it('has an x for a dead note on each string, in the open strings column', () => {
+        const svg = live({ tuning: [28, 33, 38, 43] })
+        const dead = [...svg.querySelectorAll('.mn-live-dead')]
+        expect(dead.map((d) => d.getAttribute('data-mn-string'))).toEqual(['1', '2', '3', '4'])
+        expect(dead[0]!.querySelectorAll('line')).toHaveLength(2)
+    })
+
+    it('counts frets from a capo and names strings by what they sound', () => {
+        const svg = live({ capo: 2, tuning: [35, 40, 45, 50, 55, 59, 64] })
+        expect(svg.querySelectorAll('.mn-live-cell')).toHaveLength(7 * 6)
+        // String 7 (B1) with the capo on 2: fret 0 sounds C#2.
+        const open = svg.querySelector('.mn-live-cell[data-mn-string="7"][data-mn-fret="0"]')!
+        expect(open.getAttribute('data-mn-pitch')).toBe('37')
+        expect(open.querySelector('.mn-dot-text')!.textContent).toBe('C#')
+    })
+
+    it('mirrors for the left hand and names the notes in the naming in effect, with flats when asked', () => {
+        const right = live()
+        const left = live({ hand: 'left' })
+        const x = (svg: SVGElement) =>
+            Number(
+                svg
+                    .querySelector('.mn-live-cell[data-mn-string="1"][data-mn-fret="0"] circle')!
+                    .getAttribute('cx')
+            )
+        expect(x(left)).toBeGreaterThan(x(right))
+        const flats = { ...emptyNoteSet(), preferFlats: true }
+        const named = withNaming('solfege', () =>
+            renderFretboard(document, flats, { frets: [0, 3], live: true })
+        )
+        const label = named.querySelector(
+            '.mn-live-cell[data-mn-string="1"][data-mn-fret="1"] .mn-dot-text'
+        )!
+        expect(label.textContent).toBe('Fa')
+        const flat = named.querySelector(
+            '.mn-live-cell[data-mn-string="6"][data-mn-fret="1"] .mn-dot-text'
+        )!
+        expect(flat.textContent).toBe('Fa')
+        const bflat = named.querySelector(
+            '.mn-live-cell[data-mn-string="5"][data-mn-fret="1"] .mn-dot-text'
+        )!
+        expect(bflat.textContent).toBe('Si♭')
     })
 })

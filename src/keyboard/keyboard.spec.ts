@@ -6,7 +6,8 @@ import {
     scaleKeysFrom,
     scaleTonicOf
 } from './keyboard.js'
-import { chordNoteSet, listNoteSet, scaleNoteSet } from '../theory/note-set.js'
+import { chordNoteSet, emptyNoteSet, listNoteSet, scaleNoteSet } from '../theory/note-set.js'
+import { withNaming } from '../theory/naming.js'
 
 describe('keyboard ranges', () => {
     it('reads note ranges', () => {
@@ -124,5 +125,28 @@ describe('renderKeyboard orientation', () => {
         expect(num(black, 'x')).toBe(num(whites[0], 'x'))
         expect(num(black, 'width')).toBeLessThan(num(whites[0], 'width'))
         expect(num(whites[0], 'height')).toBe(22)
+    })
+})
+
+describe('a live keyboard (#100): every key named, lit later by classes', () => {
+    it('names every key right after it, lights none, and marks the drawing live', () => {
+        const svg = renderKeyboard(document, emptyNoteSet(), { range: [60, 71], live: true })
+        const keys = [...svg.querySelectorAll('rect[data-midi]')]
+        expect(keys).toHaveLength(12)
+        expect(svg.querySelectorAll('.mn-on')).toHaveLength(0)
+        for (const key of keys) {
+            const label = key.nextElementSibling!
+            expect(label.classList.contains('mn-live-label')).toBe(true)
+            expect(label.getAttribute('data-mn-key')).toBe(key.getAttribute('data-midi'))
+        }
+        expect(svg.querySelector('[data-mn-key="61"]')!.textContent).toBe('C#')
+        expect(svg.hasAttribute('data-mn-live')).toBe(true)
+    })
+
+    it('names keys in the naming in effect', () => {
+        const svg = withNaming('german', () =>
+            renderKeyboard(document, emptyNoteSet(), { range: [60, 71], live: true })
+        )
+        expect(svg.querySelector('[data-mn-key="71"]')!.textContent).toBe('H')
     })
 })

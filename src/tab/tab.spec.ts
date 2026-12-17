@@ -31,6 +31,7 @@ describe('parseTabSource', () => {
             names: null,
             mute: null,
             solo: null,
+            hand: null,
             notes: [],
             tex: ':4 3.3 0.2',
             texLine: 0,
@@ -45,6 +46,17 @@ describe('parseTabSource', () => {
             texLine: 3
         })
         expect(parseTabSource('tab', 'file: [[Songs/Blues.gp|Blues]]').file).toBe('Songs/Blues.gp')
+    })
+
+    it('reads the hand of the neck that follows the music, left or right, any case (#100)', () => {
+        expect(parseTabSource('tab', 'hand: Left\n:4 3.3').hand).toBe('left')
+        expect(parseTabSource('tab', 'hand: right\n:4 3.3')).toMatchObject({
+            hand: 'right',
+            tex: ':4 3.3'
+        })
+        expect(() => parseTabSource('tab', 'hand: both\n:4 3.3')).toThrow(
+            'hand: use left or right, got "both"'
+        )
     })
 
     it('reads a text tab pasted from the web as the tab it shows (#71)', () => {
@@ -401,6 +413,8 @@ describe('renderTab', () => {
             'Stop',
             'Loop',
             'Metronome',
+            // The fretboard that follows the music (#100).
+            'Fretboard',
             // The tempo (#114).
             'Slower',
             'Show the speed in percent',
@@ -411,11 +425,12 @@ describe('renderTab', () => {
             // And full screen (#113).
             'Full screen'
         ])
-        // The view control (#83), Note names (#112), Follow the music (#97) and Count-in.
+        // The view control (#83), Note names (#112), Follow the music (#97), Count-in, and what
+        // the fretboard lights (#100).
         const rows = [...h.querySelectorAll('.mn-settings-panel .mn-settings-row')].map(
             (row) => row.querySelector('.mn-settings-label')?.textContent
         )
-        expect(rows).toEqual(['View', 'Note names', 'Follow the music', 'Count-in'])
+        expect(rows).toEqual(['View', 'Note names', 'Follow the music', 'Count-in', 'Lit notes'])
         expect(h.querySelector('.mn-tab-time')?.textContent).toBe('')
     })
 
@@ -973,7 +988,10 @@ describe('the tab and score bar looks and works like the other bars (#82)', () =
         const area = bar.parentElement!
         expect(area.classList.contains('mn-tab-bar-area')).toBe(true)
         expect(area.parentElement).toBe(result.el)
-        expect([...area.children]).toEqual([bar])
+        // The fretboard that follows the music (#100) goes above the bar, hidden until shown.
+        const neck = area.querySelector<HTMLElement>('.mn-neck')!
+        expect([...area.children].map((c) => c === bar || c === neck)).toEqual([true, true])
+        expect(area.firstElementChild === neck && neck.hidden).toBe(true)
         // The panel and the app's buttons stay in the bar.
         expect(bar.querySelector('.mn-settings-panel')).not.toBeNull()
         expect(bar.querySelector('.mn-tab-views')).not.toBeNull()
@@ -1749,7 +1767,13 @@ describe('renderTab, the settings panel (#185)', () => {
         const rows = [...block.panel.querySelectorAll('.mn-settings-row .mn-settings-label')].map(
             (l) => l.textContent
         )
-        expect(rows).toEqual(['Vue', 'Noms des notes', 'Suivre la musique', 'Décompte'])
+        expect(rows).toEqual([
+            'Vue',
+            'Noms des notes',
+            'Suivre la musique',
+            'Décompte',
+            'Notes allumées'
+        ])
         expect(block.view('both').textContent).toBe('Les deux')
         expect(block.panel.querySelector('.mn-settings-reset')?.textContent).toBe('Réinitialiser')
         block.done()
@@ -2141,6 +2165,69 @@ describe('renderTab, the track mixer (#96)', () => {
         const block = await draw(BAND, { language: 'fr' })
         expect(block.q('.mn-tab-tracks')!.getAttribute('aria-label')).toBe('Pistes')
         expect(block.result.mixer()!.tracks[1]!.instrument).toBe('Basse électrique, aux doigts')
+        block.done()
+    })
+
+    // The fretboard that follows the music (#100) reads the mixer's pick.
+    it('puts the Fretboard button after Tracks and its panel, and its drawing above the bar (#100)', async () => {
+        const block = await draw(BAND)
+        const neck = block.q<HTMLButtonElement>('.mn-tab-bar .mn-tab-neck')!
+        expect(neck.previousElementSibling?.classList.contains('mn-mixer-panel')).toBe(true)
+        expect(neck.getAttribute('aria-pressed')).toBe('false')
+        const area = block.q<HTMLElement>('.mn-tab-bar-area')!
+        expect(area.firstElementChild?.classList.contains('mn-neck')).toBe(true)
+        expect(neck.getAttribute('aria-controls')).toBe(area.firstElementChild!.id)
+        expect(block.result.neck()).toEqual({
+            shown: false,
+            track: 0,
+            kind: 'fretboard',
+            mode: 'beat'
+        })
+        neck.click()
+        expect(block.result.neck()!.shown).toBe(true)
+        expect(area.querySelectorAll('.mn-live-cell').length).toBe(6 * 16)
+        // Nothing loads for it: no player, no sound file.
+        expect(block.api.player).toBeNull()
+        expect(block.api.loads).toBe(0)
+        block.done()
+        expect(block.result.neck()).toBeNull()
+    })
+
+    it("follows the track picked in the mixer, with that track's strings (#100)", async () => {
+        const block = await draw(BAND)
+        block.q<HTMLButtonElement>('.mn-tab-neck')!.click()
+        const names = [...block.h.querySelectorAll<HTMLButtonElement>('.mn-mixer-name')]
+        names[1]!.click()
+        expect(block.result.neck()).toMatchObject({ shown: true, track: 1, kind: 'fretboard' })
+        expect(block.h.querySelectorAll('.mn-neck .mn-live-dead')).toHaveLength(4)
+        // Drums picked: the first drawn track with strings stays followed.
+        names[2]!.click()
+        await new Promise((r) => setTimeout(r, 0))
+        expect(block.result.neck()).toMatchObject({ track: 0, kind: 'fretboard' })
+        block.done()
+    })
+
+    it("mirrors the neck with the block's hand: line, else the app's hand (#100)", async () => {
+        const left = await draw(`hand: left\n${BAND}`)
+        left.q<HTMLButtonElement>('.mn-tab-neck')!.click()
+        expect(left.q('.mn-neck svg')!.getAttribute('data-mn-hand')).toBe('left')
+        left.done()
+        const app = await draw(BAND, { hand: 'left' })
+        app.q<HTMLButtonElement>('.mn-tab-neck')!.click()
+        expect(app.q('.mn-neck svg')!.getAttribute('data-mn-hand')).toBe('left')
+        app.done()
+        const both = await draw(`hand: right\n${BAND}`, { hand: 'left' })
+        both.q<HTMLButtonElement>('.mn-tab-neck')!.click()
+        expect(both.q('.mn-neck svg')!.getAttribute('data-mn-hand')).toBe('right')
+        both.done()
+    })
+
+    it('has no Fretboard button for drums alone, and says no neck (#100)', async () => {
+        const block = await draw(
+            '\\track "Drums"\n\\instrument percussion\n\\articulation defaults\n:4 KickHit SnareHit'
+        )
+        expect(block.q('.mn-tab-neck')).toBeNull()
+        expect(block.result.neck()).toEqual({ shown: false, track: -1, kind: null, mode: 'beat' })
         block.done()
     })
 })
