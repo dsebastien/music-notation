@@ -432,7 +432,10 @@ describe("the soundfont player with the app's click (#212)", () => {
                 } as unknown as Pick<Window, 'setTimeout' | 'clearTimeout'>
                 const played: { at: number; midi: Midi }[] = []
                 const { api } = fakeApi()
-                api.player.playOneTimeMidiFile = (midi: Midi) => played.push({ at: now - T0, midi })
+                api.player.playOneTimeMidiFile = (midi: Midi) => {
+                    played.push({ at: now - T0, midi })
+                    return midi
+                }
                 const { output } = fakeOutput()
                 const player = withClickSound(
                     soundfontPlayer(
