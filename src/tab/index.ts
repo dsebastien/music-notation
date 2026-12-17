@@ -1343,14 +1343,16 @@ export function renderTab(
                             if (Number(e.state) === Number(at.synth?.PlayerState.Playing))
                                 follow.playing()
                         })
-                        const shown = bar
                         current.playerPositionChanged.on(() => {
                             if (line || inFull() || !follow.active()) return
                             const cursor = surface.querySelector('.at-cursor-bar')
                             if (!cursor) return
                             const { top, bottom } = cursor.getBoundingClientRect()
-                            // The bar stays at the bottom of the view, over the music.
-                            follow.show({ top, bottom }, shown.bar.offsetHeight + 12)
+                            // The area stays at the bottom of the view, over the music: the bar
+                            // and the neck above it (#100), read now (it opens and closes, and
+                            // its height follows the track). The panels open over the music
+                            // (positioned): they take no room in it and move nothing.
+                            follow.show({ top, bottom }, area.offsetHeight + 12)
                         })
                         showFollow()
                         {

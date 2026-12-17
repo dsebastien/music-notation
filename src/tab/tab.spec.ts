@@ -1200,6 +1200,49 @@ describe('renderTab, full screen (#113)', () => {
         h.remove()
     })
 
+    it('with Follow on, leaves room for the bar and the neck above it, as tall as they are (#100)', async () => {
+        const { mod, made } = tracked()
+        const h = document.createElement('div')
+        document.body.appendChild(h)
+        const result = renderTab('tab', ':4 3.3', h, { alphaTab: mod, assets })
+        await result.ready
+        const api = made[0]!
+        const surface = h.querySelector<HTMLElement>('.mn-tab-surface')!
+        const cursor = document.createElement('div')
+        cursor.className = 'at-cursor-bar'
+        let top = 500
+        cursor.getBoundingClientRect = () => ({ top, bottom: top + 100 }) as DOMRect
+        surface.appendChild(cursor)
+        // The bar 40 px tall; the area that stays at the bottom holds it and the neck above it.
+        let area = 190
+        const height = (el: Element, get: () => number) =>
+            Object.defineProperty(el, 'offsetHeight', { configurable: true, get })
+        height(h.querySelector('.mn-tab-bar')!, () => 40)
+        height(h.querySelector('.mn-tab-bar-area')!, () => area)
+        const win = h.ownerDocument.defaultView!
+        const moves: number[] = []
+        const scrollBy = win.scrollBy.bind(win)
+        win.scrollBy = ((options: ScrollToOptions) => {
+            moves.push(options.top ?? 0)
+        }) as typeof win.scrollBy
+        try {
+            followOf(h).click()
+            const view = win.innerHeight
+            // The neck open: the system (and the next) shows above the whole area, 12 px apart.
+            api.playerPositionChanged.fire({ currentTime: 0, endTime: 1000, currentTick: 0 })
+            expect(moves).toEqual([top + 200 - (view - area - 12 - 16)])
+            // The neck closed: the area is the bar alone, read again at the next system.
+            area = 40
+            top = 560
+            api.playerPositionChanged.fire({ currentTime: 0, endTime: 1000, currentTick: 0 })
+            expect(moves[1]).toBe(top + 200 - (view - area - 12 - 16))
+        } finally {
+            win.scrollBy = scrollBy
+        }
+        result.destroy()
+        h.remove()
+    })
+
     it('in full screen it follows by default; the button turns that off and on there', async () => {
         const { mod, made } = tracked()
         const h = document.createElement('div')
