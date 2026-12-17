@@ -197,7 +197,21 @@ export {
     type PickOptions,
     type PickResult
 } from './render/pick.js'
-export { parseTuning } from './fretboard/tuning.js'
+export {
+    parseTuning,
+    tuningNames,
+    nameOfTuning,
+    tunings,
+    similarTunings,
+    retuneSteps,
+    type TuningInfo,
+    type TuningFamily,
+    type TuningInstrument,
+    type TuningOptions,
+    type TuningListOptions,
+    type RetuneStep
+} from './fretboard/tuning.js'
+export { retuneInWords, type RetuneOptions } from './fretboard/retune.js'
 export {
     parseChordPro,
     parseLyrics,

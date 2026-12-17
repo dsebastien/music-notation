@@ -9,6 +9,8 @@ export const enParse = {
         'caption: use fingering (the fingering in words), formula (notes and intervals), fingering, formula (both) or none, got "{written}"',
     'blocks.caption.useFormula':
         'caption: use formula (notes and intervals) or none, got "{written}"',
+    'blocks.caption.useFretboard':
+        'caption: use formula (notes and intervals), tuning (what to change from standard), formula, tuning (both) or none, got "{written}"',
     'blocks.noteSet.chordOrArpeggio': 'Use chord or arpeggio, not both',
     'blocks.noteSet.invalidRoot': 'Invalid root "{root}": use a note name, e.g. root: C',
     'blocks.noteSet.notAList': '"{head}" is not a list of notes: use e.g. notes: C Eb G',
@@ -58,7 +60,6 @@ export const enParse = {
     'blocks.progression.addChords':
         'Add the chords: e.g. I V vi IV with key: G, 1 5 6m 4, or G D Em C',
     'blocks.progression.addKey': 'Add the key: e.g. key: G or key: E minor',
-    'blocks.progression.unknownTuning': 'Unknown tuning "{text}"',
     'blocks.progression.tempo': 'tempo: write beats a minute from {min} to {max}, got "{text}"',
     'blocks.progression.strum':
         'strum: write beats, bar, arpeggio or a strumming pattern (D DU UDU): {reason}',

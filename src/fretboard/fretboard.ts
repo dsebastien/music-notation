@@ -71,6 +71,11 @@ export interface FretboardOptions {
      * fret, note and pitch, drawn above the dots; `attachPick` makes it live. Off by default.
      */
     pick?: boolean
+    /**
+     * Only the open strings (#188): a dot on each string where it is played open (at the capo,
+     * or on the capo's fret from the nut), the tuning's notes, and nothing on the frets.
+     */
+    openOnly?: boolean
 }
 
 const STRING_GAP = 20
@@ -171,6 +176,7 @@ export function renderFretboard(
             (options.strings !== undefined && !options.strings.includes(s)) ||
             (fromNut && fret < capo)
         if (hidden) return null
+        if (options.openOnly && fret !== (fromNut ? capo : 0)) return null
         if (member) return played && !played.has(`${s}:${fret}`) ? null : 'dot'
         return options.marks?.ghosts?.has(pitch % 12) ? 'ghost' : null
     }

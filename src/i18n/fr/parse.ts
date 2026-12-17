@@ -9,6 +9,8 @@ export const frParse = {
         'caption: utilisez fingering (le doigté en toutes lettres), formula (notes et intervalles), fingering, formula (les deux) ou none, reçu "{written}"',
     'blocks.caption.useFormula':
         'caption: utilisez formula (notes et intervalles) ou none, reçu "{written}"',
+    'blocks.caption.useFretboard':
+        'caption: utilisez formula (notes et intervalles), tuning (ce qui change depuis l\'accordage standard), formula, tuning (les deux) ou none, reçu "{written}"',
     'blocks.noteSet.chordOrArpeggio': 'Utilisez chord ou arpeggio, pas les deux',
     'blocks.noteSet.invalidRoot':
         'Fondamentale "{root}" invalide : utilisez un nom de note, par ex. root: C',
@@ -63,7 +65,6 @@ export const frParse = {
     'blocks.progression.addChords':
         'Ajoutez les accords : par ex. I V vi IV avec key: G, 1 5 6m 4, ou G D Em C',
     'blocks.progression.addKey': 'Ajoutez la tonalité : par ex. key: G ou key: E minor',
-    'blocks.progression.unknownTuning': 'Accordage "{text}" inconnu',
     'blocks.progression.tempo':
         'tempo: écrivez un nombre de temps par minute de {min} à {max}, reçu "{text}"',
     'blocks.progression.strum':

@@ -73,10 +73,7 @@ export const enTimed = {
     'strum.name': 'Strumming pattern {written}, {time}, {subdivision}{feel}',
     'strum.name.titled': '{title}: strumming pattern {written}, {time}, {subdivision}{feel}',
     'strum.name.feel': ', {feel}',
-    'strum.tuning.unknown':
-        'Unknown tuning "{tuning}": use e.g. tuning: standard, drop d, ukulele or E2 A2 D3 G3 B3 E4',
     'strum.tuning.tooManyStrings': 'At most 12 strings',
-    'strum.tuning.unknownGiven': 'Unknown tuning "{tuning}"',
 
     // --- picking/pattern.ts, render.ts, voicing.ts ------------------------------------------
     'picking.help':
@@ -97,8 +94,6 @@ export const enTimed = {
     'picking.pattern.missing':
         'Write a pattern: a line such as p i m a p i m a, or pattern: travis, alternate bass or 1-2-3-4',
     'picking.chords.tooMany': 'At most {max} chords, found {found}',
-    'picking.tuning.unknown':
-        'Unknown tuning "{tuning}": use e.g. tuning: standard, drop d, open g or E2 A2 D3 G3 B3 E4',
     'picking.name': 'Picking pattern {written}, {time}, {subdivision}{over}',
     'picking.name.titled': '{title}: picking pattern {written}, {time}, {subdivision}{over}',
     'picking.name.over': ', over {chords}',

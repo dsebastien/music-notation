@@ -7,7 +7,7 @@
  */
 import { t } from '../i18n/translate.js'
 import { STANDARD_TUNING } from '../chord/guitar.js'
-import { parseTuning } from '../fretboard/tuning.js'
+import { parseTuning, unknownTuning } from '../fretboard/tuning.js'
 import { readChord } from '../theory/chord-name.js'
 import type { VoicingLookup } from '../voicings/index.js'
 import { strumVoicing } from './voicing.js'
@@ -461,7 +461,7 @@ export function playStrum(
             : typeof given === 'string'
               ? parseTuning(given)
               : [...given]
-    if (!tuning) throw new Error(t('strum.tuning.unknownGiven', { tuning: String(given) }))
+    if (!tuning) throw new Error(unknownTuning(String(given)))
     // The chord given here takes the place of the pattern's `chord:`.
     const chord = options.chord
     if (typeof chord === 'string' && !readChord(chord))

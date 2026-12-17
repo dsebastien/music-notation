@@ -9,7 +9,7 @@ import { t } from '../i18n/translate.js'
 import { shown } from '../theory/naming.js'
 import { svg, svgLabel, svgLine, svgRoot } from '../render/dom.js'
 import { STANDARD_TUNING } from '../chord/guitar.js'
-import { parseTuning } from '../fretboard/tuning.js'
+import { parseTuning, unknownTuning } from '../fretboard/tuning.js'
 import type { RenderOptions } from '../blocks/renderers.js'
 import { countOf } from '../strum/pattern.js'
 import { countedTempoOf } from '../strum/play.js'
@@ -204,8 +204,7 @@ export function renderPickingBlock(doc: Document, source: string, options: Rende
     // Read once for its tuning (up to 12 strings), then for the block's own strings.
     const first = parsePicking(source, 12)
     const tuning = first.tuning ? parseTuning(first.tuning) : null
-    if (first.tuning && !tuning)
-        throw new Error(t('picking.tuning.unknown', { tuning: first.tuning }))
+    if (first.tuning && !tuning) throw new Error(unknownTuning(first.tuning))
     if (tuning && tuning.length > 12) throw new Error(t('strum.tuning.tooManyStrings'))
     const pattern = parsePicking(source, tuning?.length ?? 6)
     const bpm = countedTempoOf(
