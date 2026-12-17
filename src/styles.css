@@ -445,16 +445,31 @@
 
 /* alphaTab's cursor (the bar that plays, the beat line) and the notes of the beat that sounds, in
    the player bar's accent color: alphaTab ships no style for them, so they didn't show. */
-.mn-tab .at-cursor-bar {
+.mn-tab .at-cursor-bar,
+.mn-tab .mn-tab-start-bar {
     background: color-mix(in srgb, var(--mn-accent) 12%, transparent);
 }
 
-.mn-tab .at-cursor-beat {
+.mn-tab .at-cursor-beat,
+.mn-tab .mn-tab-start-beat {
     background: var(--mn-accent);
 }
 
-.mn-tab .at-selection div {
+.mn-tab .at-selection div,
+.mn-tab .mn-tab-start-range {
     background: color-mix(in srgb, var(--mn-accent) 15%, transparent);
+}
+
+/* Where the first Play starts, marked before it (#182), as alphaTab's cursor and selection look
+   once it plays; where alphaTab puts them, over the music. */
+.mn-tab .mn-tab-start {
+    position: absolute;
+    z-index: 1000;
+    pointer-events: none;
+}
+
+.mn-tab .mn-tab-start > div {
+    position: absolute;
 }
 
 .mn-tab .at-highlight,
