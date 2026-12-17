@@ -141,6 +141,8 @@ export const frPlay = {
     'tab.mixer.mute': 'Couper le son de {name}',
     'tab.mixer.solo': '{name} en solo',
     'tab.mixer.along': 'Jouer par-dessus : couper {name}, entendre le reste du groupe',
+    'tab.mixer.alongBack': 'Arrêter de jouer par-dessus : {name} et le reste du groupe comme avant',
+    'tab.mixer.alongOff': 'Arrêter de jouer par-dessus : entendre à nouveau {name}',
     'tab.mixer.level': 'Volume de {name}',
     'tab.instrument.drums': 'Batterie',
     'tab.instrument.voice': 'Voix',

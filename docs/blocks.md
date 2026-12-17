@@ -1239,7 +1239,7 @@ A song with several tracks (a guitar, a bass, drums) has a **Tracks** button on 
 - **Show** (the eye): draws the track or not. One track stays drawn. The sound doesn't change, and the music goes on where it is.
 - **Mute** (the speaker): the track is silent. Its level keeps its value, so you get it back as it was.
 - **Solo** (the headphones): only the tracks in solo are heard.
-- **Play along** (the pick): this track is silent and every other one is heard. You play the part yourself, with the band.
+- **Play along** (the pick): this track is silent and every other one is heard. You play the part yourself, with the band. Press it again to get back the mutes and solos you had before. If you mute or solo a track by hand in between, the second press only brings this track back.
 - The level, 0 to 100 % of the track's own volume: a quieter drum track, for example.
 - A click on a track's name draws that track alone (a bass track draws as a 4-string tab). The other tracks still play.
 

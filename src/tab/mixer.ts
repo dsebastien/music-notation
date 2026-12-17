@@ -361,16 +361,33 @@ export function trackMixer(
     }
     /** Play along: this track alone muted, no solo, so every other one is heard. */
     const along = (i: number) => now.every((t, j) => t.muted === (j === i) && !t.solo)
+    /**
+     * The mix (each track's mute and solo) before Play along, which its second press gives back;
+     * kept from one track's Play along to another's, dropped by a mute or a solo by hand and by
+     * Reset (then the second press only unmutes the track).
+     */
+    let before: { muted: boolean; solo: boolean }[] | null = null
     const playAlong = (i: number) => {
-        if (along(i)) setMute(i, false, true)
-        else
+        if (along(i)) {
+            const mix = before
+            before = null
+            if (mix)
+                mix.forEach((m, j) => {
+                    setMute(j, m.muted, true)
+                    setSolo(j, m.solo, true)
+                })
+            else setMute(i, false, true)
+        } else {
+            before ??= now.map((t) => ({ muted: t.muted, solo: t.solo }))
             now.forEach((_, j) => {
                 setMute(j, j === i, true)
                 setSolo(j, false, true)
             })
+        }
         changedNow()
     }
     const reset = () => {
+        before = null
         const drawn = now.some((t, i) => t.shown !== own[i]!.shown)
         now.forEach((_, i) => {
             setMute(i, own[i]!.muted, true)
@@ -436,7 +453,10 @@ export function trackMixer(
                 tr('tab.mixer.mute', { name: t.name }),
                 'mute',
                 now[i]!.muted,
-                (on) => setMute(i, on)
+                (on) => {
+                    before = null
+                    setMute(i, on)
+                }
             )
             const solo = pressedButton(
                 doc,
@@ -444,7 +464,10 @@ export function trackMixer(
                 tr('tab.mixer.solo', { name: t.name }),
                 'solo',
                 now[i]!.solo,
-                (on) => setSolo(i, on)
+                (on) => {
+                    before = null
+                    setSolo(i, on)
+                }
             )
             const playAlongButton = iconButton(
                 doc,
@@ -484,7 +507,19 @@ export function trackMixer(
                 }
                 showPressed(mute, t.muted)
                 showPressed(solo, t.solo)
-                showPressed(playAlongButton, along(i))
+                // Pressed while it holds; the name says what the next press does.
+                const alongNow = along(i)
+                showPressed(playAlongButton, alongNow)
+                const alongLabel = tr(
+                    !alongNow
+                        ? 'tab.mixer.along'
+                        : before
+                          ? 'tab.mixer.alongBack'
+                          : 'tab.mixer.alongOff',
+                    { name: tracks[i]!.name }
+                )
+                playAlongButton.title = alongLabel
+                playAlongButton.setAttribute('aria-label', alongLabel)
                 level.show(percent(t.level))
                 row.classList.toggle('mn-mixer-silent', !heard(i))
             }

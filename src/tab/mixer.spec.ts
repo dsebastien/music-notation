@@ -284,7 +284,7 @@ describe('trackMixer (#96)', () => {
         expect(mixer.state().tracks[0]!.level).toBe(0.3)
     })
 
-    it('plays along: mutes the track, lets every other one be heard, and undoes it', () => {
+    it('plays along: mutes the track, lets every other one be heard, and a second press gives the mix before back', () => {
         const { api, calls } = standIn()
         const { control, mixer } = mixerOn(api)
         control(2, 'mn-mixer-mute').click()
@@ -292,22 +292,93 @@ describe('trackMixer (#96)', () => {
         start(api)
         calls.length = 0
         const along = control(0, 'mn-mixer-along')
+        const mix = () => mixer.state().tracks.map((t) => [t.muted, t.solo, t.heard])
+        const before = mix()
         expect(along.getAttribute('aria-pressed')).toBe('false')
+        expect(along.title).toBe('Play along: mute Lead guitar, hear the others')
         along.click()
-        expect(mixer.state().tracks.map((t) => [t.muted, t.solo, t.heard])).toEqual([
+        expect(mix()).toEqual([
             [true, false, false],
             [false, false, true],
             [false, false, true]
         ])
         expect(along.getAttribute('aria-pressed')).toBe('true')
+        // The title and the name say what the next press does.
+        expect(along.title).toBe('Stop playing along: Lead guitar and the others back as before')
+        expect(along.getAttribute('aria-label')).toBe(along.title)
         expect(control(0, 'mn-mixer-mute').getAttribute('aria-pressed')).toBe('true')
         expect(control(1, 'mn-mixer-solo').getAttribute('aria-pressed')).toBe('false')
         expect(calls).toContainEqual(['mute', [0], true])
         expect(calls).toContainEqual(['mute', [2], false])
         expect(calls).toContainEqual(['solo', [1], false])
+        calls.length = 0
         along.click()
-        expect(mixer.state().tracks[0]!.muted).toBe(false)
+        // The mutes and solos of before are back, and sent.
+        expect(mix()).toEqual(before)
+        expect(calls).toContainEqual(['mute', [0], false])
+        expect(calls).toContainEqual(['mute', [2], true])
+        expect(calls).toContainEqual(['solo', [1], true])
         expect(along.getAttribute('aria-pressed')).toBe('false')
+        expect(control(2, 'mn-mixer-mute').getAttribute('aria-pressed')).toBe('true')
+        expect(control(1, 'mn-mixer-solo').getAttribute('aria-pressed')).toBe('true')
+        expect(along.title).toBe('Play along: mute Lead guitar, hear the others')
+    })
+
+    it('keeps the mix before Play along from one track to another, and drops it at a change by hand', () => {
+        const { api } = standIn()
+        const { control, mixer } = mixerOn(api)
+        const mix = () => mixer.state().tracks.map((t) => [t.muted, t.solo])
+        control(2, 'mn-mixer-solo').click()
+        const before = mix()
+        // From the guitar's part to the bass's: the second press on the bass gives the first mix.
+        control(0, 'mn-mixer-along').click()
+        control(1, 'mn-mixer-along').click()
+        expect(mix()).toEqual([
+            [false, false],
+            [true, false],
+            [false, false]
+        ])
+        expect(control(0, 'mn-mixer-along').getAttribute('aria-pressed')).toBe('false')
+        control(1, 'mn-mixer-along').click()
+        expect(mix()).toEqual(before)
+        // A mute by hand in between drops the memory: the press then only gives the track back.
+        control(0, 'mn-mixer-along').click()
+        control(2, 'mn-mixer-mute').click()
+        control(2, 'mn-mixer-mute').click()
+        const along = control(0, 'mn-mixer-along')
+        expect(along.getAttribute('aria-pressed')).toBe('true')
+        expect(along.title).toBe('Stop playing along: hear Lead guitar again')
+        along.click()
+        expect(mix()).toEqual([
+            [false, false],
+            [false, false],
+            [false, false]
+        ])
+        expect(along.title).toBe('Play along: mute Lead guitar, hear the others')
+        // A solo by hand drops it too.
+        along.click()
+        control(1, 'mn-mixer-solo').click()
+        control(1, 'mn-mixer-solo').click()
+        expect(along.title).toBe('Stop playing along: hear Lead guitar again')
+        // So does Reset (the bass's Play along keeps a mix with the guitar muted, which Reset
+        // drops); a level, Show or a pick keep it.
+        control(1, 'mn-mixer-along').click()
+        mixer.reset()
+        control(0, 'mn-mixer-along').click()
+        const level = control(1, 'mn-play-field input')
+        level.value = '50'
+        level.dispatchEvent(new Event('input', { bubbles: true }))
+        control(2, 'mn-mixer-show').click()
+        control(1, 'mn-mixer-name').click()
+        expect(control(0, 'mn-mixer-along').title).toBe(
+            'Stop playing along: Lead guitar and the others back as before'
+        )
+        control(0, 'mn-mixer-along').click()
+        expect(mix()).toEqual([
+            [false, false],
+            [false, false],
+            [false, false]
+        ])
     })
 
     it('draws the tracks shown, keeps one drawn, and a name draws its track alone (the track picked)', () => {
@@ -478,6 +549,11 @@ describe('trackMixer (#96)', () => {
         ])
         expect(rows()[2]!.getAttribute('aria-label')).toBe('Drums, Batterie')
         expect(mixer.panel!.querySelector('.mn-mixer-reset')!.textContent).toBe('Réinitialiser')
+        const along = rows()[1]!.querySelector<HTMLButtonElement>('.mn-mixer-along')!
+        along.click()
+        expect(along.getAttribute('aria-label')).toBe(
+            'Arrêter de jouer par-dessus : Bass et le reste du groupe comme avant'
+        )
     })
 
     it('works in the document it is drawn in, and stops listening once closed or destroyed', () => {
