@@ -34,6 +34,7 @@ import { withAlphaTabWorker } from './worker.js'
 import { alphaTabFiles } from './folder.js'
 import { tempoAt, tempoControl, type TempoUnit } from './tempo.js'
 import { firstPlay, type FirstPlay } from './before-play.js'
+import { mixerProblems, trackMixer, type MixerState, type TrackMixer } from './mixer.js'
 import {
     instrumentSounds,
     soundsOfScore,
@@ -42,6 +43,7 @@ import {
 } from './instruments.js'
 
 export type AlphaTabModule = typeof AT
+export type { MixerState, MixerTrack } from './mixer.js'
 
 /** The alphaTab release these blocks are made for (Publish loads it from jsDelivr). */
 export const ALPHATAB_VERSION = '1.9.0'
@@ -246,6 +248,17 @@ export interface TabSource {
      * line (the app's default then).
      */
     names: boolean | null
+    /**
+     * `mute:` and `solo:` (#96): the tracks muted, and the tracks heard alone, when the block is
+     * drawn (numbers from 1, as `tracks:`); null without the line. The track mixer starts there.
+     */
+    mute: number[] | null
+    solo: number[] | null
+    /**
+     * Messages for lines the block is drawn without (a wrong `mute:` or `solo:`: they say what to
+     * write); shown above the music, which is drawn all the same.
+     */
+    notes: string[]
     /** The alphaTex itself. */
     tex: string
     /** Lines of the block before the alphaTex (settings, blank lines), for error positions. */
@@ -257,13 +270,23 @@ export interface TabSource {
     fromText: boolean
 }
 
-const SETTING = /^\s*(staves|file|tracks?|engine|layout|names)\s*:\s*(.*)$/i
+const SETTING = /^\s*(staves|file|tracks?|engine|layout|names|mute|solo)\s*:\s*(.*)$/i
+
+/** Track numbers from 1 (`2 3`, `2, 3`); null when the value isn't that. */
+function trackNumbers(value: string): number[] | null {
+    const numbers = value
+        .split(/[\s,]+/)
+        .filter(Boolean)
+        .map(Number)
+    return numbers.length && numbers.every((n) => Number.isInteger(n) && n >= 1) ? numbers : null
+}
 
 /**
- * A tab block's own settings (lines `staves:`, `file:`, `tracks:`, `engine:`, `layout:`, `names:` at the top, `//` comments
- * allowed among them), then its alphaTex, or a plain-text tab, converted (#71). ```tab blocks show
- * tablature, ```score blocks standard notation, unless `staves:` says otherwise. Throws a message
- * for the user.
+ * A tab block's own settings (lines `staves:`, `file:`, `tracks:`, `engine:`, `layout:`, `names:`,
+ * `mute:`, `solo:` at the top, `//` comments allowed among them), then its alphaTex, or a
+ * plain-text tab, converted (#71). ```tab blocks show tablature, ```score blocks standard
+ * notation, unless `staves:` says otherwise. Throws a message for the user; a wrong `mute:` or
+ * `solo:` only adds one to `notes` (the music is still worth reading).
  */
 export function parseTabSource(language: 'tab' | 'score', source: string): TabSource {
     const lines = source.split(/\r?\n/)
@@ -275,6 +298,9 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
         engine: null,
         layout: 'page',
         names: null,
+        mute: null,
+        solo: null,
+        notes: [],
         tex: '',
         texLine: 0,
         fromText: false
@@ -317,14 +343,15 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
             const names = namesOf(value)
             if (names === null) throw new Error(t('tab.source.names', { value }))
             out.names = names
+        } else if (key === 'mute' || key === 'solo') {
+            const tracks = trackNumbers(value)
+            if (!tracks) {
+                out[key] = null
+                out.notes.push(t('tab.source.trackList', { key, example: '2 3', value }))
+            } else out[key] = tracks
         } else {
-            const tracks = value
-                .split(/[\s,]+/)
-                .filter(Boolean)
-                .map(Number)
-            if (!tracks.length || tracks.some((t) => !Number.isInteger(t) || t < 1)) {
-                throw new Error(t('tab.source.tracks', { value }))
-            }
+            const tracks = trackNumbers(value)
+            if (!tracks) throw new Error(t('tab.source.tracks', { value }))
             out.tracks = tracks
         }
     }
@@ -580,6 +607,13 @@ export interface TabResult {
      * `destroy`, or when the block is hidden.
      */
     focusSettings(): boolean
+    /**
+     * The track mixer (#96), read only (a copy): each track of the score (its name, instrument,
+     * whether it is drawn, muted, solo, heard, and its level) and the track picked (a click on its
+     * name in the mixer, else the first one drawn). For a score of one track too, which has no
+     * Tracks button. Null before the bar is drawn, without a bar, and after `destroy`.
+     */
+    mixer(): MixerState | null
     destroy(): void
 }
 
@@ -934,6 +968,8 @@ export function renderTab(
     let unbar = (): void => {}
     /** The bar's Settings panel, once the bar is drawn and until destroy (#201). */
     let panelOf: SettingsPanel | null = null
+    /** The track mixer (#96), once the bar is drawn and until destroy. */
+    let mixerOf: TrackMixer | null = null
     let gone = false
     let settled = false
     let settle: (result: { ok: boolean; error: string | null } & TabErrorPlace) => void = () => {}
@@ -970,6 +1006,15 @@ export function renderTab(
             if (!at?.AlphaTabApi) throw new Error("alphaTab isn't loaded")
             const surface = html(doc, 'div', 'mn-tab-surface')
             el.appendChild(surface)
+            // Lines the block is drawn without (a wrong `mute:`, #96): said above the music.
+            const say = (messages: readonly string[]) => {
+                for (const message of messages)
+                    el.insertBefore(
+                        html(doc, 'div', 'mn-error-message mn-tab-message', message),
+                        surface
+                    )
+            }
+            say(parsed.notes)
             // One line that scrolls sideways in its own area (#97).
             const line = parsed.layout === 'line'
             el.classList.toggle('mn-tab-line', line)
@@ -1063,6 +1108,9 @@ export function renderTab(
             current.renderFinished.on(() =>
                 withLanguage(lang, () => {
                     if (settled || gone) return
+                    // Track numbers the score doesn't have (#96): said, and left out.
+                    const count = current.score?.tracks.length
+                    if (count) say(mixerProblems(parsed, count, tr))
                     if (options.player !== false) {
                         const wish = parsed.engine ?? engineOf(options.engine)
                         if (parsed.engine) el.setAttribute('data-mn-engine', parsed.engine)
@@ -1090,6 +1138,17 @@ export function renderTab(
                         const settings = settingsPanel(doc, tr, 'mn-tab-settings')
                         bar.bar.append(settings.button, settings.panel)
                         panelOf = settings
+                        // The track mixer (#96), in a module of its own: its button after the
+                        // metronome (on a touch screen's first line, which has room for it), its
+                        // panel after the Settings panel. None for a score of one track.
+                        const mixer = trackMixer(doc, current, tr, parsed)
+                        mixerOf = mixer
+                        if (mixer.button && mixer.panel) {
+                            const click = bar.bar.querySelector('.mn-tab-click')
+                            if (click) click.after(mixer.button)
+                            else settings.button.before(mixer.button)
+                            settings.panel.after(mixer.panel)
+                        }
                         // Drums and piano have one view only: no control then.
                         if (options.views !== false && tablature) {
                             const views = viewControl(
@@ -1229,7 +1288,9 @@ export function renderTab(
                             const off = unbar
                             unbar = () => {
                                 panelOf = null
+                                mixerOf = null
                                 settings.destroy()
+                                mixer.destroy()
                                 follow.destroy()
                                 off()
                             }
@@ -1274,6 +1335,7 @@ export function renderTab(
                                             // the browser's full screen: the page hears no key).
                                             // It closes; the focus goes where full screen puts it.
                                             settings.close(false)
+                                            mixer.close(false)
                                         }
                                         // The Follow row and the mark show the page's state
                                         // again (a scroll by hand there left nothing to tell).
@@ -1381,6 +1443,7 @@ export function renderTab(
             button.focus({ preventScroll: true })
             return button.ownerDocument.activeElement === button
         },
+        mixer: () => (gone ? null : (mixerOf?.state() ?? null)),
         destroy() {
             gone = true
             unbar()

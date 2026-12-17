@@ -17,6 +17,7 @@ import {
 } from './index.js'
 import { textTabToAlphaTex } from '../convert/text-tab.js'
 import { chordSheetToChordPro } from '../convert/chord-sheet.js'
+import { withLanguage } from '../i18n/translate.js'
 
 describe('parseTabSource', () => {
     it('reads the settings on top, then the alphaTex', () => {
@@ -28,6 +29,9 @@ describe('parseTabSource', () => {
             engine: null,
             layout: 'page',
             names: null,
+            mute: null,
+            solo: null,
+            notes: [],
             tex: ':4 3.3 0.2',
             texLine: 0,
             fromText: false
@@ -56,6 +60,22 @@ describe('parseTabSource', () => {
         })
         // alphaTex stays as written.
         expect(parseTabSource('tab', ':4 0.6 2.5 | 3.4').fromText).toBe(false)
+    })
+
+    it('reads mute: and solo: for the track mixer (#96), and keeps the music for a wrong one', () => {
+        const parsed = parseTabSource('tab', 'Mute: 2, 3\nsolo: 1\n:4 3.3')
+        expect(parsed).toMatchObject({ mute: [2, 3], solo: [1], notes: [], tex: ':4 3.3' })
+        // The last line wins, as for every setting.
+        expect(parseTabSource('tab', 'mute: 1\nmute: 2\n:4 3.3').mute).toEqual([2])
+        const wrong = parseTabSource('tab', 'mute: bass\nsolo: 0\n:4 3.3')
+        expect(wrong).toMatchObject({ mute: null, solo: null, tex: ':4 3.3' })
+        expect(wrong.notes).toEqual([
+            'mute: use track numbers from 1, such as 2 3, got "bass"',
+            'solo: use track numbers from 1, such as 2 3, got "0"'
+        ])
+        expect(withLanguage('fr', () => parseTabSource('tab', 'solo: x\n:4 3.3')).notes).toEqual([
+            'solo: utilisez des numéros de piste à partir de 1, comme 2 3, reçu « x »'
+        ])
     })
 
     it('says what to write', () => {
@@ -1701,6 +1721,199 @@ describe('renderTab, the settings panel (#185)', () => {
         expect(rows).toEqual(['Vue', 'Noms des notes', 'Suivre la musique', 'Décompte'])
         expect(block.view('both').textContent).toBe('Les deux')
         expect(block.panel.querySelector('.mn-settings-reset')?.textContent).toBe('Réinitialiser')
+        block.done()
+    })
+})
+
+describe('renderTab, the track mixer (#96)', () => {
+    const assets = {
+        scriptFile: null,
+        font: 'data:font/woff2;base64,',
+        soundFont: new Uint8Array()
+    }
+    /** Three tracks: a guitar, a bass and drums. */
+    const BAND = [
+        '\\track "Lead guitar"',
+        '\\instrument electricguitarclean',
+        ':4 12.1 15.1 12.2 15.2',
+        '\\track "Bass"',
+        '\\instrument electricbassfinger',
+        '\\staff {tabs}',
+        '\\tuning (G2 D2 A1 E1)',
+        ':4 0.4 0.4 0.4 0.4',
+        '\\track "Drums"',
+        '\\instrument percussion',
+        '\\articulation defaults',
+        ':4 KickHit SnareHit KickHit SnareHit'
+    ].join('\n')
+    type Made = {
+        player: unknown
+        playerReady: { fire(): void }
+        settings: { player: Record<string, unknown> }
+        score: alphaTab.model.Score | null
+        tracks: alphaTab.model.Track[]
+        calls: unknown[][]
+        loads: number
+        updates: number
+    }
+    /** A fake alphaTab with the mixer's calls, written down, and what would load sounds. */
+    async function draw(source: string, options: Partial<Parameters<typeof renderTab>[3]> = {}) {
+        const mod = fakeAlphaTab()
+        ;(mod as unknown as { synth: unknown }).synth = { PlayerState: { Paused: 0, Playing: 1 } }
+        const made: Made[] = []
+        const Base = mod.AlphaTabApi as unknown as new (...args: unknown[]) => Made
+        ;(mod as { AlphaTabApi: unknown }).AlphaTabApi = class extends Base {
+            override calls: unknown[][] = []
+            override loads = 0
+            override updates = 0
+            override tracks: alphaTab.model.Track[] = []
+            constructor(...args: unknown[]) {
+                super(...args)
+                made.push(this)
+            }
+            show(score: alphaTab.model.Score | null, tracks?: number[] | 'all') {
+                if (score)
+                    this.tracks = score.tracks.filter(
+                        (t) => !Array.isArray(tracks) || tracks.includes(t.index)
+                    )
+                ;(Base.prototype as unknown as { show: (...a: unknown[]) => void }).show.call(
+                    this,
+                    score,
+                    tracks
+                )
+            }
+            updateSettings() {
+                this.updates++
+            }
+            loadSoundFont() {
+                this.loads++
+            }
+            changeTrackMute(list: alphaTab.model.Track[], on: boolean) {
+                this.calls.push(['mute', list.map((t) => t.index), on])
+            }
+            changeTrackSolo(list: alphaTab.model.Track[], on: boolean) {
+                this.calls.push(['solo', list.map((t) => t.index), on])
+            }
+            changeTrackVolume(list: alphaTab.model.Track[], v: number) {
+                this.calls.push(['volume', list.map((t) => t.index), v])
+            }
+            renderTracks(list: alphaTab.model.Track[]) {
+                this.calls.push(['render', list.map((t) => t.index)])
+                this.tracks = list
+            }
+        }
+        const h = document.createElement('div')
+        document.body.appendChild(h)
+        const result = renderTab('tab', source, h, { alphaTab: mod, assets, ...options })
+        const drawn = await result.ready
+        const q = <E extends Element>(selector: string) => h.querySelector<E>(selector)
+        const done = () => {
+            result.destroy()
+            h.remove()
+        }
+        return { h, result, drawn, api: made[0]!, q, done }
+    }
+
+    it('has no Tracks button for one track, and the app still reads the track picked', async () => {
+        const block = await draw(':4 3.3 0.2')
+        expect(block.q('.mn-tab-tracks')).toBeNull()
+        expect(block.result.mixer()).toMatchObject({ picked: 0, tracks: [{ shown: true }] })
+        block.done()
+    })
+
+    it('puts the Tracks button after the metronome and its panel after the Settings panel', async () => {
+        const block = await draw(BAND)
+        const button = block.q<HTMLButtonElement>('.mn-tab-bar .mn-tab-tracks')!
+        expect(button.previousElementSibling?.classList.contains('mn-tab-click')).toBe(true)
+        expect(button.getAttribute('aria-label')).toBe('Tracks')
+        const panel = block.q<HTMLElement>('.mn-tab-bar .mn-mixer-panel')!
+        expect(panel.previousElementSibling?.classList.contains('mn-settings-panel')).toBe(true)
+        expect(panel.querySelectorAll('.mn-mixer-row')).toHaveLength(3)
+        const state = block.result.mixer()!
+        expect(state.tracks.map((t) => [t.name, t.instrument, t.percussion])).toEqual([
+            ['Lead guitar', 'Electric guitar, clean', false],
+            ['Bass', 'Electric bass, finger', false],
+            ['Drums', 'Drums', true]
+        ])
+        // A copy: changing it changes nothing.
+        state.tracks[0]!.muted = true
+        expect(block.result.mixer()!.tracks[0]!.muted).toBe(false)
+        block.done()
+        expect(block.result.mixer()).toBeNull()
+    })
+
+    it('loads nothing for a mute, a solo, a level or a Show before the first Play, and applies them as it starts', async () => {
+        const block = await draw(`mute: 2\n${BAND}`)
+        const { api, q } = block
+        const row = (i: number) => q<HTMLElement>(`.mn-mixer-row:nth-child(${i + 1})`)!
+        q<HTMLButtonElement>('.mn-tab-tracks')!.click()
+        row(0).querySelector<HTMLButtonElement>('.mn-mixer-solo')!.click()
+        const level = row(2).querySelector<HTMLInputElement>('input')!
+        level.value = '25'
+        level.dispatchEvent(new Event('input', { bubbles: true }))
+        row(1).querySelector<HTMLButtonElement>('.mn-mixer-show')!.click()
+        // Show draws again (the drawing only), and nothing else reached alphaTab.
+        expect(api.calls).toEqual([['render', [0, 2]]])
+        // The player is still off: nothing to load, nothing made.
+        expect(api.settings.player['playerMode']).not.toBe(2)
+        expect(api.updates).toBe(0)
+        expect(api.loads).toBe(0)
+        expect(block.result.mixer()!.tracks.map((t) => [t.muted, t.solo, t.level])).toEqual([
+            [false, true, 1],
+            [true, false, 1],
+            [false, false, 0.25]
+        ])
+        api.calls.length = 0
+        q<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
+        api.player = {}
+        api.playerReady.fire()
+        await new Promise((r) => setTimeout(r, 0))
+        expect(api.calls).toContainEqual(['mute', [1], true])
+        expect(api.calls).toContainEqual(['solo', [0], true])
+        expect(api.calls.find((c) => c[0] === 'volume' && (c[1] as number[])[0] === 2)).toEqual([
+            'volume',
+            [2],
+            0.25 * (15 / 16)
+        ])
+        block.done()
+    })
+
+    it('keeps the score with a message for a wrong mute: or solo: line', async () => {
+        const block = await draw(`mute: two\nsolo: 7\n${BAND}`)
+        expect(block.drawn.ok).toBe(true)
+        expect(block.q('.mn-tab-surface')).not.toBeNull()
+        expect(block.q('.mn-tab-bar')).not.toBeNull()
+        const messages = [...block.h.querySelectorAll('.mn-tab-message')].map((m) => m.textContent)
+        expect(messages).toEqual([
+            'mute: use track numbers from 1, such as 2 3, got "two"',
+            'solo: this score has tracks 1 to 3, got "7"'
+        ])
+        // The wrong values are left out.
+        expect(block.result.mixer()!.tracks.some((t) => t.muted || t.solo)).toBe(false)
+        block.done()
+    })
+
+    it('closes its panel when full screen ends, and leaves Space to its button there', async () => {
+        const block = await draw(BAND)
+        const button = block.q<HTMLButtonElement>('.mn-tab-tracks')!
+        const panel = block.q<HTMLElement>('.mn-mixer-panel')!
+        const full = block.q<HTMLButtonElement>('.mn-tab-bar .mn-tab-full')!
+        full.click()
+        button.focus()
+        const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+        button.dispatchEvent(space)
+        expect(space.defaultPrevented).toBe(false)
+        button.click()
+        expect(panel.hidden).toBe(false)
+        full.click()
+        expect(panel.hidden).toBe(true)
+        block.done()
+    })
+
+    it('names the tracks in French in a French block', async () => {
+        const block = await draw(BAND, { language: 'fr' })
+        expect(block.q('.mn-tab-tracks')!.getAttribute('aria-label')).toBe('Pistes')
+        expect(block.result.mixer()!.tracks[1]!.instrument).toBe('Basse électrique, aux doigts')
         block.done()
     })
 })

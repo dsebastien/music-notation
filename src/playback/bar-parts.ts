@@ -30,7 +30,17 @@ export const ICONS = {
         'M1.5 4.5h3.5M9 4.5h5.5M1.5 11.5h7.5M13 11.5h1.5M7 2.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4M11 9.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4',
     exit: 'M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5',
     /** Three quarters of a circle that turns: the sounds load (#183). */
-    busy: 'M8 2.5a5.5 5.5 0 1 1-5.5 5.5'
+    busy: 'M8 2.5a5.5 5.5 0 1 1-5.5 5.5',
+    /** Three faders: the track mixer of a tab (#96). */
+    tracks: 'M4 2v12M8 2v12M12 2v12M2.5 10.5h3M6.5 5h3M10.5 8h3',
+    /** An eye: a track drawn (#96). */
+    eye: 'M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 1 0 0-3.6',
+    /** A speaker with a cross: a track muted (#96). */
+    mute: 'M2 6h2.5L8 3v10L4.5 10H2zM10.5 6l4 4M14.5 6l-4 4',
+    /** Headphones: a track alone (solo, #96). */
+    solo: 'M3 10.5V8a5 5 0 0 1 10 0v2.5M2 10h3v4H2zM11 10h3v4h-3z',
+    /** A guitar pick: you play this part, the others play along (#96). */
+    along: 'M8 14.5C5 11.3 3 7.8 3 5.2 3 3 5.2 2 8 2s5 1 5 3.2c0 2.6-2 6.1-5 9.3z'
 } as const
 
 export type IconName = keyof typeof ICONS
@@ -46,7 +56,12 @@ const STROKED = new Set<IconName>([
     'follow',
     'names',
     'busy',
-    'settings'
+    'settings',
+    'tracks',
+    'eye',
+    'mute',
+    'solo',
+    'along'
 ])
 
 export function icon(doc: Document, name: IconName): SVGElement {
@@ -105,7 +120,16 @@ export function iconButton(
     return button
 }
 
-/** A button that stays pressed (loop, count-in, click); `set` hears each change. */
+/** Shows a pressed button's state (`aria-pressed` and `mn-on`), also when set from outside. */
+export function showPressed(button: HTMLElement, on: boolean): void {
+    button.setAttribute('aria-pressed', String(on))
+    button.classList.toggle('mn-on', on)
+}
+
+/**
+ * A button that stays pressed (loop, count-in, click); `set` hears each change. A click turns the
+ * state shown over, so a state set from outside with `showPressed` (a mixer's Reset) holds.
+ */
 export function pressedButton(
     doc: Document,
     cls: string,
@@ -115,16 +139,12 @@ export function pressedButton(
     set: (on: boolean) => void
 ): HTMLButtonElement {
     const button = iconButton(doc, cls, label, name)
-    const show = () => {
-        button.setAttribute('aria-pressed', String(on))
-        button.classList.toggle('mn-on', on)
-    }
     button.addEventListener('click', () => {
-        on = !on
-        set(on)
-        show()
+        const next = button.getAttribute('aria-pressed') !== 'true'
+        set(next)
+        showPressed(button, next)
     })
-    show()
+    showPressed(button, on)
     return button
 }
 
