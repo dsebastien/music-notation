@@ -42,7 +42,7 @@ title: A (open)</code></pre></div>
 | `fingers`           | One per string: `1`–`4`, `T` (thumb); `0` or `x` = none. The same finger on the same fret draws a barre, with its finger number once. Frets written without fingers still show a full barre (F `133211`).                                                                                                                                                          |
 | `voicing`           | With only a symbol, the n-th voicing from the built-in database (1 = the most common: the shape a teacher would show first, with the root in the bass). A chord the database doesn't have gets the 4 easiest voicings the library finds from its notes, as in [all the ways to play a chord](#all-the-ways-to-play-a-chord).                                       |
 | `position`          | The first fret shown; at most the lowest fretted note. Computed when absent.                                                                                                                                                                                                                                                                                       |
-| `tuning`            | For other tunings or instruments: `Drop D`, `Drop C`, `Drop B`, `Drop A`, `Double Drop D`, `DADGAD`, `open C`, `open A`, `whole step down`, `C6` (or `Modal C6`), `E2 A2 D3 G3`, `ukulele`…                                                                                                                                                                        |
+| `tuning`            | For other tunings or instruments: a name such as `Drop D`, `DADGAD`, `open G`, `whole step down`, `7 strings` or `ukulele` (see [tunings](#tunings)), or notes: `E2 A2 D3 G3`…                                                                                                                                                                                     |
 | `instrument`        | `piano` draws a keyboard.                                                                                                                                                                                                                                                                                                                                          |
 | `pitches`           | Piano: `A3 C#4 E4`, or `A C# E` (stacked upwards from middle C).                                                                                                                                                                                                                                                                                                   |
 | `fingering`         | Piano: one finger per key, low to high: `5-3-1`. Shown on the keys (`labels: notes` shows note names instead).                                                                                                                                                                                                                                                     |
@@ -431,23 +431,23 @@ labels: intervals
 frets: 5-8
 labels: intervals</code></pre></div>
 
-| Key                                          | Meaning                                                                                                                                                                                                                                                     |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scale`, `chord`, `notes`, `root`            | As for keyboards.                                                                                                                                                                                                                                           |
-| `frets`                                      | Frets shown: `5-8`. `0-12` by default; from `0`, open strings are shown left of the nut.                                                                                                                                                                    |
-| `strings`                                    | Only the notes on these strings (1 = the highest): `1-3` shows triads on the top strings.                                                                                                                                                                   |
-| `tuning`                                     | `standard` (default), `Drop D`, `Drop C`, `Drop B`, `Drop A`, `Double Drop D`, `DADGAD`, `open G`, `open D`, `open E`, `open C`, `open A`, `half step down`, `whole step down`, `C6` (or `Modal C6`), `bass`, `ukulele`, or notes: `DADGAD`, `E1 A1 D2 G2`. |
-| `labels`                                     | `notes` (default), `degrees`, `intervals`, `none`.                                                                                                                                                                                                          |
-| `title`                                      | The title shown above.                                                                                                                                                                                                                                      |
-| `orientation`                                | `horizontal` (default, the high string on top, as in tabs) or `vertical` (the nut on top, as a chord diagram).                                                                                                                                              |
-| `hand`                                       | `left` mirrors the neck for left-handed players.                                                                                                                                                                                                            |
-| `position`, `shape`, `numbering`             | One position of a scale instead of every note. See [scales and modes](#scales-and-modes).                                                                                                                                                                   |
-| `highlight`, `compare`, `modes`, `positions` | See [scales and modes](#scales-and-modes).                                                                                                                                                                                                                  |
-| `caption`                                    | `formula`, as for keyboards.                                                                                                                                                                                                                                |
-| `root-mark`                                  | `shape`: the root's dots are squares.                                                                                                                                                                                                                       |
-| `capo`, `frets-from`                         | A capo; `frets` and positions count from it. See [capo](#capo).                                                                                                                                                                                             |
-| `arpeggio`                                   | A chord's notes, labeled with intervals; with `position` or `positions`, its CAGED shapes. See [arpeggios](#arpeggios).                                                                                                                                     |
-| `exercise`, `rhythm`, `tempo`                | With one position: the run as a tab under the diagram. See [tab exercises](#tab-exercises).                                                                                                                                                                 |
+| Key                                          | Meaning                                                                                                                                                                                                               |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scale`, `chord`, `notes`, `root`            | As for keyboards.                                                                                                                                                                                                     |
+| `frets`                                      | Frets shown: `5-8`. `0-12` by default; from `0`, open strings are shown left of the nut.                                                                                                                              |
+| `strings`                                    | Only the notes on these strings (1 = the highest): `1-3` shows triads on the top strings.                                                                                                                             |
+| `tuning`                                     | `standard` (default), a name such as `Drop D`, `open G`, `DADGAD`, `half step down`, `7 strings`, `bass` or `ukulele` (see [tunings](#tunings)), or notes: `DADGAD`, `E1 A1 D2 G2`. Alone, it draws the open strings. |
+| `labels`                                     | `notes` (default), `degrees`, `intervals`, `none`.                                                                                                                                                                    |
+| `title`                                      | The title shown above.                                                                                                                                                                                                |
+| `orientation`                                | `horizontal` (default, the high string on top, as in tabs) or `vertical` (the nut on top, as a chord diagram).                                                                                                        |
+| `hand`                                       | `left` mirrors the neck for left-handed players.                                                                                                                                                                      |
+| `position`, `shape`, `numbering`             | One position of a scale instead of every note. See [scales and modes](#scales-and-modes).                                                                                                                             |
+| `highlight`, `compare`, `modes`, `positions` | See [scales and modes](#scales-and-modes).                                                                                                                                                                            |
+| `caption`                                    | `formula`, as for keyboards; `tuning`: what to change from standard tuning (see [tunings](#tunings)); `formula, tuning` both.                                                                                         |
+| `root-mark`                                  | `shape`: the root's dots are squares.                                                                                                                                                                                 |
+| `capo`, `frets-from`                         | A capo; `frets` and positions count from it. See [capo](#capo).                                                                                                                                                       |
+| `arpeggio`                                   | A chord's notes, labeled with intervals; with `position` or `positions`, its CAGED shapes. See [arpeggios](#arpeggios).                                                                                               |
+| `exercise`, `rhythm`, `tempo`                | With one position: the run as a tab under the diagram. See [tab exercises](#tab-exercises).                                                                                                                           |
 
 **A root for a list.** A list of notes has no root, so `labels: intervals` and `labels: degrees` show note names. Add `root:` and each note shows its interval from that root; with `degrees`, you get the interval's number (1, 3, 5). The root doesn't have to be in the list, and when it is, it gets the root color. Keyboards work the same way. Scales and chords already have a root, so `root:` is only for lists: in a `chord` block, it's an error that says so.
 
@@ -464,6 +464,364 @@ labels: intervals
 root: C
 frets: 0-5
 labels: intervals</code></pre></div>
+
+### Tunings
+
+`tuning:` takes a name from the table below, or the open strings, lowest first, with octaves (`D2 A2 D3 G3 B3 E4`) or letters only (`DADGBE`). A name reads in any case, with or without spaces and hyphens (`Drop-D`, `dropd`), with a sharp or a flat written `#`, `♯`, `b` or `♭`, and with either name of the note: `drop Db` is `Drop C#`, `D# standard` is `Eb standard`. The French names work in every block, and the other names in the table too. A name that doesn't read gets the nearest names in the message: "Unknown tuning "opne d". Did you mean Open D?"
+
+A fretboard with only a tuning draws its open strings, titled with the tuning's name. Written as notes, the tuning gets its name from them: `C2 G2 D3 A3 E4 G4` is New standard. With playback on, the strings play one after the other from the lowest, a reference to tune by ear. `caption: tuning` says what to change from standard tuning (from the instrument's own standard on 7 or 8 strings, a bass or a ukulele):
+
+````markdown
+```fretboard
+tuning: C2 G2 D3 A3 E4 G4
+caption: tuning
+```
+````
+
+<div class="mn-live" markdown="0"><pre><code class="language-fretboard">tuning: C2 G2 D3 A3 E4 G4
+caption: tuning</code></pre></div>
+
+`caption: tuning` also works on a fretboard with notes, and with the formula: `caption: formula, tuning`. `frets` and `capo` work as on any fretboard; `frets: 0-4` by default.
+
+Every named tuning, with its notes: each one was checked against two tuning references or more.
+
+| Name                | Family   | Open strings, lowest first | Other names                                                            | French name                |
+| ------------------- | -------- | -------------------------- | ---------------------------------------------------------------------- | -------------------------- |
+| `Standard`          | Standard | E2 A2 D3 G3 B3 E4          | `E standard`                                                           | `Standard`                 |
+| `7-string standard` | Standard | B1 E2 A2 D3 G3 B3 E4       | `7 strings`, `7-string`, `seven-string`, `seven strings`               | `7 cordes standard`        |
+| `8-string standard` | Standard | F#1 B1 E2 A2 D3 G3 B3 E4   | `8 strings`, `8-string`, `eight-string`, `eight strings`               | `8 cordes standard`        |
+| `Bass`              | Standard | E1 A1 D2 G2                | `bass guitar`, `4-string bass`                                         | `Basse`                    |
+| `Ukulele`           | Standard | G4 C4 E4 A4                | `uke`                                                                  | `Ukulélé`                  |
+| `Baritone ukulele`  | Standard | D3 G3 B3 E4                | `baritone uke`                                                         | `Ukulélé baryton`          |
+| `Half step down`    | Lowered  | Eb2 Ab2 Db3 Gb3 Bb3 Eb4    | `Eb standard`, `E flat standard`, `half-step down`, `down a half step` | `Un demi-ton plus bas`     |
+| `Whole step down`   | Lowered  | D2 G2 C3 F3 A3 D4          | `D standard`, `whole-step down`, `full step down`, `down a whole step` | `Un ton plus bas`          |
+| `C# standard`       | Lowered  | C#2 F#2 B2 E3 G#3 C#4      |                                                                        | `Do# standard`             |
+| `C standard`        | Lowered  | C2 F2 Bb2 Eb3 G3 C4        |                                                                        | `Do standard`              |
+| `B standard`        | Lowered  | B1 E2 A2 D3 F#3 B3         | `baritone`, `baritone B`                                               | `Si standard`              |
+| `A standard`        | Lowered  | A1 D2 G2 C3 E3 A3          | `baritone A`                                                           | `La standard`              |
+| `Drop D`            | Drop     | D2 A2 D3 G3 B3 E4          | `dropped D`                                                            | `Drop D`                   |
+| `Drop C#`           | Drop     | C#2 G#2 C#3 F#3 A#3 D#4    |                                                                        | `Drop C#`                  |
+| `Drop C`            | Drop     | C2 G2 C3 F3 A3 D4          | `dropped C`                                                            | `Drop C`                   |
+| `Drop B`            | Drop     | B1 F#2 B2 E3 G#3 C#4       | `dropped B`                                                            | `Drop B`                   |
+| `Drop Bb`           | Drop     | Bb1 F2 Bb2 Eb3 G3 C4       |                                                                        | `Drop Bb`                  |
+| `Drop A`            | Drop     | A1 E2 A2 D3 F#3 B3         | `dropped A`                                                            | `Drop A`                   |
+| `Drop Eb`           | Drop     | Eb2 Bb2 Eb3 Ab3 C4 F4      |                                                                        | `Drop Eb`                  |
+| `Double drop D`     | Drop     | D2 A2 D3 G3 B3 D4          | `double dropped D`                                                     | `Double drop D`            |
+| `Double drop C`     | Drop     | C2 G2 C3 F3 A3 C4          |                                                                        | `Double drop C`            |
+| `Double drop B`     | Drop     | B1 F#2 B2 E3 G#3 B3        |                                                                        | `Double drop B`            |
+| `Double drop A`     | Drop     | A1 E2 A2 D3 F#3 A3         |                                                                        | `Double drop A`            |
+| `Open G`            | Open     | D2 G2 D3 G3 B3 D4          |                                                                        | `Open de sol`              |
+| `Open D`            | Open     | D2 A2 D3 F#3 A3 D4         | `Vestapol`                                                             | `Open de ré`               |
+| `Open E`            | Open     | E2 B2 E3 G#3 B3 E4         |                                                                        | `Open de mi`               |
+| `Open C`            | Open     | C2 G2 C3 G3 C4 E4          |                                                                        | `Open de do`               |
+| `Open A`            | Open     | E2 A2 E3 A3 C#4 E4         | `slide open A`                                                         | `Open de la`               |
+| `Open A, low third` | Open     | E2 A2 C#3 E3 A3 E4         |                                                                        | `Open de la, tierce grave` |
+| `Open F`            | Open     | F2 A2 C3 F3 C4 F4          |                                                                        | `Open de fa`               |
+| `Open F, low C`     | Open     | C2 F2 C3 F3 A3 C4          |                                                                        | `Open de fa, do grave`     |
+| `Open C#`           | Open     | C#2 G#2 C#3 F3 G#3 C#4     |                                                                        | `Open de do#`              |
+| `Open Eb`           | Open     | Eb2 Bb2 Eb3 G3 Bb3 Eb4     |                                                                        | `Open de mib`              |
+| `Open D5`           | Open     | D2 A2 D3 D3 A3 D4          | `Papa-Papa`                                                            | `Open de ré5`              |
+| `Open E minor`      | Open     | E2 B2 E3 G3 B3 E4          | `open Em`, `cross-note E`                                              | `Open de mi mineur`        |
+| `Open D minor`      | Open     | D2 A2 D3 F3 A3 D4          | `open Dm`, `cross-note D`                                              | `Open de ré mineur`        |
+| `Open G minor`      | Open     | D2 G2 D3 G3 Bb3 D4         | `open Gm`, `cross-note G`                                              | `Open de sol mineur`       |
+| `Open A minor`      | Open     | E2 A2 E3 A3 C4 E4          | `open Am`, `cross-note A`                                              | `Open de la mineur`        |
+| `Open F minor`      | Open     | F2 C3 F3 Ab3 C4 F4         | `open Fm`                                                              | `Open de fa mineur`        |
+| `DADGAD`            | Modal    | D2 A2 D3 G3 A3 D4          | `Dsus4`, `open Dsus4`, `D modal`, `Celtic`                             | `DADGAD`                   |
+| `Gsus4`             | Modal    | D2 G2 D3 G3 C4 D4          | `open Gsus4`, `sawmill`                                                | `Gsus4`                    |
+| `Open Csus2`        | Modal    | C2 G2 C3 G3 C4 D4          | `Csus2`                                                                | `Open Csus2`               |
+| `Open Dsus2`        | Modal    | D2 A2 D3 E3 A3 D4          | `Dsus2`                                                                | `Open Dsus2`               |
+| `Open Esus2`        | Modal    | E2 B2 E3 F#3 B3 E4         | `Esus2`                                                                | `Open Esus2`               |
+| `C6`                | Modal    | C2 A2 C3 G3 C4 E4          | `modal C6`, `open C6`                                                  | `C6`                       |
+| `All fourths`       | Regular  | E2 A2 D3 G3 C4 F4          | `fourths`, `perfect fourths`                                           | `Accordage en quartes`     |
+| `Major thirds`      | Regular  | E2 G#2 C3 E3 G#3 C4        | `all major thirds`                                                     | `Tierces majeures`         |
+| `Minor thirds`      | Regular  | C2 Eb2 Gb2 A2 C3 Eb3       | `all minor thirds`                                                     | `Tierces mineures`         |
+| `New standard`      | Regular  | C2 G2 D3 A3 E4 G4          | `new standard tuning`, `NST`                                           | `New standard`             |
+| `Nashville`         | Other    | E3 A3 D4 G4 B3 E4          | `high strung`, `high-strung`                                           | `Accordage Nashville`      |
+
+Where players give a name two meanings, the table keeps the more common one:
+
+1. **Open A.** The library's `Open A` is E A E A C# E, open G a whole step up, as slide players tune it; it was the library's open A before, and stays. Many references call E A C# E A E open A: here it is `Open A, low third`.
+2. **Open F.** Most references give F A C F C F (`Open F`). Others give C F C F A C, which needs no lighter strings, as the more common one: here it is `Open F, low C`. A few write F on top of that one (C F C F A F).
+3. **Drop Eb.** References mean drop D a half step higher: Eb Bb Eb Ab C F. Db Ab Db Gb Bb Eb, drop D a half step lower, is `Drop C#`.
+4. **Open D5.** D A D D A D (the two D strings in unison); some references give D A D A D D.
+5. **Open F minor.** F C F Ab C F; one reference gives C F C F Ab C, and another F Ab C F C F.
+6. **Nashville and high strung.** Most references use both names for the same strings (the four lowest strings an octave up); some raise only the three lowest for high strung.
+7. **Major and minor thirds.** Regular tunings can start on any note: the usual six-string start is E for major thirds and C for minor thirds.
+8. **C6.** C A C G C E; one reference gives C E G A C E.
+9. **Baritone.** A baritone guitar has no single tuning: `baritone` here is B standard; `A standard` is the other common one.
+10. **Seven strings.** Some players tune the low B down to A.
+
+The tunings by family, each fretboard with its open strings:
+
+Standard:
+
+````markdown
+```fretboard
+labels: notes
+---
+tuning: Standard
+---
+tuning: 7-string standard
+---
+tuning: 8-string standard
+---
+tuning: Bass
+---
+tuning: Ukulele
+---
+tuning: Baritone ukulele
+```
+````
+
+<div class="mn-live" markdown="0"><pre><code class="language-fretboard">labels: notes
+---
+tuning: Standard
+---
+tuning: 7-string standard
+---
+tuning: 8-string standard
+---
+tuning: Bass
+---
+tuning: Ukulele
+---
+tuning: Baritone ukulele</code></pre></div>
+
+Lowered:
+
+````markdown
+```fretboard
+labels: notes
+---
+tuning: Half step down
+---
+tuning: Whole step down
+---
+tuning: C# standard
+---
+tuning: C standard
+---
+tuning: B standard
+---
+tuning: A standard
+```
+````
+
+<div class="mn-live" markdown="0"><pre><code class="language-fretboard">labels: notes
+---
+tuning: Half step down
+---
+tuning: Whole step down
+---
+tuning: C# standard
+---
+tuning: C standard
+---
+tuning: B standard
+---
+tuning: A standard</code></pre></div>
+
+Drop:
+
+````markdown
+```fretboard
+labels: notes
+---
+tuning: Drop D
+---
+tuning: Drop C#
+---
+tuning: Drop C
+---
+tuning: Drop B
+---
+tuning: Drop Bb
+---
+tuning: Drop A
+---
+tuning: Drop Eb
+---
+tuning: Double drop D
+---
+tuning: Double drop C
+---
+tuning: Double drop B
+---
+tuning: Double drop A
+```
+````
+
+<div class="mn-live" markdown="0"><pre><code class="language-fretboard">labels: notes
+---
+tuning: Drop D
+---
+tuning: Drop C#
+---
+tuning: Drop C
+---
+tuning: Drop B
+---
+tuning: Drop Bb
+---
+tuning: Drop A
+---
+tuning: Drop Eb
+---
+tuning: Double drop D
+---
+tuning: Double drop C
+---
+tuning: Double drop B
+---
+tuning: Double drop A</code></pre></div>
+
+Open:
+
+````markdown
+```fretboard
+labels: notes
+---
+tuning: Open G
+---
+tuning: Open D
+---
+tuning: Open E
+---
+tuning: Open C
+---
+tuning: Open A
+---
+tuning: Open A, low third
+---
+tuning: Open F
+---
+tuning: Open F, low C
+---
+tuning: Open C#
+---
+tuning: Open Eb
+---
+tuning: Open D5
+---
+tuning: Open E minor
+---
+tuning: Open D minor
+---
+tuning: Open G minor
+---
+tuning: Open A minor
+---
+tuning: Open F minor
+```
+````
+
+<div class="mn-live" markdown="0"><pre><code class="language-fretboard">labels: notes
+---
+tuning: Open G
+---
+tuning: Open D
+---
+tuning: Open E
+---
+tuning: Open C
+---
+tuning: Open A
+---
+tuning: Open A, low third
+---
+tuning: Open F
+---
+tuning: Open F, low C
+---
+tuning: Open C#
+---
+tuning: Open Eb
+---
+tuning: Open D5
+---
+tuning: Open E minor
+---
+tuning: Open D minor
+---
+tuning: Open G minor
+---
+tuning: Open A minor
+---
+tuning: Open F minor</code></pre></div>
+
+Modal:
+
+````markdown
+```fretboard
+labels: notes
+---
+tuning: DADGAD
+---
+tuning: Gsus4
+---
+tuning: Open Csus2
+---
+tuning: Open Dsus2
+---
+tuning: Open Esus2
+---
+tuning: C6
+```
+````
+
+<div class="mn-live" markdown="0"><pre><code class="language-fretboard">labels: notes
+---
+tuning: DADGAD
+---
+tuning: Gsus4
+---
+tuning: Open Csus2
+---
+tuning: Open Dsus2
+---
+tuning: Open Esus2
+---
+tuning: C6</code></pre></div>
+
+Regular:
+
+````markdown
+```fretboard
+labels: notes
+---
+tuning: All fourths
+---
+tuning: Major thirds
+---
+tuning: Minor thirds
+---
+tuning: New standard
+```
+````
+
+<div class="mn-live" markdown="0"><pre><code class="language-fretboard">labels: notes
+---
+tuning: All fourths
+---
+tuning: Major thirds
+---
+tuning: Minor thirds
+---
+tuning: New standard</code></pre></div>
+
+Other:
+
+````markdown
+```fretboard
+labels: notes
+---
+tuning: Nashville
+```
+````
+
+<div class="mn-live" markdown="0"><pre><code class="language-fretboard">labels: notes
+---
+tuning: Nashville</code></pre></div>
 
 ## Scales and modes
 
@@ -1526,16 +1884,16 @@ D DU UDU
 
 A line of only `D`s reads as strums: write `[D]` in the pattern instead. A line of counts (`1 & 2 & 3 & 4 &`) is skipped.
 
-| Key           | Meaning                                                                                                                                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `time`        | The time signature: `4/4` (default), `3/4`, `6/8`, `12/8`, `C`, `cut`…                                                                                                                                             |
-| `subdivision` | `8ths` (default), `16ths` or `triplets` (in x/4). In 6/8, an 8th is one slot.                                                                                                                                      |
-| `swing`       | `yes` swings the 8ths (a shuffle feel), `60%` a lighter swing. See below.                                                                                                                                          |
-| `chord`       | The chord of the whole pattern (until a change). Without any chord, playback strums E minor.                                                                                                                       |
-| `tempo`       | Beats a minute for playback, 20–240. 90 by default; 60 dotted quarters in 6/8, 9/8 and 12/8. See below.                                                                                                            |
-| `tuning`      | The open strings chords are played on: `standard` (default), `drop d`, `drop c`, `drop b`, `drop a`, `double drop d`, `open c`, `open a`, `whole step down`, `c6` (or `modal c6`), `ukulele`, `D2 A2 D3 G3 B3 E4`… |
-| `title`       | A title above the pattern.                                                                                                                                                                                         |
-| `pattern`     | The pattern, as a key, when you prefer.                                                                                                                                                                            |
+| Key           | Meaning                                                                                                                                                                                  |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `time`        | The time signature: `4/4` (default), `3/4`, `6/8`, `12/8`, `C`, `cut`…                                                                                                                   |
+| `subdivision` | `8ths` (default), `16ths` or `triplets` (in x/4). In 6/8, an 8th is one slot.                                                                                                            |
+| `swing`       | `yes` swings the 8ths (a shuffle feel), `60%` a lighter swing. See below.                                                                                                                |
+| `chord`       | The chord of the whole pattern (until a change). Without any chord, playback strums E minor.                                                                                             |
+| `tempo`       | Beats a minute for playback, 20–240. 90 by default; 60 dotted quarters in 6/8, 9/8 and 12/8. See below.                                                                                  |
+| `tuning`      | The open strings chords are played on: `standard` (default), a name such as `drop d`, `open g`, `whole step down` or `ukulele` (see [tunings](#tunings)), or notes: `D2 A2 D3 G3 B3 E4`… |
+| `title`       | A title above the pattern.                                                                                                                                                               |
+| `pattern`     | The pattern, as a key, when you prefer.                                                                                                                                                  |
 
 A pattern holds up to 16 bars; long ones wrap, two bars of 8ths a row. When a bar doesn't fill up, the message says how many slots it needs and which time or subdivision would fit. Strums only that run past a bar and fill less than half of the next one are a mistake too (`D DU UDU` in 3/4 is a 4/4 pattern): the message says how many slots a bar has. Put a `|` where each bar ends to write a short last bar on purpose (`D DU UDU | D`).
 
