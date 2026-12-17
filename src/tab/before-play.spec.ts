@@ -514,6 +514,48 @@ describe('firstPlay', () => {
         expect(api.calls).toEqual([`highlight ${beats[2]!.id} ${beats[2]!.id}`, 'apply'])
     })
 
+    it('keeps the mark when the track of its beat is no longer drawn (the mixer, #96)', () => {
+        const surface = document.createElement('div')
+        const api = new FakeApi(surface, { player: { playerMode: 0 } })
+        const { score, midi, lookup } = midiOf(
+            '\\track "A"\n:4 0.6 0.6 0.6 0.6\n\\track "B"\n:2 3.6 5.6'
+        )
+        api.score = score
+        api.tickCache = lookup
+        // The tracks drawn, and bounds only for their beats (as alphaTab's lookup).
+        const drawn = { tracks: [...score.tracks] }
+        Object.assign(api, drawn)
+        const bounds = api.renderer.boundsLookup.findBeat
+        const found: number[] = []
+        api.renderer.boundsLookup.findBeat = (beat: alphaTab.model.Beat) => {
+            if (!(api as unknown as typeof drawn).tracks.includes(beat.voice.bar.staff.track))
+                return null as never
+            found.push(beat.voice.bar.staff.track.index * 10 + beat.index)
+            return bounds(beat)
+        }
+        const first = firstPlay(api as unknown as alphaTab.AlphaTabApi, surface)
+        api.midiLoad.fire(midi)
+        const second = score.tracks[1]!.staves[0]!.bars[0]!.voices[0]!.beats[1]!
+        api.beatMouseDown.fire(second)
+        api.beatMouseUp.fire(second)
+        const at = { times: first.times(), tick: first.tick() }
+        expect(at.times?.start).toBeCloseTo(1000, 0)
+        expect(surface.querySelectorAll('.mn-tab-start-beat')).toHaveLength(1)
+        // Track B is hidden, the score drawn again: the mark goes to the beat of A at that time.
+        ;(api as unknown as typeof drawn).tracks = [score.tracks[0]!]
+        found.length = 0
+        api.postRenderFinished.fire()
+        expect(surface.querySelectorAll('.mn-tab-start-beat')).toHaveLength(1)
+        expect(found).toEqual([2])
+        // Its time and the start of the first Play don't change.
+        expect({ times: first.times(), tick: first.tick() }).toEqual(at)
+        // B drawn again: on its own beat.
+        ;(api as unknown as typeof drawn).tracks = [...score.tracks]
+        found.length = 0
+        api.postRenderFinished.fire()
+        expect(found).toEqual([11])
+    })
+
     it('keeps its mark and no alphaTab cursor for a start that waits and never plays', () => {
         const surface = document.createElement('div')
         const api = new FakeApi(surface, { player: { playerMode: 0 } })

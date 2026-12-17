@@ -1543,7 +1543,12 @@
     padding: 0 5px;
 }
 
-.mn-play button.mn-settings-button.mn-settings-changed::after {
+.mn-play button.mn-tab-tracks {
+    position: relative;
+}
+
+.mn-play button.mn-settings-button.mn-settings-changed::after,
+.mn-play button.mn-tab-tracks.mn-settings-changed::after {
     content: '';
     position: absolute;
     top: -2px;
@@ -1555,7 +1560,8 @@
     box-shadow: 0 0 0 1.5px var(--mn-bg);
 }
 
-.mn-play button.mn-settings-button[aria-expanded='true'] {
+.mn-play button.mn-settings-button[aria-expanded='true'],
+.mn-play button.mn-tab-tracks[aria-expanded='true'] {
     background: color-mix(in srgb, var(--mn-fg) 12%, transparent);
 }
 
@@ -1725,6 +1731,124 @@
     border-color: transparent;
 }
 
+/* The track mixer of a tab (#96): the Settings panel's look, one row a track. On the row's first
+   line the name (the track picked has a bar in the accent color) and its instrument, then Show,
+   Mute, Solo and Play along; on its second line the level. A track not heard dims. */
+.mn-play .mn-mixer-panel {
+    width: min(22rem, 100%);
+}
+
+.mn-mixer-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.mn-mixer-row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px 0 4px;
+}
+
+.mn-mixer-row + .mn-mixer-row {
+    padding-top: 4px;
+    border-top: 1px solid var(--mn-faint);
+}
+
+.mn-mixer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.mn-play .mn-settings-panel button.mn-mixer-name {
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    padding: 2px 6px;
+    text-align: left;
+}
+
+.mn-play .mn-settings-panel button.mn-mixer-name:disabled {
+    cursor: default;
+}
+
+.mn-play .mn-settings-panel button.mn-mixer-name[aria-current='true'] {
+    box-shadow: inset 3px 0 0 var(--mn-play-fill);
+}
+
+.mn-mixer-track {
+    max-width: 100%;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The instrument wraps rather than cut: "Basse électrique, aux doigts" on a phone. */
+.mn-mixer-instrument {
+    font-size: 0.9em;
+    white-space: normal;
+    opacity: 0.75;
+}
+
+/* The instrument, then "Not heard" in words (not the dimming alone), on the line under the name. */
+.mn-mixer-detail {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.4em;
+    align-items: baseline;
+}
+
+.mn-mixer-state {
+    font-size: 0.9em;
+    font-style: italic;
+    font-weight: 600;
+}
+
+.mn-mixer-state[hidden] {
+    display: none;
+}
+
+/* The dot ends the instrument's line, so a narrow panel never starts a line with it. */
+.mn-mixer-detail:has(.mn-mixer-state:not([hidden])) .mn-mixer-instrument:not(:empty)::after {
+    content: ' ·';
+}
+
+.mn-mixer-buttons {
+    display: inline-flex;
+    flex: none;
+    gap: 2px;
+}
+
+.mn-play .mn-mixer-level {
+    display: flex;
+    gap: 8px;
+    padding: 0 6px;
+}
+
+.mn-play .mn-mixer-level input[type='range'] {
+    flex: 1 1 auto;
+    width: auto;
+}
+
+.mn-play .mn-mixer-level .mn-play-value {
+    min-width: 5ch;
+    text-align: right;
+}
+
+.mn-mixer-silent .mn-mixer-name,
+.mn-mixer-silent .mn-mixer-level {
+    opacity: 0.55;
+}
+
+.mn-tab-message {
+    margin: 0 0 0.4em;
+}
+
 .mn-settings-footer {
     display: flex;
     justify-content: flex-end;
@@ -1829,6 +1953,11 @@
 }
 
 @media (forced-colors: active) {
+    .mn-play .mn-settings-panel button.mn-mixer-name[aria-current='true'] {
+        border-left: 3px solid Highlight;
+    }
+
+    .mn-play button.mn-tab-tracks.mn-settings-changed::after,
     .mn-play button.mn-settings-button.mn-settings-changed::after,
     .mn-settings-switch[aria-checked='true'] .mn-settings-track {
         background: Highlight;
