@@ -1215,8 +1215,10 @@ staves: both
 | `engine` | The sound engine you wish for: `generaluser`, `sonivox` or `light`. See [sound engine](#sound-engine).                                        |
 | `layout` | `page` (default) or `line`: the music on one line that scrolls sideways. See [follow the music and one line](#follow-the-music-and-one-line). |
 | `names`  | `on` or `off`: the name of every note, above the tablature. See [note names on the notes](#note-names-on-the-notes).                          |
+| `mute`   | The tracks silent when the block is drawn, from 1: `mute: 2`. See [the track mixer](#the-track-mixer).                                        |
+| `solo`   | The tracks heard alone when the block is drawn, from 1: `solo: 1 3`. See [the track mixer](#the-track-mixer).                                 |
 
-These keys go on the first lines, and the alphaTex follows. Drums have no tablature: in a `tab` block, drum tracks (`\instrument percussion`, or drums in a file) and other tracks without strings show notation, and stringed tracks keep tablature only. `staves: both` adds tablature under the notation of stringed tracks. Under the music, a player bar with what you use while you play: play / pause, stop, loop, metronome, the tempo, the time, **Settings** and **Full screen**. **Settings** opens a small panel with the options you rarely change, each with its name in words:
+These keys go on the first lines, and the alphaTex follows. Drums have no tablature: in a `tab` block, drum tracks (`\instrument percussion`, or drums in a file) and other tracks without strings show notation, and stringed tracks keep tablature only. `staves: both` adds tablature under the notation of stringed tracks. Under the music, a player bar with what you use while you play: play / pause, stop, loop, metronome, **Tracks** (when the music has more than one track), the tempo, the time, **Settings** and **Full screen**. **Settings** opens a small panel with the options you rarely change, each with its name in words:
 
 - **View**: **Tab**, **Score** or **Both** (when a track has tablature). The view drawn is lit; a click draws the music again in another view, without changing the block (write `staves:` to keep it; the Music Practice plugin has **Keep this view** to write it).
 - **Note names**: see [note names on the notes](#note-names-on-the-notes).
@@ -1229,6 +1231,31 @@ A dot on the Settings button shows that a setting differs from the block's own (
 **Full screen** makes the music fill the screen: it is drawn again at the screen's width (many more bars on a line on a wide screen), several lines show at once, and the bar stays at the bottom. The last line is stretched to the full width. A short score is drawn larger, step by step, as long as it still fits the screen: a one-bar score fills the width. A long score keeps its size, so a wide screen still shows more bars on a line. The music scrolls there, by hand (the wheel, Page Up, Page Down, Home, End) and by itself while it plays; a scroll by hand stops that until the next Play. There, [Follow the music](#follow-the-music-and-one-line) is on by default. The space bar plays and pauses, wherever the focus is (a text field, the Settings button and its panel keep their space). Escape, or the button again, goes back to the page, where it was.
 
 On web pages, the [tab bundle](publish.html) loads alphaTab, its music font and its soundfont from jsDelivr, only on pages that have tab or score blocks.
+
+### The track mixer
+
+A song with several tracks (a guitar, a bass, drums) has a **Tracks** button on its bar, after the metronome. It opens a panel with a row for each track: its name and its instrument in words, then four buttons and a level.
+
+- **Show** (the eye): draws the track or not. One track stays drawn. The sound doesn't change, and the music goes on where it is.
+- **Mute** (the speaker): the track is silent. Its level keeps its value, so you get it back as it was.
+- **Solo** (the headphones): only the tracks in solo are heard.
+- **Play along** (the pick): this track is silent and every other one is heard. You play the part yourself, with the band.
+- The level, 0 to 100 % of the track's own volume: a quieter drum track, for example.
+- A click on a track's name draws that track alone (a bass track draws as a 4-string tab). The other tracks still play.
+
+You can set it all before the first Play: nothing loads until then, and the first Play starts with what you chose. A dot on the **Tracks** button shows that a track differs from the block's own, and **Reset** in the panel goes back to it. The **Reset** of **Settings** doesn't change the tracks. A track that is not heard is dimmed in the panel. The panel works with the keyboard (Tab, Space or Enter, Escape closes it), a screen reader and a touch screen, as the Settings panel does.
+
+`mute:` and `solo:` keep a start in the note: the tracks, from 1, as `tracks:` writes them. `tracks:` chooses the tracks drawn at the start.
+
+```text
+tracks: 1
+mute: 1
+file: [[Song.gp]]
+```
+
+This draws the guitar of track 1 and mutes it: you play it, the band plays the rest. A wrong value shows a message above the music, which is still drawn: `mute: use track numbers from 1, such as 2 3, got "bass"`, or `solo: this score has tracks 1 to 3, got "5"`. A track muted or in solo in a Guitar Pro file starts that way too.
+
+When two tracks of a file share their sound channels, a change to one changes the other too: the player can't tell them apart.
 
 ### Follow the music and one line
 
