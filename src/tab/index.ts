@@ -619,7 +619,9 @@ function playerBar(
                 }
             })
             api.settings.player.playerMode = alphaTab.PlayerMode.EnabledSynthesizer
-            api.settings.player.enableCursor = true
+            // Off while a start marked before (#182) waits: the mark shows it until the music
+            // starts.
+            api.settings.player.enableCursor = first ? first.starting() : true
             if (!assets.instruments) {
                 api.playerReady.on(() => resolve(true))
                 if (typeof assets.soundFont === 'string')
@@ -660,8 +662,6 @@ function playerBar(
                 api.countInVolume = state.countIn ? 1 : 0
                 api.playbackSpeed = state.speed
                 api.masterVolume = level()
-                // Starts at the beat or the range marked before (#182).
-                first?.play()
             }
             return ok
         })
@@ -689,10 +689,12 @@ function playerBar(
         loading.wait(pending)
         if (!pending) return
         void start().then(
-            (ok) => {
+            async (ok) => {
                 if (!pending) return
                 cancel()
-                if (ok) api.playPause()
+                if (!ok) return
+                await first?.play()
+                api.playPause()
             },
             // A start that throws: said on Play, as when alphaTab can't play.
             (e: unknown) => cant(e instanceof Error ? e.message : String(e))
