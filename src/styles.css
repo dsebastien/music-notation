@@ -1728,16 +1728,18 @@
     }
 }
 
-/* A phone: the tab bar on two lines in a 360 px wide screen (Play, Stop, Loop, Metronome, then
-   the tempo, the time, Settings and Full screen). The tempo's buttons keep their height and get
-   narrower; nothing else fits next to the transport buttons. */
-@media (pointer: coarse) and (max-width: 520px) {
-    .mn-tab .mn-play.mn-play-static.mn-tab-bar {
-        gap: 4px;
-    }
+/* A narrow tab block on a touch screen (a phone): the tab bar on two lines in a block 344 px wide
+   (Play, Stop, Loop, Metronome, then the tempo, the time, Settings and Full screen). The tempo's
+   buttons keep their height and get narrower; nothing else fits next to the transport buttons. */
+@media (pointer: coarse) {
+    @container mn-tab (max-width: 520px) {
+        .mn-tab .mn-play.mn-play-static.mn-tab-bar {
+            gap: 4px;
+        }
 
-    .mn-play .mn-tempo button {
-        min-width: 28px;
+        .mn-play .mn-tempo button {
+            min-width: 28px;
+        }
     }
 }
 

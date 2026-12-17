@@ -81,34 +81,34 @@ describe('injectStyles', () => {
     })
 })
 
-/** The style rules of the sheet in order, each with the `@media` it sits in (null outside one). */
+/**
+ * The style rules of the sheet in order, each with the at-rules it sits in, outermost first and
+ * joined by a space (`@media (pointer: coarse) @container …`), or null outside any.
+ */
 function rulesOf(css: string) {
     const clean = css.replace(/\/\*[\s\S]*?\*\//g, '')
     const rules: { media: string | null; selectors: string[]; body: string }[] = []
-    let media: string | null = null
-    let depth = 0
+    const within: string[] = []
     let start = 0
     for (let i = 0; i < clean.length; i++) {
         const c = clean[i]
         if (c === '{') {
             const head = clean.slice(start, i).trim()
             if (head.startsWith('@')) {
-                if (depth === 0) media = head
-                depth++
+                within.push(head)
                 start = i + 1
                 continue
             }
             const end = clean.indexOf('}', i)
             rules.push({
-                media: depth > 0 ? media : null,
+                media: within.length ? within.join(' ') : null,
                 selectors: head.split(',').map((s) => s.trim()),
                 body: clean.slice(i + 1, end)
             })
             i = end
             start = end + 1
         } else if (c === '}') {
-            depth--
-            if (depth === 0) media = null
+            within.pop()
             start = i + 1
         }
     }
@@ -116,14 +116,19 @@ function rulesOf(css: string) {
 }
 
 /**
- * The value the sheet gives `property` on `selector` (the last rule wins), outside any `@media`,
- * or in the `@media` whose condition contains `media` (then the rule outside it when none sets it).
+ * The value the sheet gives `property` on `selector` (the last rule wins), outside any at-rule, or
+ * in the one at-rule whose condition contains `media`, or in the nested at-rules written in full
+ * as `media` (then the rule outside them when none sets it).
  */
 function valueOf(selector: string, property: string, media?: string): string | null {
+    const fits = (within: string | null) =>
+        within === null ||
+        (media !== undefined &&
+            (within === media || (!within.includes(' @') && within.includes(media))))
     let found: string | null = null
     for (const rule of rulesOf(STYLES)) {
         if (!rule.selectors.includes(selector)) continue
-        if (rule.media !== null && !(media && rule.media.includes(media))) continue
+        if (!fits(rule.media)) continue
         for (const declaration of rule.body.split(';')) {
             const colon = declaration.indexOf(':')
             if (colon > 0 && declaration.slice(0, colon).trim() === property)
@@ -251,6 +256,16 @@ describe('play bars: Play stands out, larger targets (#184)', () => {
         const [touchRows, touchColumns] = gap(coarse)
         expect(touchRows).toBeGreaterThan(rows!)
         expect(touchColumns).toBeGreaterThanOrEqual(columns!)
+        // A narrow tab block on a touch screen: the tempo's buttons narrower but 24 px at least
+        // (their height stays 44), and the tab bar's gaps wider than with a mouse.
+        const phone = '@media (pointer: coarse) @container mn-tab (max-width: 520px)'
+        const narrow = '@container mn-tab (max-width: 520px)'
+        expect(px(valueOf('.mn-play .mn-tempo button', 'min-width', phone))).toBeGreaterThanOrEqual(
+            24
+        )
+        const tabBar = '.mn-tab .mn-play.mn-play-static.mn-tab-bar'
+        const [narrowRows] = (valueOf(tabBar, 'gap', narrow) ?? '').split(' ').map(px)
+        expect(px(valueOf(tabBar, 'gap', phone))).toBeGreaterThan(narrowRows!)
     })
 })
 
