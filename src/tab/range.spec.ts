@@ -1257,8 +1257,24 @@ describe('the loop range of a tab (#98)', () => {
         api.beatMouseUp.fire(beat(11, 3))
         expect(api.calls).toEqual([])
         state(true)
-        // A selection (Loop off): alphaTab gets no range, and nothing seeks.
-        expect(api.calls).toEqual(['range null'])
+        // A selection (Loop off): alphaTab gets no range, and the music goes to its start, as after
+        // a drag with no count-in (alphaTab seeks there itself then).
+        expect(api.calls).toEqual(['range null', `tickPosition ${9 * BAR}`])
+        // A loop, and the count-in started inside the new range: its start too, not back where the
+        // count-in started.
+        loop.click()
+        state(false)
+        api.at = 10 * BAR
+        await countIn(2)
+        api.at = 10 * BAR
+        api.beatMouseDown.fire(beat(10, 1))
+        api.beatMouseMove.fire(beat(11, 2))
+        api.beatMouseUp.fire(beat(11, 2))
+        expect(api.calls).toEqual([])
+        state(true)
+        expect(api.calls.at(-1)).toBe(`tickPosition ${9 * BAR + 960}`)
+        expect(api.held).toEqual({ startTick: 9 * BAR + 960, endTick: 10 * BAR + 3 * 960 })
+        loop.click()
         // A loop on bar 5; a click outside it during a count-in: said at once, the loop off and the
         // seek at its end.
         page.h.querySelector<HTMLButtonElement>('.mn-tab-chip .mn-tab-clear')!.click()
@@ -1274,6 +1290,110 @@ describe('the loop range of a tab (#98)', () => {
             'range null',
             `tickPosition ${13 * BAR}`
         ])
+        page.result.destroy()
+    })
+
+    it("a press on the score in a count-in, released after its end: alphaTab's two settings stay off until the release, then come back as they were; the range it holds is the chip's", async () => {
+        const page = await drawn(PARTS)
+        const { api, loop, beat, q } = page
+        const player = api.settings.player
+        const state = (playing: boolean) => api.playerStateChanged.fire({ state: playing ? 1 : 0 })
+        const settings = () => [player['enableSeekToClick'], player['enablePlaybackRangeSelection']]
+        const chip = q('.mn-tab-chip')!
+        await page.play()
+        state(true)
+        state(false)
+        // A host's own value (`onApi`): a count-in gives it back, not `true`.
+        player['enableSeekToClick'] = false
+        const countIn = async () => {
+            page.h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
+            await tick()
+            state(true)
+            api.calls.length = 0
+        }
+        page.h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        api.at = 0
+        await countIn()
+        expect(settings()).toEqual([false, false])
+        // Pressed in the count-in; it ends while the press lasts: alphaTab still must not take this
+        // press (it set no start of a selection, and would throw at the release).
+        api.beatMouseDown.fire(beat(10))
+        state(true)
+        expect(settings()).toEqual([false, false])
+        api.beatMouseMove.fire(beat(11, 3))
+        expect(settings()).toEqual([false, false])
+        api.beatMouseUp.fire(beat(11, 3))
+        expect(settings()).toEqual([false, true])
+        // A selection: alphaTab holds no range, the music at its start (alphaTab took no part).
+        expect(chip.getAttribute('aria-label')).toBe('Selection: bars 10 to 11')
+        expect(api.held).toBeNull()
+        expect(api.calls.at(-1)).toBe(`tickPosition ${9 * BAR}`)
+        // Loop on: the same with a loop; alphaTab holds the chip's range.
+        loop.click()
+        state(false)
+        api.at = 0
+        await countIn()
+        api.beatMouseDown.fire(beat(13))
+        state(true)
+        expect(settings()).toEqual([false, false])
+        api.beatMouseMove.fire(beat(14, 3))
+        api.beatMouseUp.fire(beat(14, 3))
+        expect(settings()).toEqual([false, true])
+        expect(chip.getAttribute('aria-label')).toBe('Loop: bars 13 to 14')
+        expect(api.held).toEqual({ startTick: 12 * BAR, endTick: 14 * BAR })
+        expect(api.calls.at(-1)).toBe(`tickPosition ${12 * BAR}`)
+        // A click (no drag) pressed in a count-in, released after: there, as alphaTab's click.
+        state(false)
+        api.at = 12 * BAR
+        await countIn()
+        api.beatMouseDown.fire(beat(14, 2))
+        state(true)
+        api.beatMouseUp.fire(beat(14, 2))
+        expect(api.calls.at(-1)).toBe(`tickPosition ${13 * BAR + 2 * 960}`)
+        // The clear button clears it, alphaTab's range too.
+        chip.querySelector<HTMLButtonElement>('.mn-tab-clear')!.click()
+        expect(api.held).toBeNull()
+        expect(chip.hidden).toBe(true)
+        expect(loop.getAttribute('aria-pressed')).toBe('false')
+        // No press: the count-in's end gives the settings back at once.
+        state(false)
+        await countIn()
+        state(true)
+        expect(settings()).toEqual([false, true])
+        page.result.destroy()
+    })
+
+    it('a Play that throws after a count-in began leaves nothing held: the settings come back, and Play plays again', async () => {
+        const page = await drawn(PARTS)
+        const { api } = page
+        const player = api.settings.player
+        const state = (playing: boolean) => api.playerStateChanged.fire({ state: playing ? 1 : 0 })
+        const playButton = page.h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!
+        await page.play()
+        state(true)
+        state(false)
+        page.h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        const real = api.playPause.bind(api)
+        api.playPause = () => {
+            throw new Error('another alphaTab')
+        }
+        api.calls.length = 0
+        playButton.click()
+        await tick()
+        expect(player['enableSeekToClick']).toBe(true)
+        expect(player['enablePlaybackRangeSelection']).toBe(true)
+        // A name's count-in that throws: its count-in volume back to the switch's value.
+        page.h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        page.h
+            .querySelectorAll<HTMLButtonElement>('.mn-tab-part-names .mn-tab-part-name')[1]!
+            .click()
+        await tick()
+        expect(api.countInVolume).toBe(0)
+        expect(player['enableSeekToClick']).toBe(true)
+        api.playPause = real
+        playButton.click()
+        await tick()
+        expect(api.calls.at(-1)).toBe('playPause')
         page.result.destroy()
     })
 
