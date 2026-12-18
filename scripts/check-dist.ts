@@ -131,11 +131,14 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // its limits were 81 and 104.5 KB, 855 and 1,410 bytes above. The parts of a song (#99, slice 2:
 // its module, its styles, the catalogs, a name that plays) add 2,225 and 2,805 (to 84,314 and
 // 108,403). The loop range (#98, slice 3: its module, its styles, its texts, with the chip's place
-// in the parts' grid) adds 2,773 and 3,162 (to 87,087 and 111,565). Each limit is the joined size
-// plus the margin the minified stylesheet left, no more.
+// in the parts' grid) adds 2,773 and 3,162 (to 87,087 and 111,565). The changes that need both
+// slices (a tap on a handle, a point and a speed during a count-in) add 99 and 163 (to 87,186 and
+// 111,728), the fixes of the join's review (the loop's end never sought, a click in the score and
+// a range change during a count-in, its clicks kept) 304 and 382 (to 87,490 and 112,110). Each
+// limit is that size plus the margin the minified stylesheet left (855 and 1,410), no more.
 const GZIP_LIMITS: Record<string, number> = {
-    'dist/music-notation.tab.min.js': 87_087 + 855,
-    'dist/tab/index.js': 111_565 + 1_410
+    'dist/music-notation.tab.min.js': 87_490 + 855,
+    'dist/tab/index.js': 112_110 + 1_410
 }
 for (const [file, limit] of Object.entries(GZIP_LIMITS)) {
     const size = gzipSync(await readFile(file), { level: 9 }).length
