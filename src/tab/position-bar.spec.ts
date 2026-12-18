@@ -560,6 +560,13 @@ describe('the position bar of a tab (#99)', () => {
         )
         expect(parted.row).not.toBeNull()
         parted.result.destroy()
+        // A section without a name starts no part (#99): none.
+        const unnamed = await drawn(
+            '\\tempo 120 .\n\\section "" :4 0.6 0.6 0.6 0.6 | 0.6 0.6 0.6 0.6'
+        )
+        expect(unnamed.row).toBeNull()
+        expect(unnamed.text('.mn-tab-bar .mn-tab-time')).toBe('0:00 / 0:04')
+        unnamed.result.destroy()
         // On one line, always.
         const line = await drawn('layout: line\n' + bars(2))
         expect(line.row).not.toBeNull()

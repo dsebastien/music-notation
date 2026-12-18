@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
+import { minifyCss } from './minify-css.ts'
 
 const BROWSER_BUNDLES = ['dist/music-notation.publish.min.js', 'dist/music-notation.tab.min.js']
 
@@ -123,9 +124,21 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // bytes gzip to the browser bundle (86,828 to 89,460 over main at f4f1d25) and 3,248 to
 // dist/tab/index.js (109,650 to 112,898): the limits went from 85 to 88.5 KB and from 108 to 112
 // KB, the weight added and about 1 KB.
+// Then three pull requests joined (sizes as this check measures them, over main at b01a0c0: the
+// browser bundle 89,580 bytes gzip, dist/tab/index.js 113,029). The minified stylesheet
+// (comments and needless white space out of the text the bundles carry, scripts/minify-css.ts)
+// takes 7,491 off the browser bundle (to 82,089) and 7,431 off dist/tab/index.js (to 105,598):
+// its limits were 81 and 104.5 KB, 855 and 1,410 bytes above. The parts of a song (#99, slice 2:
+// its module, its styles, the catalogs, a name that plays) add 2,225 and 2,805 (to 84,314 and
+// 108,403). The loop range (#98, slice 3: its module, its styles, its texts, with the chip's place
+// in the parts' grid) adds 2,773 and 3,162 (to 87,087 and 111,565). The changes that need both
+// slices (a tap on a handle, a point and a speed during a count-in) add 99 and 163 (to 87,186 and
+// 111,728), the fixes of the join's review (the loop's end never sought, a click in the score and
+// a range change during a count-in, its clicks kept) 304 and 382 (to 87,490 and 112,110). Each
+// limit is that size plus the margin the minified stylesheet left (855 and 1,410), no more.
 const GZIP_LIMITS: Record<string, number> = {
-    'dist/music-notation.tab.min.js': 88.5 * 1024,
-    'dist/tab/index.js': 112 * 1024
+    'dist/music-notation.tab.min.js': 87_490 + 855,
+    'dist/tab/index.js': 112_110 + 1_410
 }
 for (const [file, limit] of Object.entries(GZIP_LIMITS)) {
     const size = gzipSync(await readFile(file), { level: 9 }).length
@@ -136,6 +149,31 @@ for (const [file, limit] of Object.entries(GZIP_LIMITS)) {
         )
     } else console.log(`✓ ${file}: ${(size / 1024).toFixed(1)} KB gzip (limit ${limit / 1024})`)
 }
+// The stylesheet the entries and the bundles carry is the minified one (scripts/build.ts), and only
+// that: dist/music-notation.css stays the readable source. scripts/check-css-rules.ts proves in
+// Chrome that both give the same rules.
+const source = await readFile('src/styles.css', 'utf8')
+const { STYLES } = (await import(pathToFileURL(resolve('dist/index.js')).href)) as {
+    STYLES: string
+}
+const minified = minifyCss(source, 'src/styles.css')
+// The source's comments must be gone: none of their words (the first one's start) left.
+const comment = /\/\*\s*([^\n*]{20})/.exec(source)?.[1] ?? ''
+const styleErrors: string[] = []
+if (!comment) styleErrors.push('src/styles.css: no comment to look for; update check-dist.ts')
+if (STYLES !== minified)
+    styleErrors.push('dist/index.js: STYLES is not the minified src/styles.css')
+for (const file of ['dist/tab/index.js', ...BROWSER_BUNDLES]) {
+    const text = await readFile(file, 'utf8')
+    if (!text.includes(JSON.stringify(minified)) || text.includes(comment))
+        styleErrors.push(`${file}: does not carry the minified stylesheet alone`)
+}
+if ((await readFile('dist/music-notation.css', 'utf8')) !== source)
+    styleErrors.push('dist/music-notation.css: not the readable src/styles.css')
+if (styleErrors.length) {
+    failed = true
+    for (const error of styleErrors) console.error(`✗ ${error}`)
+} else console.log(`✓ STYLES: minified, ${minified.length} characters (${source.length} in source)`)
 const TONAL = [/1P 3M 5P 7M/, /1P 3m 5P 7m/]
 const publishText = await readFile('dist/music-notation.publish.min.js', 'utf8')
 if (!TONAL.every((marker) => marker.test(publishText))) {

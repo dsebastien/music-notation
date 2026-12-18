@@ -100,6 +100,28 @@ export const enPlay = {
     // tab/position-bar.ts: the position bar (#99)
     'tab.position.label': 'Position in the song',
     'tab.position.bar': 'Bar {n} of {count}',
+    // tab/sections.ts: the parts of a song on the position bar (#99)
+    'tab.parts.label': 'Parts',
+    'tab.parts.part': '{name}, bars {from} to {to}',
+    'tab.parts.partBar': '{name}, bar {n}',
+    // A part played twice: which pass; a pass that skips bars (alternate endings): its first.
+    'tab.parts.pass': '{name}, pass {k} of {count}',
+    'tab.parts.from': '{name}, from bar {n}',
+    'tab.parts.gap':
+        'The parts do not cover the song: "{name}" starts at bar {n}. Add a \\section at bar 1.',
+
+    // tab/range.ts: the loop range (#98)
+    'tab.range.bars': 'Bars {from}-{to}',
+    'tab.range.bar': 'Bar {n}',
+    'tab.range.many': 'bars {from} to {to}',
+    'tab.range.one': 'bar {n}',
+    'tab.range.loop': 'Loop: {bars}',
+    'tab.range.selection': 'Selection: {bars}',
+    'tab.range.clear': 'Clear the loop',
+    'tab.range.start': 'Loop start',
+    'tab.range.end': 'Loop end',
+    'tab.range.at': 'Bar {n}, beat {beat}',
+    'tab.range.off': 'Loop off: bar {n} is outside {bars}',
 
     // tab/index.ts: the view switch
     'tab.view.group': 'View',

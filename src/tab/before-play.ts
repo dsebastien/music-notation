@@ -183,6 +183,45 @@ export function startMarks(
     return marks
 }
 
+/**
+ * A beat's ticks (alphaTab's API ticks): its start where a click seeks to it (`_seekToBeat`: the
+ * first time its bar plays), its end, and its start inside its bar. The loop range (#98) uses them.
+ */
+export function beatTicks(
+    lookup: AT.midi.MidiTickLookup,
+    beat: AT.model.Beat
+): [start: number, end: number, into: number] {
+    const at = lookup.getMasterBarStart(beat.voice.bar.masterBar)
+    const own = lookup.getRelativeBeatPlaybackRange(beat)
+    const into = own?.startTick ?? beat.playbackStart
+    return [at + into, at + (own?.endTick ?? into + beat.playbackDuration), into]
+}
+
+/**
+ * Draws marks over the music (`cls`, each part `cls-kind`), first in `surface`: where alphaTab puts
+ * its cursors, in its element, which it sets relative too. The loop range (#98) draws with it.
+ */
+export function placeMarks(
+    surface: HTMLElement,
+    cls: string,
+    marks: readonly StartMark[]
+): HTMLElement {
+    const doc = surface.ownerDocument
+    const made = html(doc, 'div', cls)
+    made.setAttribute('aria-hidden', 'true')
+    for (const { kind, box } of marks) {
+        const part = html(doc, 'div', `${cls}-${kind}`)
+        part.style.left = `${box.x}px`
+        part.style.top = `${box.y}px`
+        part.style.width = `${box.w}px`
+        part.style.height = `${box.h}px`
+        made.appendChild(part)
+    }
+    surface.style.position = 'relative'
+    surface.insertBefore(made, surface.firstChild)
+    return made
+}
+
 export interface FirstPlay {
     /**
      * Where the first Play starts and the song's length, in milliseconds at 100 % (divide by the
@@ -206,6 +245,11 @@ export interface FirstPlay {
     /** Called when the start or the length changes. */
     changed: () => void
     /**
+     * A drag over beats marks a range (0.28.0). False once the loop range takes the drags (#98,
+     * `range.ts`): the mark stays on the beat pressed, the range is the loop range's.
+     */
+    drags: boolean
+    /**
      * The player starts (the first Play, before alphaTab makes its player): whether alphaTab's
      * cursor shows while its sounds load. Not while a start is marked: alphaTab puts its cursor on
      * the beat it was last told (the first) as soon as it makes it, so the mark stays the only
@@ -221,6 +265,22 @@ export interface FirstPlay {
      * mark stays, and no cursor shows.
      */
     play(): Promise<void>
+}
+
+/**
+ * Where alphaTab's player can go: a tick at or past the end of its range (a loop) is the range's
+ * start, as its loop would go there. alphaTab 1.9.0 clamps such a seek to the range's end but
+ * keeps the tick it was sent; its Play then plays nothing and never loops back (guard spec in
+ * `range.spec.ts`). Every seek of the library goes through this.
+ */
+export function inRange(api: AT.AlphaTabApi, tick: number): number {
+    try {
+        const range = api.playbackRange
+        return range && tick >= range.endTick ? range.startTick : tick
+    } catch {
+        // Another alphaTab: the tick as it is.
+        return tick
+    }
 }
 
 /** How far (ticks) alphaTab's player may say it is from the tick it was sent to (rounding). */
@@ -257,11 +317,7 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
     const tickOf = (beat: AT.model.Beat): number => {
         try {
             const lookup = api.tickCache
-            if (!lookup) return beat.absolutePlaybackStart
-            return (
-                lookup.getMasterBarStart(beat.voice.bar.masterBar) +
-                (lookup.getRelativeBeatPlaybackRange(beat)?.startTick ?? beat.playbackStart)
-            )
+            return lookup ? beatTicks(lookup, beat)[0] : beat.absolutePlaybackStart
         } catch {
             return NaN
         }
@@ -285,10 +341,6 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
             // Bounds of another shape: no mark, the music stays.
             return
         }
-        if (!layer) return
-        // Where alphaTab puts its cursors: first in its element, which it sets relative too.
-        surface.style.position = 'relative'
-        surface.insertBefore(layer, surface.firstChild)
     }
     /**
      * Where a beat is drawn. A beat of a track no longer drawn (the track mixer's Show, #96) is
@@ -307,7 +359,7 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
         if (!drawn.size) for (const track of api.score?.tracks ?? []) drawn.add(track.index)
         return drawn
     }
-    /** The marks of the start, not yet on the page; null without a mark. */
+    /** Draws the marks of the start on the page (`placeMarks`); null without a mark. */
     function marks(): HTMLElement | null {
         const beats = ordered()
         const lookup = events.renderer?.boundsLookup
@@ -315,18 +367,7 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
         const start = drawnBeat(lookup, beats[0], mark?.tick)
         const end = beats[1] ? drawnBeat(lookup, beats[1]) : null
         if (!start || (beats[1] && !end)) return null
-        const doc = surface.ownerDocument
-        const made = html(doc, 'div', 'mn-tab-start')
-        made.setAttribute('aria-hidden', 'true')
-        for (const { kind, box } of startMarks(start, end, lookup.staffSystems)) {
-            const part = html(doc, 'div', `mn-tab-start-${kind}`)
-            part.style.left = `${box.x}px`
-            part.style.top = `${box.y}px`
-            part.style.width = `${box.w}px`
-            part.style.height = `${box.h}px`
-            made.appendChild(part)
-        }
-        return made
+        return placeMarks(surface, 'mn-tab-start', startMarks(start, end, lookup.staffSystems))
     }
     const result: FirstPlay = {
         times() {
@@ -356,6 +397,7 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
             return true
         },
         changed: () => {},
+        drags: true,
         starting() {
             if (!before) return true
             kept = ordered() !== null
@@ -373,7 +415,7 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
                 draw()
                 return Promise.resolve()
             }
-            const target = startOf(held)
+            const target = held.tick === undefined ? startOf(held) : inRange(api, held.tick)
             const win = surface.ownerDocument.defaultView ?? globalThis
             handing = new Promise<void>((resolve) => {
                 let off = () => {}
@@ -420,7 +462,7 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
         if (!held || !beats) return false
         try {
             if (held.tick !== undefined) {
-                api.tickPosition = held.tick
+                api.tickPosition = inRange(api, held.tick)
                 return true
             }
             api.highlightPlaybackRange(beats[0], beats[1] ?? beats[0])
@@ -453,7 +495,7 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
         changed()
     })
     events.beatMouseMove?.on((beat) => {
-        if (!before || !pressed || !mark) return
+        if (!before || !pressed || !mark || !result.drags) return
         const to = beat === pressed ? null : beat
         if (to === mark.to) return
         mark = { from: pressed, to }

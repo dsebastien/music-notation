@@ -58,3 +58,29 @@ jobs:
 
             - name: Build
               run: bun run build
+
+    # The proof in a browser: every copy of the minified stylesheet, and the minifier's hard inputs,
+    # give Chrome the same rules as their source (scripts/check-css-rules.ts). ubuntu-slim has no
+    # Chrome; this image has Google Chrome on the PATH (google-chrome).
+    css-rules:
+        runs-on: ubuntu-24.04
+        permissions:
+            contents: read
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+
+            - name: Setup Bun
+              uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version-file: package.json
+
+            - name: Install dependencies
+              run: bun install --frozen-lockfile
+
+            - name: Build
+              run: bun scripts/build.ts
+
+            - name: Same rules in Chrome
+              run: bun scripts/check-css-rules.ts

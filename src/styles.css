@@ -724,7 +724,9 @@
     box-shadow: 0 0 0 2px var(--mn-bg);
 }
 
-.mn-tab-position .mn-tab-track:focus-visible {
+.mn-tab-position .mn-tab-track:focus-visible,
+.mn-tab-position .mn-tab-handle:focus-visible,
+.mn-tab-position button.mn-tab-clear:focus-visible {
     outline: 2px solid var(--mn-fg);
     outline-offset: 1px;
 }
@@ -751,6 +753,331 @@
 
     .mn-tab-position .mn-tab-track::before {
         background: CanvasText;
+    }
+}
+
+/* The parts of a song (#99): a grid, the names over the track as wide as their segments; on a
+   narrow touch block the Parts button and its list instead; a message under it. The loop's chip
+   (#98) after the total, as without parts: its column takes no room while it is hidden. */
+.mn-tab .mn-tab-position.mn-tab-with-parts {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: '. . names . .' 'list elapsed lane total chip' 'note note note note note';
+    gap: 0;
+}
+
+.mn-tab-with-parts .mn-tab-chip {
+    grid-area: chip;
+    margin-inline-start: 6px;
+}
+
+.mn-tab-with-parts .mn-tab-part-names {
+    grid-area: names;
+}
+
+.mn-tab-with-parts .mn-tab-elapsed {
+    grid-area: elapsed;
+    margin-inline-start: 0;
+    margin-inline-end: 6px;
+}
+
+.mn-tab-with-parts .mn-tab-lane {
+    grid-area: lane;
+}
+
+.mn-tab-with-parts .mn-tab-total {
+    grid-area: total;
+    margin-inline-start: 6px;
+}
+
+.mn-tab-position .mn-tab-part-names {
+    position: relative;
+    height: 24px;
+    margin-inline: 4px;
+    background: var(--mn-bg);
+}
+
+.mn-tab-position .mn-tab-part-item {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    box-sizing: border-box;
+    padding-inline: 1px;
+}
+
+.mn-tab-position button.mn-tab-part-name,
+.mn-tab-position button.mn-tab-parts-button {
+    all: unset;
+    box-sizing: border-box;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 24px;
+    color: inherit;
+    border-radius: 4px;
+}
+
+/* The loop's clear button (#98), reset as the row's other buttons (a host rule such as
+   `button:not(.clickable-icon)` outranks a class), before their hover, focus and hand below. */
+.mn-tab-position button.mn-tab-clear {
+    all: unset;
+    display: inline-block;
+    width: 24px;
+    line-height: 24px;
+    text-align: center;
+    font-size: 14px;
+    border-radius: 4px;
+}
+
+/* The hand (#81), under .mn-block, after the resets above. */
+.mn-block .mn-tab-position button {
+    cursor: pointer;
+}
+
+.mn-tab-position button.mn-tab-parts-button {
+    display: none;
+    grid-area: list;
+}
+
+.mn-tab-position button:hover,
+.mn-tab-position button[aria-expanded='true'] {
+    background: color-mix(in srgb, var(--mn-fg) 12%, transparent);
+}
+
+.mn-tab-position button[aria-current='true'] {
+    font-weight: 600;
+    background: color-mix(in srgb, var(--mn-play-fill) 16%, transparent);
+}
+
+.mn-tab-position button:focus-visible {
+    outline: 2px solid var(--mn-fg);
+    outline-offset: -2px;
+}
+
+/* A tick where each part starts; the active part tinted. */
+.mn-tab-position .mn-tab-part {
+    position: absolute;
+    top: 50%;
+    height: 12px;
+    margin-top: -6px;
+    box-sizing: border-box;
+    border-inline-start: 2px solid color-mix(in srgb, var(--mn-fg) 40%, transparent);
+}
+
+.mn-tab-position .mn-tab-part:first-child {
+    border: 0;
+}
+
+.mn-tab-position .mn-tab-part.mn-on {
+    background: color-mix(in srgb, var(--mn-play-fill) 22%, transparent);
+}
+
+.mn-tab-position .mn-tab-parts-list {
+    position: absolute;
+    grid-area: auto;
+    left: 0;
+    margin: 0;
+    bottom: calc(100% + 4px);
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    box-sizing: border-box;
+    min-width: min(12rem, 100%);
+    max-width: 22rem;
+    padding: 6px;
+    overflow-y: auto;
+    font-size: 12px;
+    color: var(--mn-fg);
+    background: var(--mn-bg);
+    border: 1px solid var(--mn-faint);
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+
+.mn-tab-position .mn-tab-parts-list[hidden] {
+    display: none;
+}
+
+.mn-tab-position .mn-tab-parts-row {
+    display: flex;
+}
+
+.mn-tab-parts-list button.mn-tab-part-name {
+    line-height: 44px;
+}
+
+.mn-tab-position .mn-tab-parts-note {
+    grid-area: note;
+    margin: 0;
+    padding: 4px 2px 2px;
+    line-height: 1.3;
+    color: var(--text-error, var(--mn-fg));
+}
+
+@media (pointer: coarse) {
+    .mn-tab-position .mn-tab-part-names {
+        height: 44px;
+        margin-inline: 6px;
+    }
+
+    .mn-tab-position button.mn-tab-part-name,
+    .mn-tab-position button.mn-tab-parts-button {
+        line-height: 44px;
+    }
+
+    @container mn-tab (max-width: 520px) {
+        .mn-tab-position .mn-tab-part-names {
+            display: none;
+        }
+
+        .mn-tab-position button.mn-tab-parts-button {
+            display: block;
+            min-width: 44px;
+            margin-inline-end: 6px;
+            line-height: 42px;
+            padding: 0 8px;
+            border: 1px solid var(--mn-faint);
+        }
+    }
+}
+
+@media (forced-colors: active) {
+    .mn-tab-position .mn-tab-part.mn-on {
+        background: Highlight;
+    }
+
+    .mn-tab-position button[aria-current='true'] {
+        outline: 2px solid Highlight;
+    }
+}
+
+/* The loop range (#98): a handle's hit area lies outside the range, so two never overlap. */
+.mn-tab-ranged .at-selection {
+    display: none;
+}
+
+.mn-tab-span {
+    position: absolute;
+    top: 50%;
+    height: 14px;
+    margin-top: -7px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--mn-accent) 20%, transparent);
+}
+
+.mn-tab-spans.mn-tab-selection > div,
+.mn-tab-selection > .mn-tab-span {
+    background: none;
+    outline: 1px dashed var(--mn-accent);
+}
+
+.mn-tab-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 14px;
+    margin-left: -11px;
+    pointer-events: auto;
+    touch-action: none;
+    cursor: ew-resize;
+    background: linear-gradient(var(--mn-play-fill) 0 0) right 1px center / 4px 18px no-repeat;
+}
+
+.mn-tab-handle + .mn-tab-handle {
+    margin-left: -3px;
+    background-position: left 1px center;
+}
+
+.mn-tab-chip {
+    padding-left: 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+    background: color-mix(in srgb, var(--mn-accent) 18%, transparent);
+}
+
+.mn-tab-chip.mn-tab-selection {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--mn-faint);
+}
+
+@media (pointer: coarse) {
+    .mn-tab-handle {
+        width: 40px;
+        margin-left: -36px;
+    }
+
+    .mn-tab-handle + .mn-tab-handle {
+        margin-left: -4px;
+    }
+
+    .mn-tab-position button.mn-tab-clear {
+        width: 44px;
+        line-height: 44px;
+    }
+
+    /* In a narrow block the chip takes a line of its own above the lane, with or without parts, so
+       the lane keeps its width; while it is hidden that line takes no room. */
+    @container mn-tab (max-width: 520px) {
+        .mn-tab .mn-tab-position {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr) auto;
+            grid-template-areas: 'chip chip chip' 'elapsed lane total';
+            row-gap: 0;
+        }
+
+        .mn-tab .mn-tab-position.mn-tab-with-parts {
+            grid-template-columns: auto auto minmax(0, 1fr) auto;
+            grid-template-areas: 'chip chip chip chip' 'list elapsed lane total' 'note note note note';
+        }
+
+        .mn-tab-position .mn-tab-elapsed {
+            grid-area: elapsed;
+        }
+
+        .mn-tab-position .mn-tab-lane {
+            grid-area: lane;
+        }
+
+        .mn-tab-position .mn-tab-total {
+            grid-area: total;
+        }
+
+        .mn-tab-position .mn-tab-chip {
+            grid-area: chip;
+            justify-self: end;
+            margin: 4px 0 0;
+        }
+    }
+}
+
+/* Forced colors drop tints and gradients: outlines, and the handles in system colors. */
+@media (forced-colors: active) {
+    .mn-tab-handle {
+        forced-color-adjust: none;
+        --mn-play-fill: Highlight;
+    }
+
+    .mn-tab-position .mn-tab-handle:focus-visible {
+        outline-color: CanvasText;
+    }
+
+    .mn-tab-span,
+    .mn-tab-spans > div {
+        outline: 1px solid Highlight;
+    }
+
+    .mn-tab-chip {
+        outline: 1px solid CanvasText;
+    }
+
+    .mn-tab-chip.mn-tab-selection {
+        outline-style: dashed;
     }
 }
 

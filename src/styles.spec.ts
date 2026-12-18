@@ -529,6 +529,182 @@ describe('the position bar (#99)', () => {
     })
 })
 
+describe('the parts on the position bar (#99)', () => {
+    const PARTED = '.mn-tab .mn-tab-position.mn-tab-with-parts'
+    const NARROW_TOUCH = '@media (pointer: coarse) @container mn-tab (max-width: 520px)'
+
+    it("lays the row with parts out in a grid, the loop's chip after the total", () => {
+        expect(valueOf(PARTED, 'display')).toBe('grid')
+        // The chip of the loop range (#98, slice 3): on the row of the track, in a fifth column
+        // after the total, as without parts; never in the top-left cell, nor in the empty cell of
+        // the Parts button. Its column is `auto`: no room while the chip is hidden.
+        expect(valueOf(PARTED, 'grid-template-columns')).toBe('auto auto minmax(0, 1fr) auto auto')
+        expect(valueOf(PARTED, 'grid-template-areas')).toBe(
+            "'. . names . .' 'list elapsed lane total chip' 'note note note note note'"
+        )
+        expect(valueOf('.mn-tab-with-parts .mn-tab-chip', 'grid-area')).toBe('chip')
+        expect(valueOf('.mn-tab-with-parts .mn-tab-chip', 'margin-inline-start')).toBe('6px')
+        // The grid has no gap: the total keeps the 6 px the row without parts has before it.
+        expect(valueOf('.mn-tab-with-parts .mn-tab-total', 'margin-inline-start')).toBe('6px')
+        // The list is placed on the whole row, not in a cell.
+        for (const [selector, area] of [
+            ['.mn-tab-with-parts .mn-tab-part-names', 'names'],
+            ['.mn-tab-with-parts .mn-tab-elapsed', 'elapsed'],
+            ['.mn-tab-with-parts .mn-tab-lane', 'lane'],
+            ['.mn-tab-with-parts .mn-tab-total', 'total'],
+            ['.mn-tab-position button.mn-tab-parts-button', 'list'],
+            ['.mn-tab-position .mn-tab-parts-note', 'note'],
+            ['.mn-tab-position .mn-tab-parts-list', 'auto']
+        ])
+            expect(valueOf(selector!, 'grid-area')).toBe(area!)
+        expect(valueOf('.mn-tab-with-parts .mn-tab-elapsed', 'margin-inline-start')).toBe('0')
+        expect(valueOf('.mn-tab-position .mn-tab-parts-list', 'margin')).toBe('0')
+    })
+
+    it('draws the names on a strip as opaque as the page, so the score does not show through', () => {
+        expect(valueOf('.mn-tab-position .mn-tab-part-names', 'background')).toBe('var(--mn-bg)')
+    })
+
+    it('hides the list while closed, and the strip in a narrow block on a touch screen', () => {
+        expect(valueOf('.mn-tab-position .mn-tab-parts-list[hidden]', 'display')).toBe('none')
+        expect(valueOf('.mn-tab-position .mn-tab-part-names', 'display', NARROW_TOUCH)).toBe('none')
+        expect(valueOf('.mn-tab-position button.mn-tab-parts-button', 'display')).toBe('none')
+        expect(
+            valueOf('.mn-tab-position button.mn-tab-parts-button', 'display', NARROW_TOUCH)
+        ).toBe('block')
+    })
+
+    it('outlines the active part in forced colors, where its tint is gone', () => {
+        expect(
+            valueOf(
+                ".mn-tab-position button[aria-current='true']",
+                'outline',
+                'forced-colors: active'
+            )
+        ).toBe('2px solid Highlight')
+        expect(
+            valueOf('.mn-tab-position .mn-tab-part.mn-on', 'background', 'forced-colors: active')
+        ).toBe('Highlight')
+    })
+})
+
+describe('the loop range (#98)', () => {
+    const HANDLE = '.mn-tab-handle'
+    const END = '.mn-tab-handle + .mn-tab-handle'
+    const CLEAR = '.mn-tab-position button.mn-tab-clear'
+    const forced = 'forced-colors: active'
+
+    it("hides alphaTab's own selection where the library draws the range", () => {
+        expect(valueOf('.mn-tab-ranged .at-selection', 'display')).toBe('none')
+    })
+
+    it("lays each handle's hit area outside the range: 14 px with a mouse, 40 px with touch", () => {
+        for (const [media, width] of [
+            [undefined, 14],
+            ['pointer: coarse', 40]
+        ] as const) {
+            expect(px(valueOf(HANDLE, 'width', media))).toBe(width)
+            // The start's area ends, the end's begins, at most 4 px inside the range.
+            const start = px(valueOf(HANDLE, 'margin-left', media))
+            const end = px(valueOf(END, 'margin-left', media))
+            expect(width + start).toBeGreaterThan(0)
+            expect(width + start).toBeLessThanOrEqual(4)
+            expect(-end).toBeGreaterThan(0)
+            expect(-end).toBeLessThanOrEqual(4)
+        }
+    })
+
+    it("resets the clear button as the position row's buttons: a host's button rule doesn't reach it", () => {
+        // A button and two classes (0,2,1) outrank a host's `button:not(.clickable-icon)` (0,1,1).
+        expect(valueOf(CLEAR, 'all')).toBe('unset')
+        expect(valueOf(CLEAR, 'width')).toBe('24px')
+        expect(valueOf(CLEAR, 'width', 'pointer: coarse')).toBe('44px')
+    })
+
+    it('outlines keyboard focus on the handles and the clear button as on the track (#184)', () => {
+        for (const selector of [
+            '.mn-tab-position .mn-tab-track:focus-visible',
+            '.mn-tab-position .mn-tab-handle:focus-visible',
+            `${CLEAR}:focus-visible`
+        ]) {
+            expect(valueOf(selector, 'outline')).toBe('2px solid var(--mn-fg)')
+            expect(valueOf(selector, 'outline-offset')).toBe('1px')
+        }
+    })
+
+    it('keeps the range, its handles and the chip in forced colors', () => {
+        // The handles are a gradient, which forced colors drop: kept, in the system's colors.
+        expect(valueOf(HANDLE, 'forced-color-adjust', forced)).toBe('none')
+        expect(valueOf(HANDLE, '--mn-play-fill', forced)).toBe('Highlight')
+        expect(
+            valueOf('.mn-tab-position .mn-tab-handle:focus-visible', 'outline-color', forced)
+        ).toBe('CanvasText')
+        // The tints go: an outline instead, on the position bar and on the score.
+        for (const selector of ['.mn-tab-span', '.mn-tab-spans > div'])
+            expect(valueOf(selector, 'outline', forced)).toBe('1px solid Highlight')
+        expect(valueOf('.mn-tab-chip', 'outline', forced)).toBe('1px solid CanvasText')
+        expect(valueOf('.mn-tab-chip.mn-tab-selection', 'outline-style', forced)).toBe('dashed')
+    })
+})
+
+describe('the parts and the loop range on one position bar (#99, #98)', () => {
+    const NARROW_TOUCH = '@media (pointer: coarse) @container mn-tab (max-width: 520px)'
+    const CLEAR = '.mn-tab-position button.mn-tab-clear'
+    /** Where the first rule with this selector (outside any at-rule) is in the sheet. */
+    const indexOf = (selector: string) =>
+        rulesOf(STYLES).findIndex(
+            (rule) => rule.media === null && rule.selectors.includes(selector)
+        )
+
+    it("gives the clear button the row's hover, then the hand, after its reset, and keeps its focus ring", () => {
+        // Same weight (0,2,1): the rule written last wins, so the reset comes first. Written
+        // after them, `all: unset` took the hover's tint and the hand away.
+        const reset = indexOf(CLEAR)
+        expect(reset).toBeGreaterThanOrEqual(0)
+        expect(indexOf('.mn-tab-position button:hover')).toBeGreaterThan(reset)
+        expect(indexOf('.mn-block .mn-tab-position button')).toBeGreaterThan(reset)
+        expect(valueOf(CLEAR, 'all')).toBe('unset')
+        expect(valueOf(CLEAR, 'border-radius')).toBe('4px')
+        // The row's focus rule (offset -2 px, 0,2,1) is outranked by the clear button's own
+        // (0,3,1): 1 px outside, as on the track (#184).
+        expect(valueOf(`${CLEAR}:focus-visible`, 'outline-offset')).toBe('1px')
+        expect(valueOf('.mn-tab-position button:focus-visible', 'outline-offset')).toBe('-2px')
+        // No later rule takes the hover's background away again.
+        const hover = indexOf('.mn-tab-position button:hover')
+        rulesOf(STYLES).forEach((rule, i) => {
+            if (i > hover && rule.media === null && rule.selectors.includes(CLEAR))
+                throw new Error(`the clear button's reset is again after the hover, rule ${i}`)
+        })
+    })
+
+    it('puts the chip on a line of its own above the lane in a narrow touch block, with or without parts', () => {
+        // Without parts: a grid there, the chip's line first; no gap under it while it's hidden.
+        expect(valueOf('.mn-tab .mn-tab-position', 'display', NARROW_TOUCH)).toBe('grid')
+        expect(valueOf('.mn-tab .mn-tab-position', 'grid-template-areas', NARROW_TOUCH)).toBe(
+            "'chip chip chip' 'elapsed lane total'"
+        )
+        expect(valueOf('.mn-tab .mn-tab-position', 'row-gap', NARROW_TOUCH)).toBe('0')
+        // With parts: the chip's line in place of the names' (hidden there).
+        expect(
+            valueOf(
+                '.mn-tab .mn-tab-position.mn-tab-with-parts',
+                'grid-template-areas',
+                NARROW_TOUCH
+            )
+        ).toBe("'chip chip chip chip' 'list elapsed lane total' 'note note note note'")
+        for (const [selector, area] of [
+            ['.mn-tab-position .mn-tab-elapsed', 'elapsed'],
+            ['.mn-tab-position .mn-tab-lane', 'lane'],
+            ['.mn-tab-position .mn-tab-total', 'total'],
+            ['.mn-tab-position .mn-tab-chip', 'chip']
+        ])
+            expect(valueOf(selector!, 'grid-area', NARROW_TOUCH)).toBe(area!)
+        expect(valueOf('.mn-tab-position .mn-tab-chip', 'margin', NARROW_TOUCH)).toBe('4px 0 0')
+        // A wide block keeps the chip after the total, with and without parts.
+        expect(valueOf('.mn-tab .mn-tab-position', 'display')).toBe('flex')
+    })
+})
+
 describe('the neck that follows the music (#100): lit notes in any accent', () => {
     const RELATIVE = 'color: oklch(from red l c h)'
     const NECK = '.mn-tab .mn-neck'

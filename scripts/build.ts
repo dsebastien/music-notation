@@ -12,6 +12,7 @@
 import { $, type BunPlugin } from 'bun'
 import { chmod, cp, readdir, rm } from 'node:fs/promises'
 import { musicNotationGlyphs, writeMusicNotationGlyphs } from './font/subset.ts'
+import { minifyCss } from './minify-css.ts'
 
 await rm('dist', { recursive: true, force: true })
 
@@ -35,6 +36,22 @@ const BUNDLED = [
     }
 ]
 
+// The stylesheet the entries and the browser bundles carry as text (STYLES, src/styles.ts) is
+// minified: comments and needless white space go, the rules stay the same
+// (scripts/check-css-rules.ts compares them in Chrome). dist/music-notation.css stays readable.
+// The filter takes src/styles.css only: another CSS file imported as text would be neither
+// minified nor checked (check-dist.ts and check-css-rules.ts read src/styles.css); widen the
+// filter and both checks with it.
+const minifiedStyles: BunPlugin = {
+    name: 'minified-styles',
+    setup(build) {
+        build.onLoad({ filter: /[\\/]src[\\/]styles\.css$/ }, async (args) => ({
+            contents: minifyCss(await Bun.file(args.path).text(), args.path),
+            loader: 'text'
+        }))
+    }
+}
+
 const library = await Bun.build({
     entrypoints: [
         'src/index.ts',
@@ -51,6 +68,7 @@ const library = await Bun.build({
     // them from its chunk (0.1.2). Each entry is self-contained; check-dist.ts guards the output.
     splitting: false,
     external,
+    plugins: [minifiedStyles],
     define,
     sourcemap: 'linked'
 })
@@ -66,6 +84,7 @@ const bundle = await Bun.build({
     target: 'browser',
     format: 'iife',
     minify: true,
+    plugins: [minifiedStyles],
     define,
     banner: `/*! @dsebastien/music-notation ${pkg.version} | MIT | includes tonal (MIT) and chords-db (MIT): see THIRD_PARTY_LICENSES.md */`
 })
@@ -79,6 +98,7 @@ const tabBundle = await Bun.build({
     target: 'browser',
     format: 'iife',
     minify: true,
+    plugins: [minifiedStyles],
     define,
     banner: `/*! @dsebastien/music-notation ${pkg.version} tab bundle | MIT | loads alphaTab (MPL-2.0) from jsDelivr */`
 })
