@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'bun:test'
+import { cssStructure } from './css-structure.ts'
+import { MINIFY_CASES, MINIFY_REFUSED } from './minify-css.cases.ts'
 import { minifyCss } from './minify-css.ts'
 
 describe('minifyCss', () => {
@@ -37,6 +39,24 @@ describe('minifyCss', () => {
         )
     })
 
+    it('copies a value with env() or attr() as it is, as Chrome keeps it', () => {
+        expect(minifyCss('.a { padding: env(safe-area-inset-top,  20px) }')).toBe(
+            '.a{padding:env(safe-area-inset-top,  20px)}'
+        )
+        expect(minifyCss('.a { width: attr(data-w  type(<length>), 10px) }')).toBe(
+            '.a{width:attr(data-w  type(<length>), 10px)}'
+        )
+    })
+
+    it('copies a block in a custom property value as it is', () => {
+        expect(minifyCss('.a { --y: { a: b;  c: d }; color: red }')).toBe(
+            '.a{--y:{ a: b;  c: d };color:red}'
+        )
+        expect(minifyCss('.a { --c: {"a": [1, 2]} } .b { color: red }')).toBe(
+            '.a{--c:{"a": [1, 2]}}.b{color:red}'
+        )
+    })
+
     it('copies a custom property and a value with var() as they are, their ends trimmed', () => {
         expect(minifyCss('.a {\n    --x:  var(--y, #fff) ;\n    --z: 1px   2px;\n}')).toBe(
             '.a{--x:var(--y, #fff);--z:1px   2px}'
@@ -59,8 +79,75 @@ describe('minifyCss', () => {
         expect(minifyCss('.a\\ b  .c { color: red }')).toBe('.a\\ b .c{color:red}')
     })
 
-    it('joins what a comment alone separated, as the browser does', () => {
-        expect(minifyCss('.a/* x */.b { color: red }')).toBe('.a.b{color:red}')
+    it('keeps an empty comment where a comment alone separated two tokens', () => {
+        // A comment separates tokens: `1px/**/2px` is two numbers, `1px2px` one.
+        expect(minifyCss('.a { margin: 1px/* c */2px }')).toBe('.a{margin:1px/**/2px}')
+        expect(minifyCss('.a { border: solid/**/red; margin: 0/* x *//* y */auto }')).toBe(
+            '.a{border:solid/**/red;margin:0/**/auto}'
+        )
+        expect(minifyCss('div/**/span, .a/* x */.b { color: red }')).toBe(
+            'div/**/span,.a/**/.b{color:red}'
+        )
+        expect(minifyCss('.a { --n: 1e/**/+2; color: rgb/**/(1 2 3) }')).toBe(
+            '.a{--n:1e/**/+2;color:rgb/**/(1 2 3)}'
+        )
+        // Next to a comma, a colon, a semicolon, a bracket or a string, nothing can join.
+        expect(minifyCss('.a,/* b */.c { color/**/: red/**/; content: "a"/**/"b" }')).toBe(
+            '.a,.c{color:red;content:"a""b"}'
+        )
+    })
+
+    it('ends a block after an escaped character with its semicolon kept', () => {
+        expect(minifyCss('.a { --x: a\\; } .b { color: red }')).toBe('.a{--x:a\\;}.b{color:red}')
+        expect(minifyCss('.a { --x: a\\  } .b { color: red }')).toBe('.a{--x:a\\ }.b{color:red}')
+        expect(minifyCss('.a\\  { color: red }')).toBe('.a\\ {color:red}')
+    })
+
+    it('copies an unquoted url() as it is, comment marks included', () => {
+        expect(minifyCss('.a { mask: url(icons/*/x.svg) } .b { color: red } /* c */')).toBe(
+            '.a{mask:url(icons/*/x.svg)}.b{color:red}'
+        )
+        expect(minifyCss('.a { b: \\75 rl(x/*y) } .c { d: e }')).toBe('.a{b:\\75 rl(x/*y)}.c{d:e}')
+        expect(minifyCss('.a { b: url( "x" ) }')).toBe('.a{b:url( "x" )}')
+    })
+
+    it('keeps the white space that ends a hex escape, and one more space', () => {
+        expect(minifyCss('.\\31  .b { color: red }')).toBe('.\\31  .b{color:red}')
+        expect(minifyCss('.a { font-family: \\5FAE\\8F6F  Foo }')).toBe(
+            '.a{font-family:\\5FAE\\8F6F  Foo}'
+        )
+        expect(minifyCss('.\\31 0 { color: red }')).toBe('.\\31 0{color:red}')
+    })
+
+    it('keeps the space after an escaped comma', () => {
+        expect(minifyCss('.a\\, .b { color: red }')).toBe('.a\\, .b{color:red}')
+    })
+
+    it('takes only CSS white space as white space (not U+00A0)', () => {
+        expect(minifyCss('.a { font-family: Foo\u00a0Bar }')).toBe('.a{font-family:Foo\u00a0Bar}')
+        expect(minifyCss('.a\u00a0b, .c\u00a0 { color: red }')).toBe(
+            '.a\u00a0b,.c\u00a0{color:red}'
+        )
+        expect(minifyCss('.a {\tcolor:\r\n\fred }')).toBe('.a{color:red}')
+    })
+
+    it('keeps stray semicolons where they change the rules', () => {
+        // At the top level and in an at-rule's block, a stray `;` starts the next rule's prelude.
+        expect(minifyCss('@layer a;; .b { c: d }')).toBe('@layer a;;.b{c:d}')
+        expect(minifyCss('@media x { .a { b: c } ; .d { e: f } }')).toBe(
+            '@media x{.a{b:c};.d{e:f}}'
+        )
+        // In a style rule's block, it goes.
+        expect(minifyCss('.a { ; b: c;; ; d: e; }')).toBe('.a{b:c;d:e}')
+    })
+
+    it('refuses what it cannot copy safely, and says where', () => {
+        expect(() => minifyCss('.a { content: "a\nb" }', 'x.css')).toThrow(
+            'x.css: a line break in a string at line 1, column 17'
+        )
+        expect(() => minifyCss('.a {\n  --x: a\\\n}')).toThrow(
+            'a backslash before a line break at line 2, column 9'
+        )
     })
 
     it('tells a nested rule with a pseudo-class from a declaration', () => {
@@ -75,13 +162,40 @@ describe('minifyCss', () => {
         expect(minifyCss(once)).toBe(once)
     })
 
-    it('makes the library stylesheet shorter without a comment left', async () => {
+    it('makes the library stylesheet shorter, with its comments gone', async () => {
         const source = await Bun.file(new URL('../src/styles.css', import.meta.url)).text()
         const minified = minifyCss(source)
         expect(minified.length).toBeLessThan(source.length * 0.6)
-        expect(minified).not.toContain('/*')
-        expect(minified.match(/\{/g)?.length).toBe(
-            source.replace(/\/\*[\s\S]*?\*\//g, '').match(/\{/g)?.length
-        )
+        // Only the empty comments that keep two tokens apart may stay.
+        expect(minified.replaceAll('/**/', '')).not.toContain('/*')
     })
+})
+
+/**
+ * The guard without a browser: the minified text must have the same rules and declarations, made
+ * of the same tokens, as the source (scripts/css-structure.ts, its own reading of CSS Syntax 3),
+ * and minify to itself. What a browser keeps, and the `cssText` it gives, is checked in Chrome by
+ * scripts/check-css-rules.ts.
+ */
+describe('minifyCss keeps the rules (structure guard)', () => {
+    const same = (css: string) => {
+        const minified = minifyCss(css)
+        expect(cssStructure(minified)).toEqual(cssStructure(css))
+        expect(minifyCss(minified)).toBe(minified)
+    }
+
+    it('on the library stylesheet', async () => {
+        const source = await Bun.file(new URL('../src/styles.css', import.meta.url)).text()
+        const structure = cssStructure(source)
+        // The guard reads the whole sheet: rules and declarations at every depth.
+        expect(structure.filter((line) => / R /.test(line)).length).toBeGreaterThan(300)
+        expect(structure.filter((line) => / D /.test(line)).length).toBeGreaterThan(800)
+        same(source)
+    })
+
+    for (const [label, css] of MINIFY_CASES) it(label, () => same(css))
+
+    for (const [label, css] of MINIFY_REFUSED)
+        it(`refuses ${label}`, () =>
+            expect(() => minifyCss(css)).toThrow(/ at line \d+, column \d+/))
 })

@@ -39,11 +39,14 @@ const BUNDLED = [
 // The stylesheet the entries and the browser bundles carry as text (STYLES, src/styles.ts) is
 // minified: comments and needless white space go, the rules stay the same
 // (scripts/check-css-rules.ts compares them in Chrome). dist/music-notation.css stays readable.
+// The filter takes src/styles.css only: another CSS file imported as text would be neither
+// minified nor checked (check-dist.ts and check-css-rules.ts read src/styles.css); widen the
+// filter and both checks with it.
 const minifiedStyles: BunPlugin = {
     name: 'minified-styles',
     setup(build) {
         build.onLoad({ filter: /[\\/]src[\\/]styles\.css$/ }, async (args) => ({
-            contents: minifyCss(await Bun.file(args.path).text()),
+            contents: minifyCss(await Bun.file(args.path).text(), args.path),
             loader: 'text'
         }))
     }

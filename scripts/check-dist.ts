@@ -148,7 +148,7 @@ const source = await readFile('src/styles.css', 'utf8')
 const { STYLES } = (await import(pathToFileURL(resolve('dist/index.js')).href)) as {
     STYLES: string
 }
-const minified = minifyCss(source)
+const minified = minifyCss(source, 'src/styles.css')
 // The source's comments must be gone: none of their words (the first one's start) left.
 const comment = /\/\*\s*([^\n*]{20})/.exec(source)?.[1] ?? ''
 const styleErrors: string[] = []
