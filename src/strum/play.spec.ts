@@ -422,6 +422,29 @@ describe('runStrum', () => {
         expect(passes.map((p) => p.sounds)).toEqual([1800, 3800, 5800])
     })
 
+    for (const load of [0, 100, 150, 200, 249, 300])
+        for (const latency of [1, 64, 200])
+            it(`counts the passes from the scheduling after a load of ${load} ms, heard ${latency} ms later (#212)`, () => {
+                setSystemTime(new Date(T0))
+                const { timer, advance, passes, player } = slowLoad(
+                    { reportsStart: true },
+                    load,
+                    0,
+                    latency
+                )
+                const handle = runStrum(
+                    scoreFor('D-DU-UDU'),
+                    () => player,
+                    () => settings({ loop: true }),
+                    timer
+                )
+                advance(4000 + load + latency + 100)
+                handle.stop()
+                // A short load is not the player's lead: every pass is a pass apart.
+                const first = load + latency
+                expect(passes.map((p) => p.sounds)).toEqual([first, first + 2000, first + 4000])
+            })
+
     it('waits for a player that reports its start without declaring it', () => {
         setSystemTime(new Date(T0))
         const { timer, advance, passes, player, reload } = slowLoad({}, 1200)
