@@ -1262,9 +1262,10 @@ describe('the loop range of a tab (#98)', () => {
         expect(api.calls).toEqual(['range null', `tickPosition ${9 * BAR}`])
         // A loop, and the count-in started inside the new range: its start too, not back where the
         // count-in started.
-        loop.click()
         state(false)
-        api.at = 10 * BAR
+        page.h
+            .querySelectorAll<HTMLButtonElement>('.mn-tab-part-names .mn-tab-part-loop')[2]!
+            .click()
         await countIn(2)
         api.at = 10 * BAR
         api.beatMouseDown.fire(beat(10, 1))
@@ -1275,6 +1276,7 @@ describe('the loop range of a tab (#98)', () => {
         expect(api.calls.at(-1)).toBe(`tickPosition ${9 * BAR + 960}`)
         expect(api.held).toEqual({ startTick: 9 * BAR + 960, endTick: 10 * BAR + 3 * 960 })
         loop.click()
+        api.at = 4 * BAR
         // A loop on bar 5; a click outside it during a count-in: said at once, the loop off and the
         // seek at its end.
         page.h.querySelector<HTMLButtonElement>('.mn-tab-chip .mn-tab-clear')!.click()
