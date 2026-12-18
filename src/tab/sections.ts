@@ -145,11 +145,12 @@ export function tabParts(
     }
     /**
      * A name plays its part. The jump rule first (slice 4): a loop the part is outside of goes off,
-     * said, before any branch of Play (a count-in, a pause that settles, the start mark).
+     * said with the part's name as shown (its pass too), before any branch of Play (a count-in, a
+     * pause that settles, the start mark).
      */
-    const go = (tick: number) => {
-        position.seeking(tick)
-        play(tick)
+    const go = (part: Part, shown: string) => {
+        position.seeking(part.start, shown)
+        play(part.start)
     }
     /** Each named part, its name as shown, and where its loop icon goes (the strip, the list). */
     const named: [Part, string, HTMLElement, HTMLElement][] = []
@@ -171,14 +172,14 @@ export function tabParts(
         place(item, part)
         const inStrip = name(part.name, shown, label)
         inStrip.tabIndex = strip.childElementCount ? -1 : 0
-        inStrip.addEventListener('click', () => go(part.start))
+        inStrip.addEventListener('click', () => go(part, shown))
         item.appendChild(inStrip)
         strip.appendChild(item)
         const listRow = html(doc, 'div', 'mn-tab-parts-row')
         const inList = name(shown, shown, label)
         inList.addEventListener('click', () => {
             panel.close()
-            go(part.start)
+            go(part, shown)
         })
         listRow.appendChild(inList)
         list.appendChild(listRow)

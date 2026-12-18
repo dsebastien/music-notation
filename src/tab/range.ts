@@ -203,10 +203,14 @@ export function loopRange(
         const [from, to] = barsOf(bars, r)
         return to ? tr('tab.range.many', { from: from!, to }) : tr('tab.range.one', { n: from! })
     }
-    /** Loop off by a point outside it (bar `n` as printed), said in the live region. */
-    function off(n: number) {
+    /**
+     * Loop off by a point outside it, said in the live region: bar `n` as printed, or the part
+     * whose name was pressed (as the list shows it: its pass for a part played twice).
+     */
+    function off(n: number, name?: string) {
         set(range, false)
-        bar.say(tr('tab.range.off', { n, bars: words(range!) }))
+        const bars = words(range!)
+        bar.say(name ? tr('tab.range.offPart', { name, bars }) : tr('tab.range.off', { n, bars }))
     }
 
     // On the position bar: the range and a handle at each end.
@@ -428,8 +432,8 @@ export function loopRange(
               }
             : null
     }
-    bar.seeking = (tick) => {
-        if (looping() && !within(tick)) off(barAt(bars, tick).index + 1)
+    bar.seeking = (tick, name) => {
+        if (looping() && !within(tick)) off(barAt(bars, tick).index + 1, name)
     }
     // A tap on a handle while it loops (a press before a drag, common on a phone): the nearest
     // point inside the loop, its start, or from past its end the start of its last beat (alphaTab

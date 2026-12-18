@@ -124,6 +124,8 @@ export const enPlay = {
     'tab.range.end': 'Loop end',
     'tab.range.at': 'Bar {n}, beat {beat}',
     'tab.range.off': 'Loop off: bar {n} is outside {bars}',
+    // The jump rule (slice 4): a part's name, as the list shows it ("Chorus (2)").
+    'tab.range.offPart': 'Loop off: {name} is outside {bars}',
 
     // tab/index.ts: the view switch
     'tab.view.group': 'View',

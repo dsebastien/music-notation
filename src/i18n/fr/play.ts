@@ -124,6 +124,7 @@ export const frPlay = {
     'tab.range.end': 'Fin de la boucle',
     'tab.range.at': 'Mesure {n}, temps {beat}',
     'tab.range.off': 'Boucle coupée : la mesure {n} est hors de la boucle, {bars}',
+    'tab.range.offPart': 'Boucle coupée : {name} est hors de la boucle, {bars}',
 
     // tab/index.ts: the view switch
     'tab.view.group': 'Vue',
