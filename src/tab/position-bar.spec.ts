@@ -313,6 +313,42 @@ describe('the position bar (#99)', () => {
         bar.destroy()
     })
 
+    it('a drag the browser takes (pointercancel, lost capture) seeks nothing and goes back to where the music is', () => {
+        for (const type of ['pointercancel', 'lostpointercapture']) {
+            const { bar, seeks, lane, track } = made()
+            bar.show(3840, 2000, 128000)
+            pointer(lane, 'pointerdown', 100)
+            pointer(lane, 'pointermove', 300)
+            expect(posOf(bar.el)).toBe(0.5)
+            expect(bar.el.classList.contains('mn-tab-dragging')).toBe(true)
+            pointer(lane, type, 300)
+            expect([type, bar.el.classList.contains('mn-tab-dragging')]).toEqual([type, false])
+            expect([type, posOf(bar.el)]).toEqual([type, 2000 / 128000])
+            expect(track.getAttribute('aria-valuetext')).toBe('Bar 2 of 64')
+            expect(seeks.filter(([, done]) => done)).toEqual([])
+            // The drag is over: the music's positions show again, a release seeks nothing.
+            bar.show(2 * 3840, 4000, 128000)
+            expect(posOf(bar.el)).toBe(4000 / 128000)
+            pointer(lane, 'pointerup', 300)
+            expect(seeks.filter(([, done]) => done)).toEqual([])
+            bar.destroy()
+        }
+    })
+
+    it('destroy() during a drag ends it: no drag left, nothing seeks after', () => {
+        const { bar, seeks, lane } = made()
+        bar.show(0, 0, 128000)
+        pointer(lane, 'pointerdown', 100)
+        pointer(lane, 'pointermove', 300)
+        const sent = seeks.length
+        bar.destroy()
+        expect(bar.el.classList.contains('mn-tab-dragging')).toBe(false)
+        pointer(lane, 'pointermove', 400)
+        pointer(lane, 'pointerup', 400)
+        expect(seeks).toHaveLength(sent)
+        expect(seeks.filter(([, done]) => done)).toEqual([])
+    })
+
     it('stops the press from reaching an editor, and leaves nothing listening on the document after a drag or a destroy', () => {
         const watch = listeners(document)
         const { bar, lane } = made()
@@ -636,6 +672,83 @@ describe('the position bar of a tab (#99)', () => {
             pointer(seek.lane!, 'pointerup', 100)
         }).not.toThrow()
         seek.result.destroy()
+    })
+
+    it("a tap on the row doesn't open or close the bar on a touch screen; a tap on the score does", async () => {
+        const { h, lane, result } = await drawn()
+        const open = () => h.querySelector('.mn-play-open') !== null
+        const tap = (target: Element) =>
+            target.dispatchEvent(
+                new PointerEvent('pointerdown', {
+                    bubbles: true,
+                    pointerId: 2,
+                    pointerType: 'touch'
+                })
+            )
+        tap(lane!)
+        tap(h.querySelector('.mn-tab-position [role="slider"]')!)
+        tap(h.querySelector('.mn-tab-elapsed')!)
+        expect(open()).toBe(false)
+        tap(h.querySelector('.at-surface') ?? h.querySelector('.mn-tab-bar-area')!.parentElement!)
+        expect(open()).toBe(true)
+        result.destroy()
+    })
+
+    it('is placed when the MIDI comes after the drawing, and takes the time off the bar then', async () => {
+        const { h, text, result } = await drawn(bars(64), (api) => {
+            api.tex = function (this: FakeApi, source: string) {
+                queueMicrotask(() => {
+                    const { score, midi, lookup } = midiOf(source)
+                    this.score = score
+                    this.scoreLoaded.fire(score)
+                    this.renderFinished.fire()
+                    this.postRenderFinished.fire()
+                    setTimeout(() => {
+                        this.tickCache = lookup
+                        this.midiLoad.fire(midi)
+                    }, 0)
+                })
+            }
+        })
+        expect(h.querySelector('.mn-tab-position')).toBeNull()
+        await new Promise((r) => setTimeout(r, 5))
+        const row = h.querySelector('.mn-tab-position')
+        expect(row).not.toBeNull()
+        expect(row!.nextElementSibling === h.querySelector('.mn-tab-bar')).toBe(true)
+        expect(h.querySelector('.mn-tab-bar .mn-tab-time')).toBeNull()
+        expect(text('.mn-tab-total')).toBe('2:08')
+        // Once only: another change of the start places no second row.
+        const beat = FakeApi.made[0]!.score!.tracks[0]!.staves[0]!.bars[3]!.voices[0]!.beats[0]!
+        FakeApi.made[0]!.beatMouseDown.fire(beat)
+        expect(h.querySelectorAll('.mn-tab-position')).toHaveLength(1)
+        result.destroy()
+    })
+
+    it('another shape of alphaTab that throws while the row is made: no row, the time on the bar, and the tab plays', async () => {
+        const { h, api, row, text, result } = await drawn(bars(64), (made) => {
+            let held: alphaTab.model.Score | null = null
+            Object.defineProperty(made, 'score', {
+                get: () => held,
+                set: (score: alphaTab.model.Score | null) => {
+                    held = score
+                    if (score)
+                        Object.defineProperty(score.masterBars[0]!, 'section', {
+                            get: () => {
+                                throw new TypeError('not a property')
+                            }
+                        })
+                }
+            })
+        })
+        expect(row).toBeNull()
+        expect(text('.mn-tab-bar .mn-tab-time')).toBe('0:00 / 2:08')
+        h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
+        expect(api.settings.player['playerMode']).toBe(2)
+        api.player = {}
+        api.playerReady.fire()
+        await new Promise((r) => setTimeout(r, 0))
+        expect(api.calls.at(-1)).toBe('playPause')
+        result.destroy()
     })
 
     it('a note full of tabs costs nothing until one plays: no timer, frame or observer', async () => {
