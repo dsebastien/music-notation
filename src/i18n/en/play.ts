@@ -104,6 +104,9 @@ export const enPlay = {
     'tab.parts.label': 'Parts',
     'tab.parts.part': '{name}, bars {from} to {to}',
     'tab.parts.partBar': '{name}, bar {n}',
+    // A part played twice: which pass; a pass that skips bars (alternate endings): its first.
+    'tab.parts.pass': '{name}, pass {k} of {count}',
+    'tab.parts.from': '{name}, from bar {n}',
     'tab.parts.gap':
         'The parts do not cover the song: "{name}" starts at bar {n}. Add a \\section at bar 1.',
 

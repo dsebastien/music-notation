@@ -109,18 +109,29 @@ export function tabParts(
         el.style.left = percent(from)
         el.style.width = percent(position.at(part.until) - from)
     }
-    const name = (part: Part) => {
-        const b = html(doc, 'button', 'mn-tab-part-name', part.name)
-        b.type = 'button'
-        b.title = part.name
+    /** How many times each name plays: the passes of a part played twice are told apart. */
+    const count = new Map<string, number>()
+    for (const part of parts) count.set(part.name, (count.get(part.name) ?? 0) + 1)
+    const seen = new Map<string, number>()
+    /** What a part's name says: "Verse 1, bars 9 to 16", "Verse, pass 2 of 2, from bar 2". */
+    const said = (part: Part, k: number) => {
+        const n = count.get(part.name)!
+        const named = n > 1 ? tr('tab.parts.pass', { name: part.name, k, count: n }) : part.name
+        // "Bars 2 to 4" only when the pass plays each of them; an alternate ending skips some.
+        const played = new Set(bars.slice(part.first, part.end).map((bar) => bar.index))
         const from = bars[part.first]!.index + 1
         const to = bars[part.end - 1]!.index + 1
-        b.setAttribute(
-            'aria-label',
-            from === to
-                ? tr('tab.parts.partBar', { name: part.name, n: from })
-                : tr('tab.parts.part', { name: part.name, from, to })
-        )
+        if (to < from || played.size !== to - from + 1 || Math.min(...played) !== from - 1)
+            return tr('tab.parts.from', { name: named, n: from })
+        return from === to
+            ? tr('tab.parts.partBar', { name: named, n: from })
+            : tr('tab.parts.part', { name: named, from, to })
+    }
+    const name = (text: string, title: string, label: string) => {
+        const b = html(doc, 'button', 'mn-tab-part-name', text)
+        b.type = 'button'
+        b.title = title
+        b.setAttribute('aria-label', label)
         return b
     }
     const partOf = new Map<PlayedBar, Part>()
@@ -132,15 +143,20 @@ export function tabParts(
         const own: HTMLElement[] = [segment]
         marks.push(own)
         if (!part.name) continue
+        const k = (seen.get(part.name) ?? 0) + 1
+        seen.set(part.name, k)
+        // Seen in the list and the title: "Verse (2)".
+        const shown = count.get(part.name)! > 1 ? `${part.name} (${k})` : part.name
+        const label = said(part, k)
         const item = html(doc, 'div', 'mn-tab-part-item')
         place(item, part)
-        const inStrip = name(part)
+        const inStrip = name(part.name, shown, label)
         inStrip.tabIndex = strip.childElementCount ? -1 : 0
         inStrip.addEventListener('click', () => play(part.start))
         item.appendChild(inStrip)
         strip.appendChild(item)
         const listRow = html(doc, 'div', 'mn-tab-parts-row')
-        const inList = name(part)
+        const inList = name(shown, shown, label)
         inList.addEventListener('click', () => {
             panel.close()
             play(part.start)

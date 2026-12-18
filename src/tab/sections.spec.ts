@@ -186,6 +186,89 @@ describe('the parts on the position bar (#99)', () => {
         one.parts!.destroy()
     })
 
+    it('tells apart the passes of a part played twice, in its name, its title and its row of the list', () => {
+        const twice = song(
+            '\\section "Intro"',
+            '\\ro \\section "Verse"',
+            '\\rc 2',
+            '\\section "End"'
+        )
+        const en = made(twice)
+        const rows = (m: ReturnType<typeof made>) =>
+            [...m.bar.el.querySelectorAll<HTMLButtonElement>('.mn-tab-parts-list button')].map(
+                (b) => [b.textContent, b.getAttribute('aria-label')]
+            )
+        expect(en.names().map((b) => b.getAttribute('aria-label'))).toEqual([
+            'Intro, bar 1',
+            'Verse, pass 1 of 2, bars 2 to 3',
+            'Verse, pass 2 of 2, bars 2 to 3',
+            'End, bar 4'
+        ])
+        expect(en.names().map((b) => [b.textContent, b.title])).toEqual([
+            ['Intro', 'Intro'],
+            ['Verse', 'Verse (1)'],
+            ['Verse', 'Verse (2)'],
+            ['End', 'End']
+        ])
+        expect(rows(en)).toEqual([
+            ['Intro', 'Intro, bar 1'],
+            ['Verse (1)', 'Verse, pass 1 of 2, bars 2 to 3'],
+            ['Verse (2)', 'Verse, pass 2 of 2, bars 2 to 3'],
+            ['End', 'End, bar 4']
+        ])
+        en.parts!.destroy()
+        const fr = made(twice, 'fr')
+        expect(fr.names().map((b) => b.getAttribute('aria-label'))).toEqual([
+            'Intro, mesure 1',
+            'Verse, passage 1 sur 2, mesures 2 à 3',
+            'Verse, passage 2 sur 2, mesures 2 à 3',
+            'End, mesure 4'
+        ])
+        fr.parts!.destroy()
+    })
+
+    it('names only the bars a pass plays: with alternate endings, from its first bar', () => {
+        // Bars 2 and 3 play, then bars 2 and 4: the second pass skips bar 3.
+        const endings = song(
+            '\\section "Intro"',
+            '\\ro \\section "Verse"',
+            '\\ae 1 \\rc 2',
+            '\\ae 2',
+            '\\section "End"'
+        )
+        const { bars } = partsOf(endings)
+        expect(bars.map((b) => b.index)).toEqual([0, 1, 2, 1, 3, 4])
+        const en = made(endings)
+        expect(en.names().map((b) => b.getAttribute('aria-label'))).toEqual([
+            'Intro, bar 1',
+            'Verse, pass 1 of 2, bars 2 to 3',
+            'Verse, pass 2 of 2, from bar 2',
+            'End, bar 5'
+        ])
+        en.parts!.destroy()
+        const fr = made(endings, 'fr')
+        expect(fr.names()[2]!.getAttribute('aria-label')).toBe(
+            'Verse, passage 2 sur 2, à partir de la mesure 2'
+        )
+        fr.parts!.destroy()
+        // A repeat inside a part plays all its bars: "bars 1 to 4" stays true.
+        const inside = made(song('\\section "Verse"', '\\ro', '\\rc 2', '', '\\section "End"'))
+        expect(inside.names()[0]!.getAttribute('aria-label')).toBe('Verse, bars 1 to 4')
+        inside.parts!.destroy()
+    })
+
+    it('says the part at once when the position bar showed a bar before the parts came', () => {
+        const { score, midi, lookup } = midiOf(FOUR)
+        const tr = translatorFor('en')
+        const bar = positionBar(document, tr, songTimes(midi), playedBars(lookup), 16, () => true)
+        bar.show(8 * 3840, 16000, 32000)
+        const track = bar.el.querySelector<HTMLElement>('[role="slider"]')!
+        expect(track.getAttribute('aria-valuetext')).toBe('Bar 9 of 16')
+        const parts = tabParts(document, tr, bar, score, () => {})
+        expect(track.getAttribute('aria-valuetext')).toBe('Bar 9 of 16, [C] Chorus')
+        parts!.destroy()
+    })
+
     it('moves between the names with Left, Right, Home and End', () => {
         const { parts, names } = made()
         const key = (el: HTMLElement, k: string) => {
@@ -383,7 +466,6 @@ class FakeApi {
     beatMouseUp = emitter()
     renderer = { partialRenderFinished: emitter(), boundsLookup: null }
     settings: { player: Record<string, unknown>; core: Record<string, unknown> }
-    masterVolume = 1
     player: unknown = null
     score: alphaTab.model.Score | null = null
     tickCache: alphaTab.midi.MidiTickLookup | null = null
@@ -413,7 +495,21 @@ class FakeApi {
     set countInVolume(v: number) {
         if (this.player) this.calls.push(`countIn ${v}`)
     }
+    /** The volume while the player runs (a count-in silenced and back). */
+    level = 1
+    get masterVolume() {
+        return this.level
+    }
+    set masterVolume(v: number) {
+        this.level = v
+        if (this.player) this.calls.push(`volume ${v}`)
+    }
+    tick = 0
+    get tickPosition() {
+        return this.tick
+    }
     set tickPosition(tick: number) {
+        this.tick = tick
         this.calls.push(`tickPosition ${tick}`)
         queueMicrotask(() =>
             this.playerPositionChanged.fire({
@@ -426,6 +522,12 @@ class FakeApi {
     }
     playPause() {
         this.calls.push('playPause')
+    }
+    pause() {
+        this.calls.push('pause')
+    }
+    stop() {
+        this.calls.push('stop')
     }
     render() {}
     destroy() {}
@@ -534,6 +636,8 @@ describe('the parts of a tab (#99)', () => {
             'playPause',
             'countIn 0'
         ])
+        // The count-in starts, then ends (alphaTab's second Playing state): the music plays.
+        api.playerStateChanged.fire({ state: 1 })
         api.playerStateChanged.fire({ state: 1 })
         api.calls.length = 0
         names()[3]!.click()
@@ -561,6 +665,144 @@ describe('the parts of a tab (#99)', () => {
         await new Promise((r) => setTimeout(r, 0))
         expect(api.calls).not.toContain('countIn 1')
         expect(api.calls).toContain('playPause')
+        result.destroy()
+    })
+
+    it('a plain Play, then a name while the sounds load: no count-in (not a stop); two names while they load: one start', async () => {
+        // Decision 3: a count-in only from a stop. A Play that waits for its sounds is not one.
+        const plain = await drawn()
+        plain.h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
+        plain.names()[2]!.click()
+        await ready(plain.api)
+        expect(plain.api.calls).toContain(`tickPosition ${8 * 3840}`)
+        expect(plain.api.calls).toContain('playPause')
+        expect(plain.api.calls).not.toContain('countIn 1')
+        plain.result.destroy()
+        // A second name while the first one's sounds load moves the start, never cancels it.
+        const twice = await drawn()
+        twice.names()[1]!.click()
+        twice.names()[2]!.click()
+        await ready(twice.api)
+        expect(new Set(twice.api.calls.filter((c) => c.startsWith('tickPosition')))).toEqual(
+            new Set([`tickPosition ${8 * 3840}`])
+        )
+        expect(twice.api.calls.slice(-3)).toEqual(['countIn 1', 'playPause', 'countIn 0'])
+        twice.result.destroy()
+    })
+
+    /** The first Play done and paused: alphaTab's player runs, nothing plays. */
+    async function paused() {
+        const page = await drawn()
+        const playButton = page.h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!
+        const stopButton = page.h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-tab-stop')!
+        playButton.click()
+        await ready(page.api)
+        page.api.playerStateChanged.fire({ state: 1 })
+        page.api.playerStateChanged.fire({ state: 0 })
+        page.api.calls.length = 0
+        const state = (playing: boolean, stopped = false) =>
+            page.api.playerStateChanged.fire({ state: playing ? 1 : 0, stopped })
+        const label = () => playButton.getAttribute('aria-label')
+        const press = async (button: HTMLButtonElement) => {
+            button.click()
+            await new Promise((r) => setTimeout(r, 0))
+        }
+        return { ...page, playButton, stopButton, state, label, press }
+    }
+
+    it("a Pause in a part's count-in: its rest is silent, then the player pauses at the part, and the next Play counts in from there", async () => {
+        const { api, names, playButton, state, label, press, result } = await paused()
+        await press(names()[1]!)
+        expect(api.calls).toEqual([
+            `tickPosition ${4 * 3840}`,
+            'countIn 1',
+            'playPause',
+            'countIn 0'
+        ])
+        state(true) // The count-in starts.
+        api.calls.length = 0
+        await press(playButton) // Pause in it.
+        // alphaTab 1.9.0 doesn't end a count-in on a pause: nothing is sent to it but silence.
+        expect(api.calls).toEqual(['volume 0'])
+        expect(label()).toBe('Play')
+        state(true) // The count-in ends: alphaTab plays the part, silenced.
+        expect(api.calls).toEqual(['volume 0', 'pause'])
+        expect(label()).toBe('Play')
+        state(false) // Paused: back to the part's start, the sound back.
+        expect(api.calls).toEqual(['volume 0', 'pause', `tickPosition ${4 * 3840}`, 'volume 0.8'])
+        expect(label()).toBe('Play')
+        api.calls.length = 0
+        await press(playButton)
+        expect(api.calls).toEqual(['countIn 1', 'playPause', 'countIn 0'])
+        result.destroy()
+    })
+
+    it('a Pause in the count-in of the Count-in switch does the same', async () => {
+        const { h, api, playButton, state, press, result } = await paused()
+        h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        api.tick = 5 * 3840
+        api.calls.length = 0
+        await press(playButton)
+        expect(api.calls).toEqual(['playPause'])
+        state(true)
+        await press(playButton)
+        state(true)
+        state(false)
+        expect(api.calls).toEqual([
+            'playPause',
+            'volume 0',
+            'pause',
+            `tickPosition ${5 * 3840}`,
+            'volume 0.8'
+        ])
+        result.destroy()
+    })
+
+    it("a Stop in a part's count-in: its rest is silent, then the player stops; the next Play follows the switch, with no silent bar", async () => {
+        const { api, names, playButton, stopButton, state, label, press, result } = await paused()
+        await press(names()[1]!)
+        state(true)
+        api.calls.length = 0
+        await press(stopButton)
+        expect(api.calls).toEqual(['volume 0'])
+        expect(label()).toBe('Play')
+        state(true)
+        expect(api.calls).toEqual(['volume 0', 'stop'])
+        state(false, true)
+        expect(api.calls).toEqual(['volume 0', 'stop', 'volume 0.8'])
+        api.calls.length = 0
+        await press(playButton)
+        // A clean stop: the switch is off, no count-in.
+        expect(api.calls).toEqual(['playPause'])
+        result.destroy()
+    })
+
+    it('Play during the silent rest gives the count-in its sound back; a name there plays its part after it, with no seek during it', async () => {
+        const { api, names, playButton, state, label, press, result } = await paused()
+        await press(names()[1]!)
+        state(true)
+        api.calls.length = 0
+        await press(playButton)
+        await press(playButton)
+        expect(api.calls).toEqual(['volume 0', 'volume 0.8'])
+        expect(label()).toBe('Pause')
+        // A name during a count-in: alphaTab would play every note it skips at once.
+        await press(names()[3]!)
+        expect(api.calls.filter((c) => c.startsWith('tickPosition'))).toEqual([])
+        state(true) // The count-in ends: then the jump.
+        expect(api.calls.at(-1)).toBe(`tickPosition ${12 * 3840}`)
+        expect(api.calls).not.toContain('pause')
+        expect(label()).toBe('Pause')
+        // A name after a Pause in the count-in: the part plays after it too.
+        state(false)
+        await press(names()[0]!)
+        state(true)
+        api.calls.length = 0
+        await press(playButton)
+        await press(names()[2]!)
+        expect(label()).toBe('Pause')
+        state(true)
+        expect(api.calls).toEqual(['volume 0', 'volume 0.8', `tickPosition ${8 * 3840}`])
         result.destroy()
     })
 
@@ -605,6 +847,43 @@ describe('the parts of a tab (#99)', () => {
         expect(throwing.h.querySelector('.mn-tab-position') === null).toBe(true)
         expect(throwing.text('.mn-tab-bar .mn-tab-time')).toBe('0:00 / 0:32')
         throwing.result.destroy()
+        // Only a later bar's section throws: the position bar has found a part already, the parts
+        // throw: the position bar alone.
+        const later = await drawn(FOUR, (api) => {
+            api.scoreLoaded.on((score) => {
+                Object.defineProperty((score as alphaTab.model.Score).masterBars[5]!, 'section', {
+                    get() {
+                        throw new Error('another alphaTab')
+                    }
+                })
+            })
+        })
+        expect(later.ready.ok).toBe(true)
+        expect(later.h.querySelector('.mn-tab-position') === null).toBe(false)
+        expect(later.h.querySelector('.mn-tab-part-names') === null).toBe(true)
+        later.result.destroy()
+    })
+
+    it('in full screen, Space on the Parts button or in its list is theirs, not Play', async () => {
+        const { h, result } = await drawn()
+        h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-tab-full')!.click()
+        expect(result.el.classList.contains('mn-fullscreen')).toBe(true)
+        const button = h.querySelector<HTMLButtonElement>('.mn-tab-parts-button')!
+        const space = (el: HTMLElement) => {
+            const event = new KeyboardEvent('keydown', {
+                key: ' ',
+                bubbles: true,
+                cancelable: true
+            })
+            el.dispatchEvent(event)
+            return event.defaultPrevented
+        }
+        // Elsewhere Space is Play's.
+        expect(space(h.querySelector<HTMLElement>('.mn-tab-surface')!)).toBe(true)
+        expect(space(button)).toBe(false)
+        button.click()
+        expect(space(h.querySelector<HTMLElement>('.mn-tab-parts-list button')!)).toBe(false)
+        result.destroy()
     })
 
     it('closePanels() closes the list; a destroy with the list open leaves nothing listening', async () => {
@@ -678,5 +957,46 @@ describe('the alphaTab the library is built with (#99)', () => {
         expect(core).toContain(
             '!beat.voice.bar.masterBar.section.marker ? beat.voice.bar.masterBar.section.text : `[${beat.voice.bar.masterBar.section.marker}] ${beat.voice.bar.masterBar.section.text}`'
         )
+    })
+
+    it('still keeps a count-in through a pause or a stop, and skips notes on a seek during one', () => {
+        // Why a Pause, a Stop or a name during a count-in waits for its end (`playerBar`). When
+        // this fails after an alphaTab update, measure again: Pause, Stop and a name during a
+        // count-in, then Play; if alphaTab ends the count-in itself now, the wait can go.
+        const core = readFileSync(
+            new URL(
+                '../../node_modules/@coderline/alphatab/dist/alphaTab.core.mjs',
+                import.meta.url
+            ),
+            'utf8'
+        )
+        /** The body of the method that starts with `head`. */
+        const body = (head: string) => {
+            const at = core.indexOf(head)
+            expect(at).toBeGreaterThan(-1)
+            return core.slice(at, core.indexOf('\n\t}\n', at))
+        }
+        // A pause leaves the count-in and the samples it waits for (the next Play hangs).
+        const pause = body(
+            'pause() {\n\t\tif (this.state === 0 || !this._isMidiLoaded) return;\n\t\tLogger.debug("AlphaSynth", "Pausing playback");'
+        )
+        expect(pause).not.toContain('resetCountIn')
+        expect(pause).not.toContain('_notPlayedSamples')
+        // A stop leaves the count-in (the next Play without one plays a silent bar).
+        const stop = body(
+            'stop() {\n\t\tif (!this._isMidiLoaded) return;\n\t\tLogger.debug("AlphaSynth", "Stopping playback");'
+        )
+        expect(stop).not.toContain('resetCountIn')
+        // Only its end leaves it, with a second Playing state: the bar waits for that one.
+        expect(core).toContain(
+            'if (this.sequencer.isPlayingCountIn) {\n\t\t\t\t\tLogger.debug("AlphaSynth", "Finished playback (count-in)");\n\t\t\t\t\tthis.sequencer.resetCountIn();\n\t\t\t\t\tthis.timePosition = this.sequencer.currentTime;\n\t\t\t\t\tthis._playInternal();'
+        )
+        // A seek during a count-in moves the time but plays none of the notes it passes: they
+        // all sound at once when the music starts.
+        expect(body('_mainSilentProcess(milliseconds) {')).toContain(
+            'if (this.isPlayingMain) {\n\t\t\twhile (this._mainState.currentTime < finalTime)'
+        )
+        // A pause seeks to the start of the cursor's beat: the bar's own seek comes after it.
+        expect(body('_onPlayerStateChanged(e) {')).toContain('if (!e.stopped && e.state === 0) {')
     })
 })

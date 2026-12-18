@@ -529,6 +529,59 @@ describe('the position bar (#99)', () => {
     })
 })
 
+describe('the parts on the position bar (#99)', () => {
+    const PARTED = '.mn-tab .mn-tab-position.mn-tab-with-parts'
+    const NARROW_TOUCH = '@media (pointer: coarse) @container mn-tab (max-width: 520px)'
+
+    it('lays the row with parts out in a grid, and puts a child it does not know after the total', () => {
+        expect(valueOf(PARTED, 'display')).toBe('grid')
+        // A new child (slice 3's chip): on the row of the track, in a fifth column after the
+        // total; never in the top-left cell, nor in the empty cell of the Parts button.
+        expect(valueOf('.mn-tab-with-parts > *', 'grid-area')).toBe('2 / 5')
+        expect(valueOf('.mn-tab-with-parts > *', 'margin-inline-start')).toBe('6px')
+        // The cells it knows keep their area: more specific than the rule above. The list is
+        // placed on the whole row, not in that cell.
+        for (const [selector, area] of [
+            ['.mn-tab-with-parts .mn-tab-part-names', 'names'],
+            ['.mn-tab-with-parts .mn-tab-elapsed', 'elapsed'],
+            ['.mn-tab-with-parts .mn-tab-lane', 'lane'],
+            ['.mn-tab-with-parts .mn-tab-total', 'total'],
+            ['.mn-tab-position button.mn-tab-parts-button', 'list'],
+            ['.mn-tab-position .mn-tab-parts-note', 'note'],
+            ['.mn-tab-position .mn-tab-parts-list', 'auto']
+        ])
+            expect(valueOf(selector!, 'grid-area')).toBe(area!)
+        expect(valueOf('.mn-tab-with-parts .mn-tab-elapsed', 'margin-inline-start')).toBe('0')
+        expect(valueOf('.mn-tab-position .mn-tab-parts-list', 'margin')).toBe('0')
+    })
+
+    it('draws the names on a strip as opaque as the page, so the score does not show through', () => {
+        expect(valueOf('.mn-tab-position .mn-tab-part-names', 'background')).toBe('var(--mn-bg)')
+    })
+
+    it('hides the list while closed, and the strip in a narrow block on a touch screen', () => {
+        expect(valueOf('.mn-tab-position .mn-tab-parts-list[hidden]', 'display')).toBe('none')
+        expect(valueOf('.mn-tab-position .mn-tab-part-names', 'display', NARROW_TOUCH)).toBe('none')
+        expect(valueOf('.mn-tab-position button.mn-tab-parts-button', 'display')).toBe('none')
+        expect(
+            valueOf('.mn-tab-position button.mn-tab-parts-button', 'display', NARROW_TOUCH)
+        ).toBe('block')
+    })
+
+    it('outlines the active part in forced colors, where its tint is gone', () => {
+        expect(
+            valueOf(
+                ".mn-tab-position button[aria-current='true']",
+                'outline',
+                'forced-colors: active'
+            )
+        ).toBe('2px solid Highlight')
+        expect(
+            valueOf('.mn-tab-position .mn-tab-part.mn-on', 'background', 'forced-colors: active')
+        ).toBe('Highlight')
+    })
+})
+
 describe('the neck that follows the music (#100): lit notes in any accent', () => {
     const RELATIVE = 'color: oklch(from red l c h)'
     const NECK = '.mn-tab .mn-neck'

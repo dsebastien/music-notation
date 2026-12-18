@@ -19,6 +19,7 @@ import type * as AT from '@coderline/alphatab'
 import type { Translator } from '../i18n/translate.js'
 import { html } from '../render/dom.js'
 import { tickOfTime, timeOfTick, type FirstPlay, type SongTimes } from './before-play.js'
+import { partName } from './sections.js'
 
 /** A bar as it is played (repeats played out), in time order. */
 export interface PlayedBar {
@@ -356,7 +357,8 @@ export function tabPosition(
         const score = api.score
         if (!song || !lookup || !score || !(song.endTime > 0)) return null
         const bars = playedBars(lookup)
-        const parts = score.masterBars.some((bar) => bar.section)
+        // A section without a name starts no part (#99).
+        const parts = score.masterBars.some((bar) => partName(bar.section))
         if (!bars.length || !positionShown(bars.length, parts, line)) return null
         return positionBar(
             doc,

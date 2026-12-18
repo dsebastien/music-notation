@@ -106,6 +106,8 @@ export const frPlay = {
     'tab.parts.label': 'Parties',
     'tab.parts.part': '{name}, mesures {from} à {to}',
     'tab.parts.partBar': '{name}, mesure {n}',
+    'tab.parts.pass': '{name}, passage {k} sur {count}',
+    'tab.parts.from': '{name}, à partir de la mesure {n}',
     'tab.parts.gap':
         'Les parties ne couvrent pas le morceau : « {name} » commence à la mesure {n}. Ajoutez un \\section à la mesure 1.',
 
