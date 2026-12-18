@@ -426,8 +426,19 @@ export function loopRange(
         if (looping() && !within(tick)) off(barAt(bars, tick).index + 1)
     }
     // A tap on a handle while it loops (a press before a drag, common on a phone): the nearest
-    // point inside the loop, its edge from outside it; the loop stays. A selection: there.
-    bar.tap = (tick) => (looping() ? Math.min(Math.max(tick, range!.start), range!.end - 1) : tick)
+    // point inside the loop, its start, or from past its end the start of its last beat (alphaTab
+    // reports a tick just before the end as the end: the bar would name the bar after); the loop
+    // stays. A selection: there.
+    bar.tap = (tick) => {
+        if (!looping()) return tick
+        const { start, end } = range!
+        if (tick < end) return Math.max(tick, start)
+        const last = barAt(bars, end - 1)
+        return Math.max(
+            start,
+            last.start + Math.floor((end - 1 - last.start) / last.beat) * last.beat
+        )
+    }
     show()
     return {
         range: () => range,
