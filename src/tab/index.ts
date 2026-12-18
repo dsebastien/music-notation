@@ -34,7 +34,7 @@ import { withAlphaTabSheets } from './style-sheets.js'
 import { withAlphaTabWorker } from './worker.js'
 import { alphaTabFiles } from './folder.js'
 import { tempoAt, tempoControl, type TempoUnit } from './tempo.js'
-import { firstPlay, type FirstPlay } from './before-play.js'
+import { firstPlay, inRange, type FirstPlay } from './before-play.js'
 import { clock, tabPosition, type PositionBar } from './position-bar.js'
 import { tabParts, type TabParts } from './sections.js'
 import { loopRange, type LoopRange } from './range.js'
@@ -787,9 +787,10 @@ function playerBar(
     let countOnce = false
     /** alphaTab plays (its state; a count-in too). */
     let playing = false
+    /** Seeks: never past the end of a loop (`inRange`: alphaTab's Play would hang there). */
     const seek = (tick: number) => {
         try {
-            api.tickPosition = tick
+            api.tickPosition = inRange(api, tick)
         } catch {
             // Another alphaTab: it plays from where it is.
         }
@@ -1053,7 +1054,7 @@ function playerBar(
     const seekTo = (tick: number) => {
         if (counting) counting.to = tick
         else if (settling && settling.to !== null) settling.to = tick
-        else api.tickPosition = tick
+        else api.tickPosition = inRange(api, tick)
     }
     return {
         bar,

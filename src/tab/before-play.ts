@@ -267,6 +267,22 @@ export interface FirstPlay {
     play(): Promise<void>
 }
 
+/**
+ * Where alphaTab's player can go: a tick at or past the end of its range (a loop) is the range's
+ * start, as its loop would go there. alphaTab 1.9.0 clamps such a seek to the range's end but
+ * keeps the tick it was sent; its Play then plays nothing and never loops back (guard spec in
+ * `range.spec.ts`). Every seek of the library goes through this.
+ */
+export function inRange(api: AT.AlphaTabApi, tick: number): number {
+    try {
+        const range = api.playbackRange
+        return range && tick >= range.endTick ? range.startTick : tick
+    } catch {
+        // Another alphaTab: the tick as it is.
+        return tick
+    }
+}
+
 /** How far (ticks) alphaTab's player may say it is from the tick it was sent to (rounding). */
 const SEEK_SLACK = 10
 /** How long the hand-over waits for alphaTab's player to answer the seek (another alphaTab). */
@@ -399,7 +415,7 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
                 draw()
                 return Promise.resolve()
             }
-            const target = startOf(held)
+            const target = held.tick === undefined ? startOf(held) : inRange(api, held.tick)
             const win = surface.ownerDocument.defaultView ?? globalThis
             handing = new Promise<void>((resolve) => {
                 let off = () => {}
@@ -446,7 +462,7 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
         if (!held || !beats) return false
         try {
             if (held.tick !== undefined) {
-                api.tickPosition = held.tick
+                api.tickPosition = inRange(api, held.tick)
                 return true
             }
             api.highlightPlaybackRange(beats[0], beats[1] ?? beats[0])
