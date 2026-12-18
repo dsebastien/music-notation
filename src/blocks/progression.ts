@@ -10,7 +10,7 @@ import { splitParts, type BlockSource } from './block-source.js'
 import type { DiagramRenderer, RenderOptions } from './renderers.js'
 import { smoothProgression } from '../chord/transitions.js'
 import type { VoicingLookup } from '../voicings/index.js'
-import { parseTuning } from '../fretboard/tuning.js'
+import { parseTuning, unknownTuning } from '../fretboard/tuning.js'
 import { pianoOptionsOf, pianoPitches, type PianoVoicingOptions } from '../keyboard/piano-chord.js'
 import { voiceLead, voiceLeadVoicings, type LedVoicing } from '../keyboard/voice-leading.js'
 import { chordNoteSet } from '../theory/note-set.js'
@@ -384,8 +384,7 @@ function guitarVoicings(
     voicings: VoicingLookup | undefined
 ) {
     const tuning = tuningText ? parseTuning(tuningText) : null
-    if (tuningText && !tuning)
-        throw new Error(t('blocks.progression.unknownTuning', { text: tuningText }))
+    if (tuningText && !tuning) throw new Error(unknownTuning(tuningText))
     const steps = smoothProgression(symbols, {
         ...(tuning ? { tuning } : {}),
         ...(voicings ? { voicings } : {})

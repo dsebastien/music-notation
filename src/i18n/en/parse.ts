@@ -4,11 +4,18 @@ export const enParse = {
     'blocks.source.strings':
         'strings: use string numbers from 1 (the highest) to {count}, e.g. 1-4',
     'blocks.caption.fingeringChordOnly':
-        'caption: fingering is for chord blocks: use formula or none here',
+        'caption: fingering is for chord blocks: use {choices} here',
+    'blocks.caption.or': '{head} or {last}',
+    'blocks.caption.formulaNeedsNotes':
+        'caption: formula needs notes: add "scale:", "chord:" or "notes:", or use caption: tuning (a fretboard with only a tuning has no chord or scale)',
+    'blocks.caption.useTuning':
+        'caption: a fretboard with only a tuning takes tuning (what to change from standard) or none, got "{written}"',
     'blocks.caption.useAll':
         'caption: use fingering (the fingering in words), formula (notes and intervals), fingering, formula (both) or none, got "{written}"',
     'blocks.caption.useFormula':
         'caption: use formula (notes and intervals) or none, got "{written}"',
+    'blocks.caption.useFretboard':
+        'caption: use formula (notes and intervals), tuning (what to change from standard), formula, tuning (both) or none, got "{written}"',
     'blocks.noteSet.chordOrArpeggio': 'Use chord or arpeggio, not both',
     'blocks.noteSet.invalidRoot': 'Invalid root "{root}": use a note name, e.g. root: C',
     'blocks.noteSet.notAList': '"{head}" is not a list of notes: use e.g. notes: C Eb G',
@@ -58,7 +65,6 @@ export const enParse = {
     'blocks.progression.addChords':
         'Add the chords: e.g. I V vi IV with key: G, 1 5 6m 4, or G D Em C',
     'blocks.progression.addKey': 'Add the key: e.g. key: G or key: E minor',
-    'blocks.progression.unknownTuning': 'Unknown tuning "{text}"',
     'blocks.progression.tempo': 'tempo: write beats a minute from {min} to {max}, got "{text}"',
     'blocks.progression.strum':
         'strum: write beats, bar, arpeggio or a strumming pattern (D DU UDU): {reason}',
@@ -134,7 +140,11 @@ export const enParse = {
     'blocks.keyboard.handTitleLeft': '{title}, left hand',
     'blocks.keyboard.handTitleRight': '{title}, right hand',
     'blocks.fretboard.invalidFrets': 'Invalid frets "{text}": use e.g. 5-8',
+    'blocks.fretboard.tuningOnlyKey':
+        '{key} needs notes: add "scale:", "chord:" or "notes:" (a fretboard with only a tuning draws its open strings)',
     'blocks.fretboard.maxFret': 'Frets go up to {max}',
+    'blocks.fretboard.tuningOnlyFrets':
+        'frets: a fretboard with only a tuning draws its open strings at fret {from}: start the frets there, e.g. frets: {from}-{to}',
     'blocks.fretboard.nutStartsAtCapo':
         'With frets-from: nut, frets start at the capo ({capo}) or above: e.g. frets: {capo}-{example}',
     'blocks.fretboard.numberingNeedsPosition':

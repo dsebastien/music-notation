@@ -1,6 +1,32 @@
 import { describe, expect, it } from 'bun:test'
+import { ChordType, Interval, ScaleType } from 'tonal'
 import { chordNoteSet, listNoteSet } from '../theory/note-set.js'
-import { chordVoicingIn } from './play-voicing.js'
+import { chordVoicingIn, semitonesOf } from './play-voicing.js'
+
+describe('semitonesOf (#100: a keyboard drawn without tonal)', () => {
+    it("gives tonal's semitones for every interval of its chords and scales", () => {
+        const names = new Set<string>()
+        for (const chord of ChordType.all()) for (const name of chord.intervals) names.add(name)
+        for (const scale of ScaleType.all()) for (const name of scale.intervals) names.add(name)
+        expect(names.size).toBeGreaterThan(20)
+        const differ = [...names].filter((name) => semitonesOf(name) !== Interval.semitones(name))
+        expect(differ).toEqual([])
+    })
+
+    it('reads every spelling tonal reads, and nothing it rejects', () => {
+        const names: string[] = ['', 'x', '0P', '3P', '5M', '5m', 'P', '3', '-0M', '3MM', 'mm3']
+        for (let n = 1; n <= 16; n++)
+            for (const q of ['P', 'M', 'm', 'd', 'dd', 'A', 'AA', 'AAA'])
+                for (const name of [`${n}${q}`, `-${n}${q}`, `+${n}${q}`, `${q}${n}`, `-${q}${n}`])
+                    names.push(name)
+        const differ = names.filter((name) => {
+            const tonal = Interval.semitones(name)
+            const own = semitonesOf(name)
+            return Number.isNaN(tonal) ? !Number.isNaN(own) : own !== tonal
+        })
+        expect(differ).toEqual([])
+    })
+})
 
 const voicing = (symbol: string, from = 60, to = 83) =>
     chordVoicingIn(chordNoteSet(symbol)!, from, to)

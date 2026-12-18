@@ -6,6 +6,14 @@
 
 import { DEFAULT_GUITAR_TONE, type GuitarTone } from './guitar-tone.js'
 import { ampFor, outputFor, type PlayEffects } from './effects.js'
+import {
+    CLICK_AHEAD,
+    CLICK_TAIL,
+    clickFrequency,
+    feedClicks,
+    lightTick,
+    type ClickSound
+} from './click.js'
 
 export type Sound = 'guitar' | 'piano'
 
@@ -23,6 +31,8 @@ export interface NoteEvent {
      * don't know it play the note as written (short).
      */
     kind?: 'muted' | 'click'
+    /** A click of the count-in (#212), for an app's click sound (`clickSound`). */
+    countIn?: boolean
 }
 
 export interface PlayHandle {
@@ -45,6 +55,13 @@ export interface NotePlayer {
             onEnd?: () => void
             onStart?: () => void
             /**
+             * Runs once when the notes are scheduled (after any wait for sounds), before they're
+             * heard (`onStart` follows). Bars count the passes of a loop from it, and end their
+             * loading state on it. A player that doesn't know it never calls it: the bars then
+             * read `onStart`.
+             */
+            onScheduled?: () => void
+            /**
              * Which guitar plays when `sound` is guitar (#103): steel-string by default. A player
              * that doesn't know it plays its own guitar.
              */
@@ -54,6 +71,12 @@ export interface NotePlayer {
              * default. A player that doesn't know them plays as it always did.
              */
             effects?: PlayEffects
+            /**
+             * The app's click (#212): called for each `click` event in place of the player's
+             * tick, with the time on the clock the notes play on. Given to every pass of a play
+             * that has it, with clicks or not. A player that doesn't know it plays its own tick.
+             */
+            clickSound?: ClickSound
         }
     ): PlayHandle
     /**
@@ -325,16 +348,10 @@ export function pianoTone(midi: number, sampleRate: number, seconds: number): Fl
     return out
 }
 
-/** How long a dead string and a click sound, in seconds. */
+/** How long a dead string sounds, in seconds. */
 const DEAD = 0.07
-const TICK = 0.03
 
-/**
- * The pitch of a light synthesizer click (a tick, not a note): 2.8 kHz from MIDI 88 (the bar's
- * downbeat), 2.1 kHz from 84 (a counted beat), else 1.4 kHz (the other beats).
- */
-export const clickFrequency = (midi: number): number =>
-    midi >= 88 ? 2800 : midi >= 84 ? 2100 : 1400
+export { clickFrequency }
 
 /**
  * A percussive note of the light synthesizer: a dead string (the plucked string's attack, damped
@@ -354,20 +371,11 @@ function percussive(
         e.velocity === undefined || !Number.isFinite(e.velocity)
             ? 1
             : Math.min(127, Math.max(0, e.velocity)) / 100
+    if (e.kind === 'click') return lightTick(ctx, out, e, at)
     const env = ctx.createGain()
     env.connect(out)
     let source: AudioScheduledSourceNode
-    let length: number
-    if (e.kind === 'click') {
-        const osc = ctx.createOscillator()
-        osc.type = 'triangle'
-        osc.frequency.value = clickFrequency(e.midi)
-        source = osc
-        length = TICK
-        env.gain.setValueAtTime(0, at)
-        env.gain.linearRampToValueAtTime(0.5 * level || 0.0001, at + 0.001)
-        env.gain.exponentialRampToValueAtTime(0.0001, at + TICK)
-    } else {
+    {
         const dull = ctx.createBiquadFilter()
         dull.type = 'lowpass'
         dull.frequency.value = sound === 'guitar' ? 1800 : 2500
@@ -382,14 +390,12 @@ function percussive(
             osc.frequency.value = frequency(e.midi)
             source = osc
         }
-        length = DEAD
         env.gain.setValueAtTime(1.2 * level || 0.0001, at)
         env.gain.exponentialRampToValueAtTime(0.0001, at + DEAD)
         source.connect(dull)
     }
-    if (e.kind === 'click') source.connect(env)
     source.start(at)
-    source.stop(at + length + 0.02)
+    source.stop(at + DEAD + 0.02)
     return source
 }
 
@@ -512,7 +518,7 @@ export function lightPlayer(win: Window, random: () => number = Math.random): No
     }
     return {
         reportsStart: true,
-        play(events, { sound, volume, onEnd, onStart, guitar, effects }) {
+        play(events, { sound, volume, onEnd, onStart, onScheduled, guitar, effects, clickSound }) {
             const ctx = contextFor(win)
             if (!ctx || !events.length) return { stop() {} }
             const tone = guitar ?? DEFAULT_GUITAR_TONE
@@ -535,11 +541,28 @@ export function lightPlayer(win: Window, random: () => number = Math.random): No
             gain.gain.value = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 0.8
             const letGo = sendOut(ctx, gain, sound === 'guitar' ? tone : null, effects)
             const start = ctx.currentTime + 0.05
-            const sources = events.map((e, i) => {
+            const sources: AudioScheduledSourceNode[] = []
+            // The app's clicks (#212), on this clock and into this play's volume, each a little
+            // before its time; the library's tick for those left when its function fails.
+            const feed = clickSound
+                ? feedClicks(events, {
+                      sound: clickSound,
+                      context: ctx,
+                      destination: gain,
+                      start: () => start,
+                      ahead: CLICK_AHEAD,
+                      tick: (e, time) => sources.push(lightTick(ctx, gain, e, time)),
+                      timers: win
+                  })
+                : null
+            const made = events.flatMap((e, i) => {
+                if (feed && e.kind === 'click') return []
                 if (e.kind)
-                    return percussive(ctx, gain, e, start, sound, (c, m) =>
-                        stringBuffer(c, m, 0, tone)
-                    )
+                    return [
+                        percussive(ctx, gain, e, start, sound, (c, m) =>
+                            stringBuffer(c, m, 0, tone)
+                        )
+                    ]
                 const touch = touches[i]!
                 const at = start + e.time
                 const end = at + e.duration
@@ -577,15 +600,19 @@ export function lightPlayer(win: Window, random: () => number = Math.random): No
                 source.connect(env)
                 source.start(at)
                 source.stop(Math.max(at + 0.006, end) + release)
-                return source
+                return [source]
             })
+            sources.push(...made)
+            feed?.pump()
             const finish = () => letGo()
             let stopped = false
             let heard: ReturnType<typeof win.setTimeout> | undefined
             // The first note sounds at `start` on the audio clock, which only runs once the context
             // has resumed; plus the time the sound takes to reach the speakers.
             const announce = () => {
-                if (stopped || !onStart) return
+                if (stopped) return
+                onScheduled?.()
+                if (!onStart) return
                 const latency = Number.isFinite(ctx.outputLatency) ? ctx.outputLatency : 0
                 heard = win.setTimeout(
                     () => {
@@ -594,19 +621,20 @@ export function lightPlayer(win: Window, random: () => number = Math.random): No
                     Math.max(0, start - ctx.currentTime + latency) * 1000
                 )
             }
-            if (onStart) void Promise.resolve(resumed).then(announce, announce)
+            if (onStart || onScheduled) void Promise.resolve(resumed).then(announce, announce)
             // The notes are over at their end (a loop starts again then); their releases still
-            // ring a little while, then the sound is let go.
+            // ring a little while, then the sound is let go (the app's last click too).
             const timer = win.setTimeout(() => onEnd?.(), (lengthOf(events) + 0.15) * 1000)
             const tails = events.reduce(
                 (end, e) => Math.max(end, e.time + e.duration + releaseOf(sound, e.duration)),
-                0
+                feed ? feed.last + CLICK_TAIL : 0
             )
             let cleanup = win.setTimeout(finish, (tails + 0.15) * 1000)
             return {
                 stop() {
                     if (stopped) return
                     stopped = true
+                    feed?.stop()
                     win.clearTimeout(timer)
                     win.clearTimeout(heard)
                     win.clearTimeout(cleanup)

@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
+import { gzipSync } from 'node:zlib'
 
 const BROWSER_BUNDLES = ['dist/music-notation.publish.min.js', 'dist/music-notation.tab.min.js']
 
@@ -106,5 +107,41 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
         failed = true
         console.error(`✗ ${file} includes linkedom (${found.source})`)
     }
+}
+// The tab entries stay light (#100: a neck brought the fretboard and keyboard renderers with their
+// player, and tonal, into them; +27 % gzip). Gzip limits a little above the sizes at the last
+// review: a change that passes one is a choice to state in its pull request, then raise the limit.
+// The tab bundle has no tonal (alphaTab is its weight): tonal's chord data never shows in it. The
+// markers must be in the Publish bundle, which bundles tonal, or the guard is blind.
+// The named tunings (#188) add 4,272 bytes gzip to dist/tab/index.js (102,698 to 106,970 with
+// the neck; 4,169 on main alone): its limit went from 104 to 108 KB, the table's weight, no more.
+// The browser bundle stays under its limit with them (82,615 to 85,171).
+// The app's click (#212: the click feeder, alphaTab's start read from its reports) adds 1,693
+// bytes gzip to the browser bundle (85,179 to 86,872 over main at 6f992d9): its limit went from
+// 84 to 85 KB, no more. dist/tab/index.js gets 2,602 (106,691 to 109,293), under its 108 KB.
+const GZIP_LIMITS: Record<string, number> = {
+    'dist/music-notation.tab.min.js': 85 * 1024,
+    'dist/tab/index.js': 108 * 1024
+}
+for (const [file, limit] of Object.entries(GZIP_LIMITS)) {
+    const size = gzipSync(await readFile(file), { level: 9 }).length
+    if (size > limit) {
+        failed = true
+        console.error(
+            `✗ ${file}: ${(size / 1024).toFixed(1)} KB gzip, above its ${limit / 1024} KB limit`
+        )
+    } else console.log(`✓ ${file}: ${(size / 1024).toFixed(1)} KB gzip (limit ${limit / 1024})`)
+}
+const TONAL = [/1P 3M 5P 7M/, /1P 3m 5P 7m/]
+const publishText = await readFile('dist/music-notation.publish.min.js', 'utf8')
+if (!TONAL.every((marker) => marker.test(publishText))) {
+    failed = true
+    console.error('✗ the tonal markers are gone from the Publish bundle; update check-dist.ts')
+}
+const tabText = await readFile('dist/music-notation.tab.min.js', 'utf8')
+const tonalFound = TONAL.find((marker) => marker.test(tabText))
+if (tonalFound) {
+    failed = true
+    console.error(`✗ dist/music-notation.tab.min.js includes tonal (${tonalFound.source})`)
 }
 if (failed) process.exit(1)

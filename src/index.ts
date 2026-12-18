@@ -70,6 +70,7 @@ export {
     type SequenceOptions
 } from './playback/player.js'
 export { sampledPlayer, type SampledOptions } from './playback/sampled.js'
+export { type Click, type ClickKind, type ClickSound } from './playback/click.js'
 export { pageInstruments, type InstrumentSource } from './tab/instruments.js'
 export { attachPlayback, type PlayOptions, type TimedBar } from './playback/controls.js'
 export {
@@ -197,7 +198,22 @@ export {
     type PickOptions,
     type PickResult
 } from './render/pick.js'
-export { parseTuning } from './fretboard/tuning.js'
+export {
+    parseTuning,
+    tuningNames,
+    nameOfTuning,
+    tunings,
+    similarTunings,
+    retuneSteps,
+    type TuningInfo,
+    type TuningFamily,
+    type TuningInstrument,
+    type TuningRestring,
+    type TuningOptions,
+    type TuningListOptions,
+    type RetuneStep
+} from './fretboard/tuning.js'
+export { retuneInWords, type RetuneOptions } from './fretboard/retune.js'
 export {
     parseChordPro,
     parseLyrics,

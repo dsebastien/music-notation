@@ -87,18 +87,28 @@ export function loadingState(
     }
 }
 
-/** What lights a pass's notes: told when they are heard. */
+/** What lights a pass's notes: told when they are scheduled (when it can be) and heard. */
 interface Heard {
     heard(): void
+    ready?(): void
     stop(): void
 }
 
-/** `follower`, which also ends the wait of `loading` once the pass is heard. */
-export function heardEnds(loading: LoadingState, follower: Heard): Heard {
+/**
+ * `follower`, which also ends the wait of `loading` once the pass is scheduled (its sounds are
+ * in), or heard when the player doesn't say when it schedules: a start heard later (the output's
+ * latency, alphaTab's lead for the app's click) doesn't show the loading state on a play whose
+ * sounds are loaded.
+ */
+export function heardEnds(loading: LoadingState, follower: Heard): Required<Heard> {
     return {
         heard() {
             loading.wait(false)
             follower.heard()
+        },
+        ready() {
+            loading.wait(false)
+            follower.ready?.()
         },
         stop: () => follower.stop()
     }

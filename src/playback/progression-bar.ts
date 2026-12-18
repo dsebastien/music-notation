@@ -25,6 +25,7 @@ import {
     type ProgressionStrum
 } from './progression.js'
 import { barPlayer } from './strum-bar.js'
+import { clickSoundForPlay } from './click.js'
 import { handToApp } from './app-bar.js'
 import { copyImageButton } from './copy-image.js'
 import { addFullScreen } from './full-screen.js'
@@ -189,6 +190,8 @@ export function progressionBarFor(
         diagrams?.stop()
         const here = drawing.ownerDocument.defaultView ?? win
         first = true
+        // The app's click for this Play: once it fails, the library's tick until the next Play.
+        const clicks = clickSoundForPlay(options.clickSound)
         playing = runProgression(
             bars,
             {
@@ -197,7 +200,7 @@ export function progressionBarFor(
                 strum: strum === 'pattern' ? 'beats' : strum,
                 pattern: strum === 'pattern' ? pattern : null
             },
-            () => barPlayer(drawing, win, options),
+            () => barPlayer(drawing, win, options, clicks),
             // A loop stops once the drawing leaves the page; the app's volume at each pass.
             () => ({
                 ...settings,

@@ -7,7 +7,7 @@
  */
 import { t } from '../i18n/translate.js'
 import { STANDARD_TUNING } from '../chord/guitar.js'
-import { parseTuning } from '../fretboard/tuning.js'
+import { parseTuning, unknownTuning } from '../fretboard/tuning.js'
 import { readChord } from '../theory/chord-name.js'
 import type { VoicingLookup } from '../voicings/index.js'
 import { strumVoicing } from './voicing.js'
@@ -18,6 +18,7 @@ import {
     type PlayHandle,
     type Sound
 } from '../playback/player.js'
+import { withClickSound, type ClickSound } from '../playback/click.js'
 import { sawStart, startsReported } from '../playback/follow.js'
 import { followVolume } from '../playback/live-volume.js'
 import {
@@ -197,7 +198,8 @@ export function strumEvents(
                 time: b * beat,
                 duration: CLICK.duration,
                 velocity: b === 0 ? 115 : b % perPulse === 0 ? 95 : 75,
-                kind: 'click'
+                kind: 'click',
+                countIn: true
             })
         start = score.beatsPerBar * beat
     }
@@ -252,7 +254,10 @@ export interface StrumSettings {
 /** Stands for the notes given to playStrum in place of a chord. */
 const GIVEN = '\u0000given'
 
-/** A first start report later than this (ms) after the play call is a load, not the player's lead. */
+/**
+ * A first `onStart` later than this (ms) after the play call is a load, not the player's lead.
+ * `onScheduled` needs no such rule: the notes are scheduled then, so the passes count from it.
+ */
 const LOADING = 250
 
 /** The last strum's ring after a pattern that doesn't loop, in seconds. */
@@ -262,6 +267,8 @@ const TAIL = 1.2
 export interface StrumFollower {
     /** The pass's notes started sounding now. */
     heard(): void
+    /** The pass's notes are scheduled (its sounds are in): they'll be heard soon. */
+    ready?(): void
     stop(): void
 }
 
@@ -283,9 +290,11 @@ export type PassMaker = (settings: StrumSettings, first: boolean, id: number) =>
  * is started on a timer at the exact end of the previous one, counted from the first pass's start
  * (so delays don't add up), and is scheduled by the player like the first: no gap, no drift. With
  * a player that says when its notes start (`reportsStart`, or seen calling `onStart`), the
- * passes are counted from that moment, so a first play that waits for a soundfont isn't cut by the
- * second pass; a player not known to report yet is counted from the play call until its first
- * start report, if that comes before the second pass. `follow` gets each pass's strums, to light
+ * passes are counted from the moment it scheduled them (`onScheduled`, else `onStart`), so a
+ * first play that waits for a soundfont isn't cut by the second pass; a player not known to report
+ * yet is counted from the play call until its first start report, if that comes before the second
+ * pass. An `onStart` within `LOADING` of the play call counts from the call: the time the player
+ * takes to start, it takes at every pass. `follow` gets each pass's strums, to light
  * them from the moment they sound.
  */
 export function runStrum(
@@ -369,6 +378,20 @@ export function runPasses(
         // Waits for the player's start only on the first pass (a soundfont may load first).
         const waits = first && startsReported(current)
         let heard = false
+        let scheduled = false
+        // The passes counted from the first pass's start, read on its first report: `at`.
+        const anchorOn = (at: number) => {
+            if (waits) {
+                anchor = at
+                schedule(looping)
+            } else if (id === pass && anchor !== null && at !== anchor) {
+                // A player that reports without declaring it, heard before the second pass was
+                // asked for: count from its start.
+                timers.clearTimeout(timer)
+                anchor = at
+                schedule(looping)
+            }
+        }
         elapsed += length
         handles.push(
             current.play(events, {
@@ -378,26 +401,27 @@ export function runPasses(
                 onEnd: () => {
                     if (id === pass && !looping) finish()
                 },
+                // The notes are scheduled (heard a little later: the output's latency, alphaTab's
+                // lead for the app's click): the passes count from here.
+                onScheduled: () => {
+                    if (stopped || scheduled || heard) return
+                    scheduled = true
+                    follower?.ready?.()
+                    // Scheduled now, after a load of any length: the passes count from here.
+                    if (first) anchorOn(Date.now())
+                },
                 onStart: () => {
                     if (stopped || heard) return
                     heard = true
                     sawStart(current)
                     follower?.heard()
-                    if (!first) return
-                    // The time the player takes to start is kept (it takes it every pass): the
-                    // passes are counted from the play call. A long wait is loading, after which
-                    // the player starts at once (a soundfont): they're counted from now.
-                    const now = Date.now()
-                    const at = now - called < LOADING ? called : now
-                    if (waits) {
-                        anchor = at
-                        schedule(looping)
-                    } else if (id === pass && anchor !== null && at !== anchor) {
-                        // A player that reports without declaring it, heard before the second
-                        // pass was asked for: count from its start.
-                        timers.clearTimeout(timer)
-                        anchor = at
-                        schedule(looping)
+                    // A player that doesn't say when it schedules: counted from its start. The
+                    // time it takes to start is kept (it takes it every pass): the passes are
+                    // counted from the play call. A long wait is loading, after which the player
+                    // starts at once (a soundfont): they're counted from now.
+                    if (first && !scheduled) {
+                        const now = Date.now()
+                        anchorOn(now - called < LOADING ? called : now)
                     }
                 }
             })
@@ -433,6 +457,11 @@ export interface PlayStrumOptions {
     loop?: boolean
     /** The light synthesizer of `window` by default. */
     player?: NotePlayer
+    /**
+     * The app's click (#212), in place of the library's tick for the count-in and the clicks:
+     * see `PlayOptions.clickSound`.
+     */
+    clickSound?: ClickSound
     /** The window to play in (popouts have their own); the global one by default. */
     window?: Window
     sound?: Sound
@@ -461,7 +490,7 @@ export function playStrum(
             : typeof given === 'string'
               ? parseTuning(given)
               : [...given]
-    if (!tuning) throw new Error(t('strum.tuning.unknownGiven', { tuning: String(given) }))
+    if (!tuning) throw new Error(unknownTuning(String(given)))
     // The chord given here takes the place of the pattern's `chord:`.
     const chord = options.chord
     if (typeof chord === 'string' && !readChord(chord))
@@ -473,7 +502,8 @@ export function playStrum(
             symbol === GIVEN && fixed ? fixed : strumVoicing(symbol, tuning, options.voicings)
     )
     const win = options.window ?? (typeof window === 'undefined' ? undefined : window)
-    const player = options.player ?? (win ? lightPlayer(win) : null)
+    const chosen = options.player ?? (win ? lightPlayer(win) : null)
+    const player = chosen && withClickSound(chosen, options.clickSound)
     if (!player) throw new Error('playStrum needs a player or a window')
     const settings: StrumSettings = {
         bpm: tempoOf(options.bpm ?? parsed.tempo, parsed.compound),

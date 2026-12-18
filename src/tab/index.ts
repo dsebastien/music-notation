@@ -23,8 +23,9 @@ import { followVolume } from '../playback/live-volume.js'
 import { loadingLabels, loadingState } from '../playback/loading.js'
 import type { PlayEffects } from '../playback/effects.js'
 import { throughRoom } from './room.js'
+import { appClicks, CLICK_LEAD, outputClock, type OutputClock } from './output-clock.js'
 import { fullScreenControl, type FullScreen } from '../playback/full-screen.js'
-import { settingsPanel } from '../playback/settings-panel.js'
+import { settingsPanel, type SettingsPanel } from '../playback/settings-panel.js'
 import { followScroll } from './follow-scroll.js'
 import { nameNotes, namesOf } from './note-names.js'
 import { namingOf, type Naming } from '../theory/naming.js'
@@ -34,6 +35,9 @@ import { withAlphaTabWorker } from './worker.js'
 import { alphaTabFiles } from './folder.js'
 import { tempoAt, tempoControl, type TempoUnit } from './tempo.js'
 import { firstPlay, type FirstPlay } from './before-play.js'
+import { mixerProblems, trackMixer, type MixerState, type TrackMixer } from './mixer.js'
+import { tabNeck, type NeckState, type TabNeck } from './neck.js'
+import type { Hand } from '../render/layout.js'
 import {
     instrumentSounds,
     soundsOfScore,
@@ -42,6 +46,8 @@ import {
 } from './instruments.js'
 
 export type AlphaTabModule = typeof AT
+export type { MixerState, MixerTrack } from './mixer.js'
+export type { NeckKind, NeckMode, NeckState } from './neck.js'
 
 /** The alphaTab release these blocks are made for (Publish loads it from jsDelivr). */
 export const ALPHATAB_VERSION = '1.9.0'
@@ -220,6 +226,11 @@ export interface TabOptions {
      * shows next to it. Percent when the score has no tempo.
      */
     tempoUnit?: TempoUnit
+    /**
+     * Left-handed players (#100): the fretboard that follows the music (the bar's Fretboard) is
+     * mirrored with `left`. A block's `hand:` line comes first. Right by default.
+     */
+    hand?: Hand
     /** The reader switched the tempo's unit on the bar: an app may remember it for the next scores. */
     onTempoUnit?: (unit: TempoUnit) => void
 }
@@ -246,6 +257,19 @@ export interface TabSource {
      * line (the app's default then).
      */
     names: boolean | null
+    /**
+     * `mute:` and `solo:` (#96): the tracks muted, and the tracks heard alone, when the block is
+     * drawn (numbers from 1, as `tracks:`); null without the line. The track mixer starts there.
+     */
+    mute: number[] | null
+    solo: number[] | null
+    /** `hand: left` or `right` (#100): the neck's hand; null without the line (the app's then). */
+    hand: Hand | null
+    /**
+     * Messages for lines the block is drawn without (a wrong `mute:`, `solo:` or `hand:`: they say
+     * what to write); shown above the music, which is drawn all the same.
+     */
+    notes: string[]
     /** The alphaTex itself. */
     tex: string
     /** Lines of the block before the alphaTex (settings, blank lines), for error positions. */
@@ -257,13 +281,24 @@ export interface TabSource {
     fromText: boolean
 }
 
-const SETTING = /^\s*(staves|file|tracks?|engine|layout|names)\s*:\s*(.*)$/i
+const SETTING = /^\s*(staves|file|tracks?|engine|layout|names|mute|solo|hand)\s*:\s*(.*)$/i
+
+/** Track numbers from 1 (`2 3`, `2, 3`); null when the value isn't that. */
+function trackNumbers(value: string): number[] | null {
+    const numbers = value
+        .split(/[\s,]+/)
+        .filter(Boolean)
+        .map(Number)
+    return numbers.length && numbers.every((n) => Number.isInteger(n) && n >= 1) ? numbers : null
+}
 
 /**
- * A tab block's own settings (lines `staves:`, `file:`, `tracks:`, `engine:`, `layout:`, `names:` at the top, `//` comments
- * allowed among them), then its alphaTex, or a plain-text tab, converted (#71). ```tab blocks show
- * tablature, ```score blocks standard notation, unless `staves:` says otherwise. Throws a message
- * for the user.
+ * A tab block's own settings (lines `staves:`, `file:`, `tracks:`, `engine:`, `layout:`, `names:`,
+ * `mute:`, `solo:`, `hand:` at the top, `//` comments allowed among them), then its alphaTex, or a
+ * plain-text tab, converted (#71). ```tab blocks show tablature, ```score blocks standard
+ * notation, unless `staves:` says otherwise. Throws a message for the user; a wrong `mute:`,
+ * `solo:` or `hand:` only adds one to `notes` (the music is still worth reading); `mute:` and
+ * `solo:` are no setting at all when the block from it on is a text tab (a `Solo:` label).
  */
 export function parseTabSource(language: 'tab' | 'score', source: string): TabSource {
     const lines = source.split(/\r?\n/)
@@ -275,10 +310,16 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
         engine: null,
         layout: 'page',
         names: null,
+        mute: null,
+        solo: null,
+        hand: null,
+        notes: [],
         tex: '',
         texLine: 0,
         fromText: false
     }
+    /** The conversion of a text tab that starts at a `Solo:` label (#96), done once. */
+    let textTab: string | null = null
     let i = 0
     for (; i < lines.length; i++) {
         const line = lines[i]!
@@ -313,18 +354,31 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
                 throw new Error(t('tab.source.layout', { value }))
             }
             out.layout = v
+        } else if (key === 'hand') {
+            // The neck's hand only (#100): a wrong value is said above the music, drawn all
+            // the same with the app's hand, as a wrong `mute:`.
+            const v = value.toLowerCase()
+            if (v === 'left' || v === 'right') out.hand = v
+            else out.notes.push(t('tab.source.hand', { value }))
         } else if (key === 'names') {
             const names = namesOf(value)
             if (names === null) throw new Error(t('tab.source.names', { value }))
             out.names = names
-        } else {
-            const tracks = value
-                .split(/[\s,]+/)
-                .filter(Boolean)
-                .map(Number)
-            if (!tracks.length || tracks.some((t) => !Number.isInteger(t) || t < 1)) {
-                throw new Error(t('tab.source.tracks', { value }))
+        } else if (key === 'mute' || key === 'solo') {
+            const tracks = trackNumbers(value)
+            if (!tracks && !out.file) {
+                // A section label players write in a pasted text tab (`Solo:`, `Solo: (bars
+                // 9-16)`): the tab starts there, label included, with no message.
+                textTab = textTabToAlphaTex(lines.slice(i).join('\n').trimEnd())
+                if (textTab !== null) break
             }
+            if (!tracks) {
+                out[key] = null
+                out.notes.push(t('tab.source.trackList', { key, example: '2 3', value }))
+            } else out[key] = tracks
+        } else {
+            const tracks = trackNumbers(value)
+            if (!tracks) throw new Error(t('tab.source.tracks', { value }))
             out.tracks = tracks
         }
     }
@@ -334,7 +388,7 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
     out.tex = lines.slice(i).join('\n').trimEnd()
     if (!out.file && !out.tex) throw new Error(t('tab.source.empty', { example: '[[Song.gp]]' }))
     // A tab pasted from the web (e|---0---|) isn't alphaTex: drawn from its conversion (#71).
-    const converted = out.file ? null : textTabToAlphaTex(out.tex)
+    const converted = out.file ? null : (textTab ?? textTabToAlphaTex(out.tex))
     if (converted !== null) {
         out.tex = converted
         out.fromText = true
@@ -564,6 +618,43 @@ export interface TabResult {
      * takes it only once the player starts (the first Play), so an app reads it here.
      */
     speed(): number
+    /**
+     * Closes the Settings panel of the player bar (#201), with or without the focus in the
+     * window. It doesn't choose a new place for the focus: when the focus was in the panel, the
+     * browser drops it to the page's body unless the app moves it (with `focusSettings()` or to
+     * its own control). Does nothing when the panel is closed, before the bar is drawn, without a
+     * bar, and after `destroy`. A button the app puts in the panel closes it on a click with
+     * `data-mn-close-settings`.
+     */
+    closeSettings(): void
+    /**
+     * Closes whichever panel of the player bar is open (#96): the Settings panel or the Tracks
+     * panel of the track mixer, as `closeSettings()` does (no new place for the focus). Does
+     * nothing when both are closed, before the bar is drawn, without a bar, and after `destroy`.
+     * `closeSettings()` keeps to the Settings panel.
+     */
+    closePanels(): void
+    /**
+     * Gives the focus to the Settings button of the player bar (#201): for an app that draws the
+     * block again after **Keep this view** (`onKeepView`), on the new block once `ready`. True
+     * when the button has the focus; false before the bar is drawn, without a bar, after
+     * `destroy`, or when the block is hidden.
+     */
+    focusSettings(): boolean
+    /**
+     * The track mixer (#96), read only (a copy): each track of the score (its name, instrument,
+     * whether it is drawn, muted, solo, heard, and its level) and the track picked (a click on its
+     * name in the mixer, else the first one drawn). For a score of one track too, which has no
+     * Tracks button. Null before the bar is drawn, without a bar, and after `destroy`.
+     */
+    mixer(): MixerState | null
+    /**
+     * The fretboard (or keyboard) that follows the music (#100), read only (a copy): whether it
+     * is shown, the track it follows (the one picked in the mixer, else the first drawn with
+     * strings), what it draws for it, and what it lights (`beat` or `bar`). Null before the bar
+     * is drawn, without a bar, and after `destroy`.
+     */
+    neck(): NeckState | null
     destroy(): void
 }
 
@@ -916,6 +1007,12 @@ export function renderTab(
     /** The player bar's speed, once the bar exists. */
     let speedOf = (): number => 1
     let unbar = (): void => {}
+    /** The bar's Settings panel, once the bar is drawn and until destroy (#201). */
+    let panelOf: SettingsPanel | null = null
+    /** The track mixer (#96), once the bar is drawn and until destroy. */
+    let mixerOf: TrackMixer | null = null
+    /** The neck that follows the music (#100), once the bar is drawn and until destroy. */
+    let neckOf: TabNeck | null = null
     let gone = false
     let settled = false
     let settle: (result: { ok: boolean; error: string | null } & TabErrorPlace) => void = () => {}
@@ -952,6 +1049,15 @@ export function renderTab(
             if (!at?.AlphaTabApi) throw new Error("alphaTab isn't loaded")
             const surface = html(doc, 'div', 'mn-tab-surface')
             el.appendChild(surface)
+            // Lines the block is drawn without (a wrong `mute:`, #96): said above the music.
+            const say = (messages: readonly string[]) => {
+                for (const message of messages)
+                    el.insertBefore(
+                        html(doc, 'div', 'mn-error-message mn-tab-message', message),
+                        surface
+                    )
+            }
+            say(parsed.notes)
             // One line that scrolls sideways in its own area (#97).
             const line = parsed.layout === 'line'
             el.classList.toggle('mn-tab-line', line)
@@ -1045,6 +1151,9 @@ export function renderTab(
             current.renderFinished.on(() =>
                 withLanguage(lang, () => {
                     if (settled || gone) return
+                    // Track numbers the score doesn't have (#96): said, and left out.
+                    const count = current.score?.tracks.length
+                    if (count) say(mixerProblems(parsed, count, tr))
                     if (options.player !== false) {
                         const wish = parsed.engine ?? engineOf(options.engine)
                         if (parsed.engine) el.setAttribute('data-mn-engine', parsed.engine)
@@ -1071,6 +1180,46 @@ export function renderTab(
                         // while you play.
                         const settings = settingsPanel(doc, tr, 'mn-tab-settings')
                         bar.bar.append(settings.button, settings.panel)
+                        panelOf = settings
+                        // The track mixer (#96), in a module of its own: its button after the
+                        // metronome (on a touch screen's first line, which has room for it), its
+                        // panel right after its button, as Settings has it: Tab goes from the
+                        // button into the panel and on to the bar, and a screen reader reads
+                        // them in that order. None for a score of one track.
+                        const mixer = trackMixer(doc, current, tr, parsed)
+                        mixerOf = mixer
+                        if (mixer.button && mixer.panel) {
+                            const click = bar.bar.querySelector('.mn-tab-click')
+                            if (click) click.after(mixer.button)
+                            else settings.button.before(mixer.button)
+                            mixer.button.after(mixer.panel)
+                        }
+                        // The fretboard or keyboard that follows the music (#100), in a module of
+                        // its own: its button after Tracks (else the metronome), on a touch
+                        // screen's first line; its drawing above the bar, in the area that stays
+                        // at the bottom of the screen.
+                        const neck = tabNeck(doc, current, at, {
+                            tr,
+                            language: lang,
+                            naming,
+                            hand: (parsed.hand ?? options.hand) === 'left' ? 'left' : 'right',
+                            first,
+                            mixer: () => mixer.state()
+                        })
+                        neckOf = neck
+                        if (neck.button)
+                            (mixer.panel ?? bar.bar.querySelector('.mn-tab-click'))?.after(
+                                neck.button
+                            )
+                        area.insertBefore(neck.el, bar.bar)
+                        mixer.onChange(() => neck.trackChanged())
+                        if (first) {
+                            const told = first.changed
+                            first.changed = () => {
+                                told()
+                                neck.startChanged()
+                            }
+                        }
                         // Drums and piano have one view only: no control then.
                         if (options.views !== false && tablature) {
                             const views = viewControl(
@@ -1192,24 +1341,32 @@ export function renderTab(
                             changed: played.countIn.on,
                             reset: () => played.countIn.set(false)
                         })
+                        neck.addRows(settings)
                         current.playerStateChanged.on((e) => {
                             if (Number(e.state) === Number(at.synth?.PlayerState.Playing))
                                 follow.playing()
                         })
-                        const shown = bar
                         current.playerPositionChanged.on(() => {
                             if (line || inFull() || !follow.active()) return
                             const cursor = surface.querySelector('.at-cursor-bar')
                             if (!cursor) return
                             const { top, bottom } = cursor.getBoundingClientRect()
-                            // The bar stays at the bottom of the view, over the music.
-                            follow.show({ top, bottom }, shown.bar.offsetHeight + 12)
+                            // The area stays at the bottom of the view, over the music: the bar
+                            // and the neck above it (#100), read now (it opens and closes, and
+                            // its height follows the track). The panels open over the music
+                            // (positioned): they take no room in it and move nothing.
+                            follow.show({ top, bottom }, area.offsetHeight + 12)
                         })
                         showFollow()
                         {
                             const off = unbar
                             unbar = () => {
+                                panelOf = null
+                                mixerOf = null
+                                neckOf = null
                                 settings.destroy()
+                                mixer.destroy()
+                                neck.destroy()
                                 follow.destroy()
                                 off()
                             }
@@ -1254,6 +1411,7 @@ export function renderTab(
                                             // the browser's full screen: the page hears no key).
                                             // It closes; the focus goes where full screen puts it.
                                             settings.close(false)
+                                            mixer.close(false)
                                         }
                                         // The Follow row and the mark show the page's state
                                         // again (a scroll by hand there left nothing to tell).
@@ -1320,7 +1478,8 @@ export function renderTab(
                 if (settled) bar?.failed(message)
                 else fail(message, place)
             })
-            // All tracks unless the block names some.
+            // alphaTex: all tracks unless the block names some; a file without `tracks:`: its first
+            // track only (alphaTab's own choice; the mixer's Show follows what is drawn, #96).
             const tracks = parsed.tracks?.map((t) => t - 1)
             if (parsed.file) {
                 let bytes: Uint8Array | null
@@ -1353,6 +1512,20 @@ export function renderTab(
             return api
         },
         speed: () => speedOf(),
+        // The panel's own close, without sending the focus to the button: the app moves it.
+        closeSettings: () => panelOf?.close(false),
+        closePanels() {
+            panelOf?.close(false)
+            mixerOf?.close(false)
+        },
+        focusSettings() {
+            const button = panelOf?.button
+            if (gone || !button?.isConnected) return false
+            button.focus({ preventScroll: true })
+            return button.ownerDocument.activeElement === button
+        },
+        mixer: () => (gone ? null : (mixerOf?.state() ?? null)),
+        neck: () => (gone ? null : (neckOf?.state() ?? null)),
         destroy() {
             gone = true
             unbar()
@@ -1396,14 +1569,35 @@ const SOUNDFONT_TAIL = 0.5
  */
 export function soundfontPlayer(
     alphaTab: AlphaTabModule,
-    api: () => AT.AlphaTabApi | null
+    api: () => AT.AlphaTabApi | null,
+    clock?: OutputClock
 ): NotePlayer {
+    /** The library's clicks are silent (#212): an app's click played in their place. */
+    let muted = false
     return {
         reportsStart: true,
-        play(events: NoteEvent[], { sound, volume, onEnd, onStart, guitar }) {
+        play(
+            events: NoteEvent[],
+            { sound, volume, onEnd, onStart, onScheduled, guitar, clickSound }
+        ) {
             const current = api()
             const player = current?.player
             if (!current || !player) throw new Error('The soundfont player is not ready')
+            // The app's click (#212): only where the start can be known on the page's clock.
+            const appClick = clock && clickSound ? clickSound : null
+            const hasClicks = events.some((e) => e.kind === 'click')
+            // The notes come a little later, so the start is known before the first click; every
+            // pass of the play, clicks or not, so the passes stay a loop's length apart.
+            const lead = appClick ? CLICK_LEAD : 0
+            const quiet = (silent: boolean) => {
+                if (muted === silent) return
+                muted = silent
+                try {
+                    player.setChannelVolume(CLICK.channel, silent ? 0 : 1)
+                } catch {
+                    // The clicks keep the volume they had.
+                }
+            }
             const midi = new alphaTab.midi.MidiFile()
             const handler = new alphaTab.midi.AlphaSynthMidiFileHandler(midi, true)
             // At 60 beats a minute, a quarter note (division ticks) lasts a second.
@@ -1432,7 +1626,7 @@ export function soundfontPlayer(
                           : 0
                 handler.addNote(
                     0,
-                    ticks(e.time),
+                    ticks(e.time + lead),
                     Math.max(1, ticks(e.duration)),
                     e.kind === 'click' ? CLICK.key : e.midi,
                     velocity,
@@ -1443,29 +1637,55 @@ export function soundfontPlayer(
             // The song ends after the release: a pedal-up that changes nothing.
             handler.addControlChange(
                 0,
-                ticks(end + SOUNDFONT_TAIL),
+                ticks(end + lead + SOUNDFONT_TAIL),
                 0,
                 alphaTab.midi.ControllerType.HoldPedal,
                 0
             )
             current.playbackSpeed = 1
-            player.playOneTimeMidiFile(midi)
+            quiet(Boolean(appClick))
             let stopped = false
-            // The synthesizer starts the song right away: its notes sound from now.
-            queueMicrotask(() => {
-                if (!stopped) onStart?.()
-            })
-            const timer = setTimeout(() => onEnd?.(), (end + 0.2) * 1000)
+            let heard: ReturnType<typeof setTimeout> | undefined
+            const clicks =
+                appClick && clock && hasClicks
+                    ? appClicks(clock, events, appClick, lead, level)
+                    : null
+            // Back to the library's clicks in the song when no report comes: they sound in the
+            // song itself, from the next notes the synthesizer makes.
+            if (clicks) clicks.failed = () => quiet(false)
+            player.playOneTimeMidiFile(midi)
+            onScheduled?.()
+            if (clicks)
+                // The first note is heard once the song's start is known, after the lead.
+                clicks.heard = (delay) => {
+                    heard = setTimeout(() => {
+                        if (!stopped) onStart?.()
+                    }, delay * 1000)
+                }
+            // The synthesizer starts the song right away: its notes sound from now (after the
+            // lead, in a play with the app's click).
+            else if (lead)
+                heard = setTimeout(() => {
+                    if (!stopped) onStart?.()
+                }, lead * 1000)
+            else
+                queueMicrotask(() => {
+                    if (!stopped) onStart?.()
+                })
+            const timer = setTimeout(() => onEnd?.(), (end + lead + 0.2) * 1000)
             return {
                 stop() {
                     stopped = true
                     clearTimeout(timer)
+                    clearTimeout(heard)
+                    clicks?.stop()
                     player.stop()
                 },
                 setVolume(next) {
                     // A stopped play leaves the synthesizer to whatever plays now.
                     if (stopped || !Number.isFinite(next)) return
                     current.masterVolume = Math.min(1, Math.max(0, next))
+                    clicks?.setVolume(current.masterVolume)
                 }
             }
         }
@@ -1556,7 +1776,11 @@ export function createSoundfontPlayer(
             room = throughRoom(
                 current,
                 (state) => Number(state) === Number(alphaTab.synth.PlayerState.Playing),
-                { effects: () => asked.effects, guitar: () => asked.guitar },
+                {
+                    effects: () => asked.effects,
+                    guitar: () => asked.guitar,
+                    connected: (entry) => clock.connected(entry)
+                },
                 view
             )
         // Ready once the soundfont is in and the player has its song (alphaTab loads the presets
@@ -1647,7 +1871,8 @@ export function createSoundfontPlayer(
         }
         return more
     }
-    const inner = soundfontPlayer(alphaTab, () => api)
+    const clock = outputClock(() => api?.player)
+    const inner = soundfontPlayer(alphaTab, () => api, clock)
     /** The hook that sends this player's sound through the room (#103), once it has started. */
     let room: { look: () => void; stop: () => void } | null = null
     /** What the play in progress asked for, read when alphaTab starts its output (#103). */
@@ -1686,7 +1911,10 @@ export function createSoundfontPlayer(
                 }
                 handle = fallback.play(events, { ...options, volume })
                 // A fallback that doesn't say when it starts starts now.
-                if (!fallback.reportsStart) options.onStart?.()
+                if (!fallback.reportsStart) {
+                    options.onScheduled?.()
+                    options.onStart?.()
+                }
             })
             return {
                 stop() {

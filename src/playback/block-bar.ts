@@ -247,13 +247,17 @@ export function diagramGroup(
             // Until then the bar says the sounds load (#183); a player that never says when its
             // notes start can't tell.
             waiting = startsReported(player)
-            const onStart = () => {
-                sawStart(player)
-                follower.heard()
+            // The loading state ends once the notes are scheduled (heard a little later).
+            const onScheduled = () => {
                 if (mine === run && waiting) {
                     waiting = false
                     changed()
                 }
+            }
+            const onStart = () => {
+                sawStart(player)
+                follower.heard()
+                onScheduled()
             }
             // The play follows the app's volume while it sounds (#85).
             const volume = volumeOf(options.volume)
@@ -271,7 +275,8 @@ export function diagramGroup(
                         unfollow()
                         onEnd()
                     },
-                    onStart
+                    onStart,
+                    onScheduled
                 })
             } catch (error) {
                 unfollow()
