@@ -36,10 +36,10 @@ export interface Click {
 
 /**
  * Plays one click, in place of the library's tick. Called a short time before the click's time
- * (`CLICK_AHEAD` at most, less through alphaTab). A function that throws, or returns a promise
- * that rejects, is not called again for the rest of that pass: the library's tick plays the
- * clicks not handed yet (the first error is logged once for each pass). An async function is
- * fine: its promise is caught.
+ * (`CLICK_AHEAD` at most, less through alphaTab). An async function is fine: its promise is
+ * caught. A function that throws, or returns a promise that rejects, is not called again until
+ * the next Play: the library's tick plays the rest of the play, and the clicks whose promise
+ * rejected while their time was still ahead (they didn't sound). The first error is logged once.
  */
 export type ClickSound = (click: Click) => void | Promise<void>
 
@@ -51,12 +51,27 @@ export type ClickSound = (click: Click) => void | Promise<void>
  */
 export function withClickSound(player: NotePlayer, sound: ClickSound | undefined): NotePlayer {
     if (typeof sound !== 'function') return player
+    const own = clickSoundForPlay(sound)!
     return {
         get reportsStart() {
             return player.reportsStart
         },
-        play: (events, options) => player.play(events, { ...options, clickSound: sound })
+        play: (events, options) => player.play(events, { ...options, clickSound: own })
     }
+}
+
+/** The state of each play's function (see `clickSoundForPlay`): true once the app's failed. */
+const plays = new WeakMap<ClickSound, { failed: boolean }>()
+
+/**
+ * `sound` for one play (one Play, every pass of it): once it fails, the library's tick plays the
+ * rest of that play. Give each Play its own. None when `sound` is none.
+ */
+export function clickSoundForPlay(sound: ClickSound | undefined): ClickSound | undefined {
+    if (typeof sound !== 'function') return undefined
+    const own: ClickSound = (click) => sound(click)
+    plays.set(own, { failed: false })
+    return own
 }
 
 /** The kind of a click event: its count-in mark, else its pitch (88, 84, 81: see the makers). */
@@ -160,20 +175,24 @@ const isThenable = (value: unknown): value is PromiseLike<unknown> =>
  * (`start() + time`) is less than `ahead` seconds away on `context`'s clock. A click whose turn
  * comes more than `CLICK_LATE` after its time is left out (the clock was blocked). Once the
  * function throws or a promise it returned rejects (the first error is logged), the clicks not
- * handed yet get `tick`; the clicks already handed stay the app's.
+ * handed yet get `tick`, and so does a click whose promise rejected while its time was still
+ * ahead (it didn't sound); the other clicks already handed stay the app's. A function made by
+ * `clickSoundForPlay` that failed in an earlier pass is not called: every click gets `tick`.
  */
 export function feedClicks(events: readonly NoteEvent[], options: FeedOptions): ClickFeed {
     const { sound, context, destination, start, ahead, tick, timers } = options
     const clicks = events.filter((e) => e.kind === 'click').sort((a, b) => a.time - b.time)
+    // The play's state when the function is one play's, else this pass's own.
+    const play = plays.get(sound) ?? { failed: false }
     let next = 0
-    let failed = false
+    let given = false
     let stopped = false
     let timer: ReturnType<Timers['setTimeout']> | undefined
     const failWith = (error: unknown) => {
-        if (failed) return
-        failed = true
+        if (play.failed) return
+        play.failed = true
         console.error(
-            "music-notation: the app's clickSound failed; the library's tick plays the rest of this pass.",
+            "music-notation: the app's clickSound failed; the library's tick plays until the next Play.",
             error
         )
     }
@@ -185,7 +204,7 @@ export function feedClicks(events: readonly NoteEvent[], options: FeedOptions): 
             return clicks[clicks.length - 1]?.time ?? -Infinity
         },
         get failed() {
-            return failed
+            return given || play.failed
         },
         pump() {
             if (stopped) return
@@ -200,7 +219,7 @@ export function feedClicks(events: readonly NoteEvent[], options: FeedOptions): 
                 if (time > now + ahead) break
                 next++
                 if (time < now - CLICK_LATE) continue
-                if (failed) {
+                if (self.failed) {
                     tick(e, time)
                     continue
                 }
@@ -212,7 +231,12 @@ export function feedClicks(events: readonly NoteEvent[], options: FeedOptions): 
                         context,
                         destination
                     })
-                    if (isThenable(made)) made.then(undefined, failWith)
+                    if (isThenable(made))
+                        made.then(undefined, (error: unknown) => {
+                            failWith(error)
+                            // It didn't sound: the library's tick, if its time is still ahead.
+                            if (!stopped && time > context.currentTime) tick(e, time)
+                        })
                 } catch (error) {
                     failWith(error)
                     tick(e, time)
@@ -226,7 +250,7 @@ export function feedClicks(events: readonly NoteEvent[], options: FeedOptions): 
                 )
         },
         fail() {
-            failed = true
+            given = true
             self.pump()
         },
         stop() {

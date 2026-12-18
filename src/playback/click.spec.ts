@@ -18,6 +18,7 @@ import { pickingEvents, pickingScore } from '../picking/play.js'
 import { parsePicking } from '../picking/pattern.js'
 import { progressionEvents } from './progression.js'
 import { barPlayer } from './strum-bar.js'
+import { renderBlock } from '../render/render-block.js'
 
 /**
  * Timers on a clock the test moves, and an audio context on it: `currentTime` starts at 2 and
@@ -303,15 +304,100 @@ describe("the app's click (#212)", () => {
             await new Promise((r) => setTimeout(r, 10))
             expect(feed.failed).toBe(true)
             expect(logged).toHaveLength(1)
+            // A rejected click didn't sound: the tick for the one still ahead (2.5; 2 is now).
+            expect(ticks).toEqual([2.5])
             advance(2000)
-            // The clicks already handed stay the app's; the others are the library's.
+            // The others are the library's, from the moment it failed.
             expect(got).toEqual([2, 2.5])
-            expect(ticks).toEqual([3, 3.5, 3.75])
+            expect(ticks).toEqual([2.5, 3, 3.5, 3.75])
             await new Promise((r) => setTimeout(r, 10))
             expect(unhandled).toEqual([])
         } finally {
             process.off('unhandledRejection', onUnhandled)
         }
+    })
+
+    it('an async function that rejects before it sounds: every click handed ahead gets the tick', async () => {
+        const { win, advance, context } = fakeWindow()
+        // 200 BPM: a count-in of four clicks and a bar of four, all handed 1 s ahead at the start.
+        const fast: NoteEvent[] = Array.from({ length: 8 }, (_, i) => ({
+            midi: i % 4 ? 84 : 88,
+            time: i * 0.3,
+            duration: 0.03,
+            kind: 'click' as const,
+            ...(i < 4 ? { countIn: true } : {})
+        }))
+        let calls = 0
+        const ticks: number[] = []
+        const feed = feedClicks(fast, {
+            // A sample that does not load: nothing sounds, the promise rejects.
+            sound: async () => {
+                calls++
+                await Promise.resolve()
+                throw new Error('sample missing')
+            },
+            context,
+            destination: {} as AudioNode,
+            start: () => 2.05,
+            ahead: CLICK_AHEAD,
+            tick: (_e, time) => ticks.push(round(time)),
+            timers: win
+        })
+        feed.pump()
+        expect(calls).toBe(4)
+        await new Promise((r) => setTimeout(r, 10))
+        advance(3000)
+        // No click silent, none twice; the app is not called again.
+        expect(ticks).toEqual([2.05, 2.35, 2.65, 2.95, 3.25, 3.55, 3.85, 4.15])
+        expect(calls).toBe(4)
+        expect(logged).toHaveLength(1)
+    })
+
+    it('stays failed for the whole play: the next passes play the tick, the next Play tries again', async () => {
+        const { win, advance, context } = fakeWindow()
+        let calls = 0
+        const sound: ClickSound = () => {
+            calls++
+            return Promise.reject(new Error('sample missing'))
+        }
+        const asked: ClickSound[] = []
+        const inner: NotePlayer = {
+            play(_events, options) {
+                asked.push(options.clickSound!)
+                return { stop() {} }
+            }
+        }
+        const pass = (given: ClickSound, start: number) => {
+            const ticks: number[] = []
+            feedClicks(bar, {
+                sound: given,
+                context,
+                destination: {} as AudioNode,
+                start: () => start,
+                ahead: 1,
+                tick: (_e, time) => ticks.push(time),
+                timers: win
+            }).pump()
+            return ticks
+        }
+        const play = withClickSound(inner, sound)
+        play.play(bar, { sound: 'guitar', volume: 1 })
+        play.play(bar, { sound: 'guitar', volume: 1 })
+        // Pass 1: its first click handed (2 + 1 is 1 s away: start 1.85), its promise rejects.
+        const first = pass(asked[0]!, 1.85)
+        expect(calls).toBe(1)
+        await new Promise((r) => setTimeout(r, 10))
+        expect(first).toEqual([2.85])
+        // Pass 2 of the same play: the app is not called, the library's tick plays.
+        const second = pass(asked[1]!, 1.9)
+        advance(3000)
+        expect(calls).toBe(1)
+        expect(second).toEqual([2.9, 3.4, 3.65])
+        expect(logged).toHaveLength(1)
+        // The next Play: the app's function again.
+        withClickSound(inner, sound).play(bar, { sound: 'guitar', volume: 1 })
+        pass(asked[2]!, 5)
+        expect(calls).toBe(2)
     })
 
     it("fail() gives the clicks not handed yet to the library's tick, without a log", () => {
@@ -348,7 +434,10 @@ describe("the app's click (#212)", () => {
         expect(wrapped.reportsStart).toBe(true)
         wrapped.play(bar, { sound: 'guitar', volume: 1 })
         wrapped.play([bar[3]!], { sound: 'guitar', volume: 1 })
-        expect(asked).toEqual([sound, sound])
+        // One function for the play (it keeps its failed state), that calls the app's.
+        expect(asked).toHaveLength(2)
+        expect(asked[1]).toBe(asked[0])
+        expect(typeof asked[0]).toBe('function')
     })
 })
 
@@ -512,4 +601,41 @@ describe("the bars give the app's click to the player (#212)", () => {
         expect(asked[1]!.clickSound).toBe(sound)
         expect(asked[2]).toBe(given)
     })
+
+    for (const [kind, text] of [
+        ['strum', 'time: 1/4\ntempo: 240\nD U'],
+        ['progression', 'time: 1/4\ntempo: 240\n| C |']
+    ] as const)
+        it(`${kind}: one function for every pass of a Play, another at the next Play`, async () => {
+            const asked: (ClickSound | undefined)[] = []
+            const player: NotePlayer = {
+                play(_events, options) {
+                    asked.push(options.clickSound)
+                    return { stop() {} }
+                }
+            }
+            let calls = 0
+            const sound: ClickSound = () => void calls++
+            const h = document.body.appendChild(document.createElement('div'))
+            renderBlock(kind, text, h, { play: { player, clickSound: sound } })
+            const button = (cls: string) =>
+                h.querySelector(`.mn-play:not(.mn-block-bar) .${cls}`) as HTMLButtonElement
+            button('mn-play-loop').click()
+            const toggle = button('mn-play-toggle')
+            toggle.click()
+            await new Promise((r) => setTimeout(r, 600))
+            toggle.click()
+            const first = asked.length
+            expect(first).toBeGreaterThanOrEqual(2)
+            expect(new Set(asked).size).toBe(1)
+            toggle.click()
+            toggle.click()
+            expect(asked.length).toBe(first + 1)
+            expect(asked[first]).not.toBe(asked[0])
+            // Each calls the app's function.
+            void asked[0]!({} as Click)
+            void asked[first]!({} as Click)
+            expect(calls).toBe(2)
+            h.remove()
+        })
 })

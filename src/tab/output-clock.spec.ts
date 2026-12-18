@@ -332,7 +332,7 @@ describe("the app's clicks of a play through alphaTab (#212)", () => {
         expect(logged).toHaveLength(1)
     })
 
-    it('a promise that rejects: caught, logged once, the clicks not handed yet are light ticks', async () => {
+    it('a promise that rejects: caught, logged once, light ticks for its click and the clicks not handed yet', async () => {
         const o = fakeOutput()
         const clock = outputClock(() => ({ output: o.output }))
         const got: number[] = []
@@ -352,7 +352,8 @@ describe("the app's clicks of a play through alphaTab (#212)", () => {
         await wait(5)
         onTime(o, 5, 3, 60)
         expect(got).toHaveLength(1)
-        expect(o.ticks.map((t) => Math.round((t - 5) * 1000))).toEqual([551])
+        // The first click rejected before its time (it didn't sound): the light tick plays it.
+        expect(o.ticks.map((t) => Math.round((t - 5) * 1000))).toEqual([51, 551])
         expect(logged).toHaveLength(1)
     })
 

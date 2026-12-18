@@ -26,6 +26,7 @@ import { handToApp } from './app-bar.js'
 import { copyImageButton } from './copy-image.js'
 import { addFullScreen } from './full-screen.js'
 import { heardEnds, loadingLabels, loadingState } from './loading.js'
+import { clickSoundForPlay } from './click.js'
 
 const STROKES = new Set<Stroke>(['down', 'up', 'mute', 'rest'])
 
@@ -88,8 +89,14 @@ function unitOf(drawing: Element): number {
  * The app's player in the window `wrap` is in now (a host may move it to a popout), the light
  * synthesizer when that one fails. It says when its notes start like the player it wraps (the
  * light one does too), or once the player it wraps was seen saying it, here or on another bar.
+ * `clickSound`: the app's click for this Play (`clickSoundForPlay`), the option's by default.
  */
-export function barPlayer(wrap: Element, win: Window, options: PlayOptions): NotePlayer {
+export function barPlayer(
+    wrap: Element,
+    win: Window,
+    options: PlayOptions,
+    clickSound = options.clickSound
+): NotePlayer {
     const here = wrap.ownerDocument.defaultView ?? win
     const chosen = playerFor(here, options, wrap)
     return {
@@ -97,7 +104,6 @@ export function barPlayer(wrap: Element, win: Window, options: PlayOptions): Not
         play(events: NoteEvent[], asked: Parameters<NotePlayer['play']>[1]) {
             // The app's click (#212), when it gives one: on every pass, with clicks or not, so a
             // player that moves its notes for it (alphaTab) moves every pass the same way.
-            const clickSound = options.clickSound
             const opts = typeof clickSound === 'function' ? { ...asked, clickSound } : asked
             const onStart = opts.onStart
             const given = onStart
@@ -216,16 +222,17 @@ export function timedBarFor(
         loading.wait(false)
         show()
     }
-    const player = (): NotePlayer => barPlayer(wrap, win, options)
     const start = () => {
         stop()
         // A pattern no longer on the page (redrawn, or the note closed) doesn't play.
         if (!wrap.isConnected) return
         const here = wrap.ownerDocument.defaultView ?? win
         first = true
+        // The app's click for this Play: once it fails, the library's tick until the next Play.
+        const clicks = clickSoundForPlay(options.clickSound)
         playing = runPasses(
             piece.make,
-            player,
+            () => barPlayer(wrap, win, options, clicks),
             // A loop stops once the drawing leaves the page; the app's volume at each pass.
             () => ({
                 ...settings,
