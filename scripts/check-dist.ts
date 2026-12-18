@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
+import { minifyCss } from './minify-css.ts'
 
 const BROWSER_BUNDLES = ['dist/music-notation.publish.min.js', 'dist/music-notation.tab.min.js']
 
@@ -123,9 +124,13 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // bytes gzip to the browser bundle (86,828 to 89,460 over main at f4f1d25) and 3,248 to
 // dist/tab/index.js (109,650 to 112,898): the limits went from 85 to 88.5 KB and from 108 to 112
 // KB, the weight added and about 1 KB.
+// The minified stylesheet (comments and needless white space out of the text the bundles carry,
+// scripts/minify-css.ts) takes 7,571 bytes gzip off the browser bundle (89,619 to 82,048 over
+// main at b01a0c0) and 7,438 off dist/tab/index.js (112,727 to 105,289): the limits went from
+// 88.5 to 81 KB and from 112 to 104.5 KB, the same margins as before (about 1 KB and 2 KB).
 const GZIP_LIMITS: Record<string, number> = {
-    'dist/music-notation.tab.min.js': 88.5 * 1024,
-    'dist/tab/index.js': 112 * 1024
+    'dist/music-notation.tab.min.js': 81 * 1024,
+    'dist/tab/index.js': 104.5 * 1024
 }
 for (const [file, limit] of Object.entries(GZIP_LIMITS)) {
     const size = gzipSync(await readFile(file), { level: 9 }).length
@@ -136,6 +141,31 @@ for (const [file, limit] of Object.entries(GZIP_LIMITS)) {
         )
     } else console.log(`✓ ${file}: ${(size / 1024).toFixed(1)} KB gzip (limit ${limit / 1024})`)
 }
+// The stylesheet the entries and the bundles carry is the minified one (scripts/build.ts), and only
+// that: dist/music-notation.css stays the readable source. scripts/check-css-rules.ts proves in
+// Chrome that both give the same rules.
+const source = await readFile('src/styles.css', 'utf8')
+const { STYLES } = (await import(pathToFileURL(resolve('dist/index.js')).href)) as {
+    STYLES: string
+}
+const minified = minifyCss(source)
+// The source's comments must be gone: none of their words (the first one's start) left.
+const comment = /\/\*\s*([^\n*]{20})/.exec(source)?.[1] ?? ''
+const styleErrors: string[] = []
+if (!comment) styleErrors.push('src/styles.css: no comment to look for; update check-dist.ts')
+if (STYLES !== minified)
+    styleErrors.push('dist/index.js: STYLES is not the minified src/styles.css')
+for (const file of ['dist/tab/index.js', ...BROWSER_BUNDLES]) {
+    const text = await readFile(file, 'utf8')
+    if (!text.includes(JSON.stringify(minified)) || text.includes(comment))
+        styleErrors.push(`${file}: does not carry the minified stylesheet alone`)
+}
+if ((await readFile('dist/music-notation.css', 'utf8')) !== source)
+    styleErrors.push('dist/music-notation.css: not the readable src/styles.css')
+if (styleErrors.length) {
+    failed = true
+    for (const error of styleErrors) console.error(`✗ ${error}`)
+} else console.log(`✓ STYLES: minified, ${minified.length} characters (${source.length} in source)`)
 const TONAL = [/1P 3M 5P 7M/, /1P 3m 5P 7m/]
 const publishText = await readFile('dist/music-notation.publish.min.js', 'utf8')
 if (!TONAL.every((marker) => marker.test(publishText))) {
