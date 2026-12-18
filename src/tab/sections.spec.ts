@@ -552,17 +552,18 @@ describe("a part's loop (#99, #98, slice 4)", () => {
     it('a name: the jump rule first (the position bar hears the point, a loop it is outside of goes off), then Play', () => {
         const page = made()
         const order: string[] = []
-        page.bar.seeking = (tick) => void order.push(`seeking ${tick}`)
+        page.bar.seeking = (tick, name) => void order.push(`seeking ${tick} ${name}`)
         const plays = page.plays
         plays.push = (...ticks: number[]) => {
             for (const tick of ticks) order.push(`play ${tick}`)
             return Array.prototype.push.apply(plays, ticks)
         }
         page.names()[2]!.click()
-        expect(order).toEqual([`seeking ${8 * 3840}`, `play ${8 * 3840}`])
+        // The part's name as shown, for the sentence of a loop it switches off.
+        expect(order).toEqual([`seeking ${8 * 3840} [C] Chorus`, `play ${8 * 3840}`])
         order.length = 0
         page.bar.el.querySelectorAll<HTMLButtonElement>('.mn-tab-parts-list button')[1]!.click()
-        expect(order).toEqual([`seeking ${4 * 3840}`, `play ${4 * 3840}`])
+        expect(order).toEqual([`seeking ${4 * 3840} Verse 1`, `play ${4 * 3840}`])
         page.parts!.destroy()
     })
 })

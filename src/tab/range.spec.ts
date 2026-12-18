@@ -970,7 +970,7 @@ describe('the loop range of a tab (#98)', () => {
         // As the first Play: a loop on the Verse, then the Solo's name.
         icons()[1]!.click()
         names()[3]!.click()
-        expect(said()).toBe('Loop off: bar 13 is outside bars 5 to 8')
+        expect(said()).toBe('Loop off: Solo is outside bars 5 to 8')
         expect(loop.getAttribute('aria-pressed')).toBe('false')
         expect(h.querySelector('.mn-tab-chip')!.getAttribute('aria-label')).toBe(
             'Selection: bars 5 to 8'
@@ -992,7 +992,7 @@ describe('the loop range of a tab (#98)', () => {
         h.querySelector('.mn-tab-position [role="status"]')!.textContent = ''
         names()[0]!.click()
         await tick()
-        expect(said()).toBe('Loop off: bar 1 is outside bars 5 to 8')
+        expect(said()).toBe('Loop off: Intro is outside bars 5 to 8')
         expect(moves()).toEqual(['range null', 'tickPosition 0'])
         expect(api.calls.at(-1)).toBe('playPause')
         // While it plays: a name inside the loop keeps it, and nothing is said.
@@ -1010,7 +1010,7 @@ describe('the loop range of a tab (#98)', () => {
         api.calls.length = 0
         names()[2]!.click()
         await tick()
-        expect(said()).toBe('Loop off: bar 9 is outside bars 5 to 8')
+        expect(said()).toBe('Loop off: Chorus is outside bars 5 to 8')
         expect(moves()).toEqual(['range null', `tickPosition ${8 * BAR}`])
         expect(api.calls).not.toContain('playPause')
         // Control: with a selection (Loop off) nothing is said, the name goes there.
@@ -1021,6 +1021,57 @@ describe('the loop range of a tab (#98)', () => {
         expect(moves()).toEqual([`tickPosition ${12 * BAR}`])
         expect(said()).toBe('')
         result.destroy()
+    })
+
+    it('the jump rule names the part it plays, with its pass as the list names it, in English and in French; a point of the bar still names its bar', async () => {
+        // Intro (bar 1), Verse twice (bars 2 and 3, a repeat), End (bar 4).
+        const TWICE =
+            '\\tempo 120 .\n\\section "Intro" :4 0.6 0.6 0.6 0.6 | \\ro \\section "Verse" :4 0.6 0.6 0.6 0.6 | \\rc 2 :4 0.6 0.6 0.6 0.6 | \\section "End" :4 0.6 0.6 0.6 0.6'
+        for (const [language, first, second, point] of [
+            [
+                'en',
+                'Loop off: Verse (2) is outside bars 2 to 3',
+                'Loop off: Verse (1) is outside bars 2 to 3',
+                'Loop off: bar 4 is outside bars 2 to 3'
+            ],
+            [
+                'fr',
+                'Boucle coupée : Verse (2) est hors de la boucle, mesures 2 à 3',
+                'Boucle coupée : Verse (1) est hors de la boucle, mesures 2 à 3',
+                'Boucle coupée : la mesure 4 est hors de la boucle, mesures 2 à 3'
+            ]
+        ] as const) {
+            const { h, result, loop, said } = await drawn(TWICE, () => {}, language)
+            const all = (cls: string) => [
+                ...h.querySelectorAll<HTMLButtonElement>(`.mn-tab-part-names ${cls}`)
+            ]
+            const hush = () =>
+                (h.querySelector('.mn-tab-position [role="status"]')!.textContent = '')
+            // Both passes of the Verse start on printed bar 2: the bar alone can't tell them apart.
+            all('.mn-tab-part-loop')[1]!.click()
+            all('.mn-tab-part-name')[2]!.click()
+            expect(said()).toBe(first)
+            all('.mn-tab-part-loop')[2]!.click()
+            hush()
+            all('.mn-tab-part-name')[1]!.click()
+            expect(said()).toBe(second)
+            // From the list too.
+            all('.mn-tab-part-loop')[1]!.click()
+            hush()
+            h.querySelectorAll<HTMLButtonElement>(
+                '.mn-tab-parts-list .mn-tab-part-name'
+            )[2]!.click()
+            expect(said()).toBe(first)
+            // A point of the position bar (End, the last bar): the click rule's sentence.
+            all('.mn-tab-part-loop')[1]!.click()
+            hush()
+            h.querySelector<HTMLElement>('.mn-tab-track')!.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true })
+            )
+            expect(said()).toBe(point)
+            expect(loop.getAttribute('aria-pressed')).toBe('false')
+            result.destroy()
+        }
     })
 
     it("the jump rule during a count-in (a name's, and the Count-in switch's): said at once, the loop off at its end, before the music goes to the part", async () => {
@@ -1037,7 +1088,7 @@ describe('the loop range of a tab (#98)', () => {
         api.calls.length = 0
         // The Solo's name in it: said now; nothing reaches alphaTab until its end.
         names()[3]!.click()
-        expect(said()).toBe('Loop off: bar 13 is outside bars 5 to 8')
+        expect(said()).toBe('Loop off: Solo is outside bars 5 to 8')
         expect(loop.getAttribute('aria-pressed')).toBe('false')
         expect(moves()).toEqual([])
         state(true)
@@ -1052,7 +1103,7 @@ describe('the loop range of a tab (#98)', () => {
         state(true)
         api.calls.length = 0
         names()[2]!.click()
-        expect(said()).toBe('Loop off: bar 9 is outside bars 5 to 8')
+        expect(said()).toBe('Loop off: Chorus is outside bars 5 to 8')
         expect(moves()).toEqual([])
         state(true)
         expect(moves()).toEqual(['range null', `tickPosition ${8 * BAR}`])
