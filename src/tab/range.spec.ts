@@ -810,18 +810,21 @@ describe('the loop range of a tab (#98)', () => {
         expect(q('.mn-tab-elapsed')!.textContent).toBe('0:08')
         expect(chip()).toBe('Loop: bar 5')
         // A finger's tap on the outer part of the end handle (bar 6, 54 px, 5 px of wobble): the
-        // last point inside the loop, its end (10 s).
+        // start of the loop's last beat (9.5 s, shown rounded): the bar says a point inside it.
         press(handles[1]!, 52, 57, 'touch')
         expect(loop.getAttribute('aria-pressed')).toBe('true')
         expect(said()).toBe('')
         expect(q('.mn-tab-elapsed')!.textContent).toBe('0:10')
+        expect(q('.mn-tab-track')!.getAttribute('aria-valuetext')).toBe('Bar 5 of 64')
         expect(api.calls).toEqual([])
         // After the first Play: the same taps seek inside the loop; alphaTab keeps its range.
         await play()
         api.calls.length = 0
         press(handles[0]!, 33, 34, 'touch')
         press(handles[1]!, 55)
-        expect(api.calls).toEqual([`tickPosition ${4 * BAR}`, `tickPosition ${5 * BAR - 1}`])
+        expect(api.calls).toEqual([`tickPosition ${4 * BAR}`, `tickPosition ${4 * BAR + 3 * 960}`])
+        await tick()
+        expect(q('.mn-tab-track')!.getAttribute('aria-valuetext')).toBe('Bar 5 of 64')
         expect(loop.getAttribute('aria-pressed')).toBe('true')
         expect(said()).toBe('')
         // A tap inside the range on a handle's inner part: there.
