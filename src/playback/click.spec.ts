@@ -201,7 +201,7 @@ describe("the app's click (#212)", () => {
             ['sub', 4.25]
         ])
         expect(got.every((c) => c.context === context && c.destination === destination)).toBe(true)
-        expect([feed.first, feed.last]).toEqual([1, 1.75])
+        expect(feed.last).toBe(1.75)
     })
 
     it('waits for a start, and hands each click at the start known when its turn comes', () => {
@@ -398,25 +398,6 @@ describe("the app's click (#212)", () => {
         withClickSound(inner, sound).play(bar, { sound: 'guitar', volume: 1 })
         pass(asked[2]!, 5)
         expect(calls).toBe(2)
-    })
-
-    it("fail() gives the clicks not handed yet to the library's tick, without a log", () => {
-        const { win, context } = fakeWindow()
-        const got: number[] = []
-        const ticks: number[] = []
-        const feed = feedClicks(bar, {
-            sound: (c) => void got.push(c.time),
-            context,
-            destination: {} as AudioNode,
-            start: () => 2,
-            ahead: 5,
-            tick: (_e, time) => ticks.push(time),
-            timers: win
-        })
-        feed.fail()
-        expect(got).toEqual([])
-        expect(ticks).toEqual([3, 3.5, 3.75])
-        expect(logged).toHaveLength(0)
     })
 
     it('withClickSound gives the function to every pass, with clicks or not', () => {

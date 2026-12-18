@@ -162,9 +162,6 @@ export const START_WAIT = 1000
  */
 export const ALPHATAB_AHEAD = 0.15
 
-/** A click handed less than this before its time may sound late (s): the page's clock lags. */
-export const HAND_MARGIN = 0.015
-
 /** The app's clicks of one play through alphaTab. */
 export interface AppClicks {
     /** Set by the player: no report came, the library's clicks play in the song instead. */
@@ -179,9 +176,9 @@ export interface AppClicks {
  * Hands the clicks of `events` (played `lead` seconds late in the song) to `sound` as the play's
  * start becomes known on the page's clock, each `ALPHATAB_AHEAD` before its time, into a node of
  * their own at `level` that goes where alphaTab's sound goes, cut at `stop` and after the last
- * click has rung. When the start is first confirmed too late for the first click (the page was
- * busy), the library's light tick plays that pass's clicks at their times; the same for the
- * clicks left when the app's function fails. No report within `START_WAIT`: `failed`.
+ * click has rung. A click whose time passed before the start was known (the page was busy) is
+ * left out; the app's function plays the others. The library's light tick plays the clicks left
+ * when the app's function fails. No report within `START_WAIT`: `failed`.
  */
 export function appClicks(
     clock: OutputClock,
@@ -250,8 +247,6 @@ export function appClicks(
             if (!known) {
                 known = true
                 clearTimeout(wait)
-                // Confirmed too late for the first click: the library's tick for this pass.
-                if (start + lead + feed.first < at + HAND_MARGIN) feed.fail()
                 const latency =
                     'outputLatency' in ctx && Number.isFinite(ctx.outputLatency)
                         ? (ctx.outputLatency as number)

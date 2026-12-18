@@ -153,15 +153,11 @@ export interface FeedOptions {
 export interface ClickFeed {
     /** Hands the clicks due now (call it when the start changes); sets a timer for the next. */
     pump(): void
-    /** The library's tick for every click not handed yet (the app's clicks can't be in time). */
-    fail(): void
     /** Hands nothing more. */
     stop(): void
-    /** The first click's time from the events' start (Infinity without clicks). */
-    readonly first: number
     /** The last click's time from the events' start (-Infinity without clicks). */
     readonly last: number
-    /** True once the app's function failed or `fail` was called. */
+    /** True once the app's function failed (in this pass or, for one play's, an earlier one). */
     readonly failed: boolean
 }
 
@@ -185,7 +181,6 @@ export function feedClicks(events: readonly NoteEvent[], options: FeedOptions): 
     // The play's state when the function is one play's, else this pass's own.
     const play = plays.get(sound) ?? { failed: false }
     let next = 0
-    let given = false
     let stopped = false
     let timer: ReturnType<Timers['setTimeout']> | undefined
     const failWith = (error: unknown) => {
@@ -197,14 +192,11 @@ export function feedClicks(events: readonly NoteEvent[], options: FeedOptions): 
         )
     }
     const self: ClickFeed = {
-        get first() {
-            return clicks[0]?.time ?? Infinity
-        },
         get last() {
             return clicks[clicks.length - 1]?.time ?? -Infinity
         },
         get failed() {
-            return given || play.failed
+            return play.failed
         },
         pump() {
             if (stopped) return
@@ -248,10 +240,6 @@ export function feedClicks(events: readonly NoteEvent[], options: FeedOptions): 
                     () => self.pump(),
                     Math.max(0, (at + e.time - ahead - now) * 1000)
                 )
-        },
-        fail() {
-            given = true
-            self.pump()
         },
         stop() {
             stopped = true

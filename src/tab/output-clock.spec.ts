@@ -281,7 +281,7 @@ describe("the app's clicks of a play through alphaTab (#212)", () => {
         expect(got.map((t) => Math.round((t - 5) * 1000))).toEqual([451])
     })
 
-    it("too late for the first click: the library's light tick for that pass, the past click left out", () => {
+    it("too late for the first click: that click left out, the app's for the rest of the pass", () => {
         const o = fakeOutput()
         const clock = outputClock(() => ({ output: o.output }))
         const got: number[] = []
@@ -295,9 +295,9 @@ describe("the app's clicks of a play through alphaTab (#212)", () => {
         expect(got).toEqual([])
         expect(failed).toBe(0)
         onTime(o, 5, 17, 60)
-        // The second click (at 0.55 s) is the light tick, at its time; the first one is gone.
-        expect(o.ticks.map((t) => Math.round((t - 5) * 1000))).toEqual([551])
-        expect(got).toEqual([])
+        // The second click (at 0.55 s) is the app's, at its time; the first one is gone.
+        expect(got.map((t) => Math.round((t - 5) * 1000))).toEqual([551])
+        expect(o.ticks).toEqual([])
     })
 
     it('a function that throws: the clicks given stay, the rest are light ticks at their times, none twice', () => {
