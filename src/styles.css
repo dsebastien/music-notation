@@ -835,7 +835,8 @@
 }
 
 /* A part's loop icon (slice 4), after its name; pressed while its part loops. In a name's item too
-   narrow for both, the icon gives way: the name keeps its click. */
+   narrow for both, the icon gives way: the name keeps its click. Never under the focus: a button
+   hidden there loses it, and the toolbar's tab stop moves to its name only when the focus leaves. */
 .mn-tab-position button.mn-tab-part-loop {
     all: unset;
     display: inline-flex;
@@ -851,7 +852,7 @@
 }
 
 @container (max-width: 39px) {
-    .mn-tab-position button.mn-tab-part-loop {
+    .mn-tab-position button.mn-tab-part-loop:not(:focus) {
         display: none;
     }
 }
@@ -964,7 +965,7 @@
     }
 
     @container (max-width: 59px) {
-        .mn-tab-position button.mn-tab-part-loop {
+        .mn-tab-position button.mn-tab-part-loop:not(:focus) {
             display: none;
         }
     }

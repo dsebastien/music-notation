@@ -185,9 +185,10 @@ export function tabParts(
         own.push(inStrip, inList)
         named.push([part, shown, item, listRow])
     }
-    // One tab stop: Left and Right (Home, End) move between the buttons, a loop icon's too.
+    // One tab stop: Left and Right (Home, End) move between the buttons shown, a loop icon's too
+    // (a part too narrow for its icon hides it: a key press reads the layout, nothing else does).
     strip.addEventListener('keydown', (event) => {
-        const all = [...strip.querySelectorAll('button')]
+        const all = [...strip.querySelectorAll('button')].filter((b) => b.getClientRects().length)
         const at = all.indexOf(event.target as HTMLButtonElement)
         const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: all.length - 1 }[
             event.key
@@ -197,6 +198,14 @@ export function tabParts(
         const next = all[Math.max(0, Math.min(all.length - 1, to))]!
         for (const b of all) b.tabIndex = b === next ? 0 : -1
         next.focus()
+    })
+    // The focus gone, the tab stop goes from an icon to its name, which never hides: an icon can
+    // hide while the focus is away (a narrower block), and Tab would skip the toolbar.
+    strip.addEventListener('focusout', (event) => {
+        const icon = strip.querySelector<HTMLElement>('.mn-tab-part-loop[tabindex="0"]')
+        if (!icon || strip.contains(event.relatedTarget as Node)) return
+        icon.tabIndex = -1
+        ;(icon.previousElementSibling as HTMLElement).tabIndex = 0
     })
     // The parts don't cover the song (the first starts late): said under the track.
     const late = parts[0]!.name ? null : parts[1]!
