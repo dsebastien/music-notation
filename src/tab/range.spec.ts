@@ -1389,6 +1389,31 @@ describe('the loop range of a tab (#98)', () => {
         state(true)
         api.beatMouseUp.fire(beat(14, 2))
         expect(api.calls.at(-1)).toBe(`tickPosition ${13 * BAR + 2 * 960}`)
+        // The same outside the loop: the click rule, and alphaTab never gets a tick past the end
+        // of the range it still holds (its next Play would hang there).
+        state(false)
+        api.at = 12 * BAR
+        await countIn()
+        api.beatMouseDown.fire(beat(16))
+        state(true)
+        api.beatMouseUp.fire(beat(16))
+        const off = api.calls.indexOf('range null')
+        expect(off).toBeGreaterThan(-1)
+        for (const call of api.calls.slice(0, off).filter((c) => c.startsWith('tickPosition')))
+            expect(Number(call.split(' ')[1])).toBeLessThan(14 * BAR)
+        expect(api.calls.at(-1)).toBe(`tickPosition ${15 * BAR}`)
+        loop.click()
+        // A press held from one count-in into the next (Pause, then Play with its count-in): the
+        // values given back are still the host's.
+        state(false)
+        await countIn()
+        api.beatMouseDown.fire(beat(14))
+        state(true)
+        state(false)
+        await countIn()
+        state(true)
+        api.beatMouseUp.fire(beat(14))
+        expect(settings()).toEqual([false, true])
         // The clear button clears it, alphaTab's range too.
         chip.querySelector<HTMLButtonElement>('.mn-tab-clear')!.click()
         expect(api.held).toBeNull()
