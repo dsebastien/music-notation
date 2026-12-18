@@ -126,8 +126,11 @@ export function loopRange(
         bar: HTMLElement
         /** Goes to a tick; during a count-in, at its end (#228). */
         seekTo: (tick: number) => void
-        /** A count-in plays: a change of the range waits for its end (#228). */
-        held?: { now: () => boolean; after: (fn: () => void) => void }
+        /**
+         * A count-in plays: a change of the range waits for its end (#228); `skipped`: alphaTab
+         * took no part of the last press (it seeks to a dragged range's start otherwise).
+         */
+        held?: { now: () => boolean; after: (fn: () => void) => void; skipped: () => boolean }
     }
 ): LoopRange {
     // The events may be missing from a stand-in or another alphaTab.
@@ -366,9 +369,12 @@ export function loopRange(
             pressed = moving = null
             if (!beat) return
             if (r) {
-                // A drag: the new range, played from its start (alphaTab seeked there).
+                // A drag: the new range, played from its start (alphaTab seeked there, unless a
+                // count-in held the press: then the music goes there, at its end if it still runs).
                 if (!given) first.markAt(r.start)
-                return set(r)
+                set(r)
+                if (given && player.held?.skipped()) player.seekTo(r.start)
+                return
             }
             if (!range) return
             const at = hit(beat)
