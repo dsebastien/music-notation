@@ -21,6 +21,15 @@ const bars = (n: number) =>
     '\\tempo 120 .\n' + Array.from({ length: n }, () => ':4 0.6 0.6 0.6 0.6').join(' | ')
 const BAR = 3840
 
+/** Four parts of four bars (Intro, Verse 1, Chorus, Solo): 16 bars of four quarters. */
+const PARTS =
+    '\\tempo 120 .\n' +
+    Array.from(
+        { length: 16 },
+        (_, i) =>
+            (i % 4 ? '' : `\\section "${['Intro', 'Verse 1', 'Chorus', 'Solo'][i / 4]}" `) +
+            ':4 0.6 0.6 0.6 0.6'
+    ).join(' | ')
 /** Bars 1 2 1 2 3: a repeat, then 3/4 in bar 3. */
 const REPEATS =
     '\\tempo 120 .\n\\ts 4 4\n\\ro :4 0.6 0.6 0.6 0.6 | \\rc 2 0.6 0.6 0.6 0.6 | \\ts 3 4 0.6 0.6 0.6'
@@ -833,6 +842,64 @@ describe('the loop range of a tab (#98)', () => {
         result.destroy()
     })
 
+    it("a part's name after a loop never sends alphaTab past the loop's end: the loop plays from its start, in every case", async () => {
+        // alphaTab 1.9.0 clamps a seek past a range's end but keeps the tick it was sent: its
+        // next Play then plays nothing and never loops back (a hang). Until slice 4's jump rule,
+        // a name after a loop plays the loop from its start; nothing is said, Loop stays on.
+        const page = await drawn(PARTS)
+        const { api, loop, click } = page
+        const names = () => [
+            ...page.h.querySelectorAll<HTMLButtonElement>('.mn-tab-part-names button')
+        ]
+        /** The ticks sent to alphaTab at or past the end of the loop (bar 5). */
+        const past = () =>
+            api.calls
+                .filter((call) => call.startsWith('tickPosition '))
+                .map((call) => Number(call.slice(13)))
+                .filter((at) => at >= 5 * BAR)
+        const state = (playing: boolean) => api.playerStateChanged.fire({ state: playing ? 1 : 0 })
+        // As the first Play: the loop on bar 5, then the Solo's name (bar 13).
+        click(5)
+        loop.click()
+        names()[3]!.click()
+        api.player = {}
+        api.playerReady.fire()
+        await tick()
+        await tick()
+        expect(api.calls).toContain('playPause')
+        expect(past()).toEqual([])
+        expect(api.calls.filter((call) => call.startsWith('tickPosition')).at(-1)).toBe(
+            `tickPosition ${4 * BAR}`
+        )
+        // The count-in ends, the music plays, then a pause: from a stop, the same.
+        state(true)
+        state(true)
+        state(false)
+        api.calls.length = 0
+        names()[3]!.click()
+        await tick()
+        expect(api.calls).toEqual([`tickPosition ${4 * BAR}`, 'playPause'])
+        // During a count-in (the name's own): at its end, the loop's start.
+        state(true)
+        api.calls.length = 0
+        names()[2]!.click()
+        state(true)
+        expect(api.calls).toEqual([`tickPosition ${4 * BAR}`])
+        // While it plays: there at once.
+        api.calls.length = 0
+        names()[3]!.click()
+        await tick()
+        expect(api.calls).toEqual([`tickPosition ${4 * BAR}`])
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
+        // Control: with a selection (Loop off) alphaTab has no range, the name goes there.
+        loop.click()
+        api.calls.length = 0
+        names()[3]!.click()
+        await tick()
+        expect(api.calls).toEqual([`tickPosition ${12 * BAR}`])
+        page.result.destroy()
+    })
+
     it('if wiring the range throws, nothing of it is left: no chip, no handles, alphaTab draws its own selection', async () => {
         let made = 0
         const { h, api, result, loop, beat, q } = await drawn(bars(64), (fake) => {
@@ -983,5 +1050,37 @@ describe('the alphaTab the loop range relies on (#98)', () => {
         )
         expect(source).toContain('value.isLooping = this._isLooping;')
         expect(source).not.toContain('value.playbackRange = this._playbackRange')
+    })
+
+    it('still clamps a seek past a range to its end but keeps the tick, and plays nothing from there (the hang `inRange` avoids)', () => {
+        // When this fails after an alphaTab update, measure again (the page in the notes of the
+        // fix): a seek past a loop's end while paused, then Play. If alphaTab loops back now,
+        // `inRange` can go.
+        const source = readFileSync(
+            new URL(
+                '../../node_modules/@coderline/alphatab/dist/alphaTab.core.mjs',
+                import.meta.url
+            ),
+            'utf8'
+        )
+        // The sequencer clamps the time to the range's end...
+        expect(source).toContain(
+            'else if (timePosition > this._mainState.playbackRangeEndTime) timePosition = this._mainState.playbackRangeEndTime;'
+        )
+        // ...while the player reports the time (and the tick) it was sent.
+        expect(source).toContain(
+            'this.sequencer.mainSeek(value);\n\t\tthis.updateTimePosition(value, true);'
+        )
+        // At the range's end with no voice sounding, Play sends empty buffers; no sample played,
+        // no check of the end, the only place where a loop goes back to its start.
+        expect(source).toContain(
+            'if (this.state === 1 && (!this.sequencer.isFinished || this.synthesizer.activeVoiceCount > 0)) {'
+        )
+        expect(source).toContain(
+            '_onSamplesPlayed(sampleCount) {\n\t\tif (sampleCount === 0) return;'
+        )
+        expect(source).toMatch(
+            /this\.updateTimePosition\(this\._timePosition \+ playedMillis, false\);\s*this\.checkForFinish\(\);/
+        )
     })
 })
