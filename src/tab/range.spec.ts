@@ -743,11 +743,12 @@ describe('the loop range of a tab (#98)', () => {
                     new PointerEvent(type, { bubbles: true, clientX: at, pointerId, pointerType })
                 )
         }
-        // On the start handle, left of the range (bar 4), 2 px of wobble: a click there, outside
-        // the loop: it goes off and says so, and the start goes there (7.4 s).
+        // A selection (Loop off): on the start handle, left of the range (bar 4), 2 px of
+        // wobble: a click there, and the start goes there (7.4 s).
+        loop.click()
         press(handles[0]!, 36, 37)
         expect(loop.getAttribute('aria-pressed')).toBe('false')
-        expect(said()).toBe('Loop off: bar 4 is outside bar 5')
+        expect(said()).toBe('')
         expect(q('.mn-tab-elapsed')!.textContent).toBe('0:07')
         expect(q('.mn-tab-chip')!.getAttribute('aria-label')).toBe('Selection: bar 5')
         // A finger wobbles more: 6 px is still a tap. Loop again, then a tap on the end handle
@@ -768,6 +769,67 @@ describe('the loop range of a tab (#98)', () => {
         press(handles[0]!, 42)
         expect(api.calls).toEqual([`tickPosition ${(42 / 640) * 64 * BAR}`])
         expect(loop.getAttribute('aria-pressed')).toBe('true')
+        result.destroy()
+    })
+
+    it('a tap on a handle while Loop is on goes to the nearest point inside the loop and keeps it; beyond the handles, the click rule', async () => {
+        const { api, result, loop, handles, click, play, said, q } = await drawn()
+        // Bar 5: 40 to 50 px of the lane (10 px a bar, 2 s each).
+        click(5)
+        loop.click()
+        const press = (el: HTMLElement, x: number, to = x, pointerType = 'mouse') => {
+            for (const [type, at] of [
+                ['pointerdown', x],
+                ['pointermove', to],
+                ['pointerup', to]
+            ] as const)
+                el.dispatchEvent(
+                    new PointerEvent(type, {
+                        bubbles: true,
+                        clientX: at,
+                        pointerId: 7,
+                        pointerType
+                    })
+                )
+        }
+        const chip = () => q('.mn-tab-chip')!.getAttribute('aria-label')
+        // Before the first Play. The outer part of the start handle (bar 4, 36 px), 1 px of
+        // wobble: the start of the loop (8 s), the loop stays, nothing said, nothing loads.
+        press(handles[0]!, 36, 37)
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
+        expect(said()).toBe('')
+        expect(q('.mn-tab-elapsed')!.textContent).toBe('0:08')
+        expect(chip()).toBe('Loop: bar 5')
+        // A finger's tap on the outer part of the end handle (bar 6, 54 px, 5 px of wobble): the
+        // last point inside the loop, its end (10 s).
+        press(handles[1]!, 52, 57, 'touch')
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
+        expect(said()).toBe('')
+        expect(q('.mn-tab-elapsed')!.textContent).toBe('0:10')
+        expect(api.calls).toEqual([])
+        // After the first Play: the same taps seek inside the loop; alphaTab keeps its range.
+        await play()
+        api.calls.length = 0
+        press(handles[0]!, 33, 34, 'touch')
+        press(handles[1]!, 55)
+        expect(api.calls).toEqual([`tickPosition ${4 * BAR}`, `tickPosition ${5 * BAR - 1}`])
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
+        expect(said()).toBe('')
+        // A tap inside the range on a handle's inner part: there.
+        api.calls.length = 0
+        press(handles[1]!, 48)
+        expect(api.calls).toEqual([`tickPosition ${(48 / 640) * 64 * BAR}`])
+        // Beyond the handles, the lane's click rule: outside, the loop goes off and it is said.
+        api.calls.length = 0
+        press(q('.mn-tab-lane')!, 65)
+        expect(loop.getAttribute('aria-pressed')).toBe('false')
+        expect(said()).toBe('Loop off: bar 7 is outside bar 5')
+        expect(chip()).toBe('Selection: bar 5')
+        // With a selection, a tap on a handle is a plain click at that point.
+        api.calls.length = 0
+        press(handles[0]!, 36)
+        expect(api.calls).toEqual([`tickPosition ${(36 / 640) * 64 * BAR}`])
+        expect(loop.getAttribute('aria-pressed')).toBe('false')
         result.destroy()
     })
 
