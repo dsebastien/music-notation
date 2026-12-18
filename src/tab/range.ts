@@ -119,7 +119,13 @@ export function loopRange(
     first: FirstPlay,
     bar: PositionBar,
     surface: HTMLElement,
-    playerBar: HTMLElement
+    player: {
+        bar: HTMLElement
+        /** Goes to a tick; during a count-in, at its end (#228). */
+        seekTo: (tick: number) => void
+        /** A count-in plays: a change of the range waits for its end (#228). */
+        held?: { now: () => boolean; after: (fn: () => void) => void }
+    }
 ): LoopRange {
     // The events may be missing from a stand-in or another alphaTab.
     const events = api as Partial<AT.AlphaTabApi>
@@ -138,13 +144,15 @@ export function loopRange(
     let moving: Range | null = null
     /** alphaTab's player is ready: it gets the range from now (fact 1: not before). */
     let given = false
+    /** A change made during a count-in, given to alphaTab at its end (#228). */
+    let late = false
     let pressed: AT.model.Beat | null = null
     let layer: HTMLElement | null = null
     /** Takes back what this listens to (alphaTab's events, the Loop button). */
     const offs: (() => void)[] = []
 
     // The bar's Loop (`playerBar`): its click sets alphaTab's `isLooping` first, then this hears it.
-    const loop = playerBar.querySelector<HTMLButtonElement>('.mn-tab-loop')!
+    const loop = player.bar.querySelector<HTMLButtonElement>('.mn-tab-loop')!
     const on = () => loop.getAttribute('aria-pressed') === 'true'
     const looping = () => on() && range !== null
     const within = (tick: number, r = range) => r !== null && tick >= r.start && tick < r.end
@@ -169,6 +177,8 @@ export function loopRange(
             if (r && !within(first.tick(), r)) first.markAt(r.start)
             return
         }
+        // alphaTab's setter seeks: during a count-in every note it skips sounds at once (#228).
+        if ((late = Boolean(player.held?.now()))) return
         try {
             const now = api.tickPosition
             api.playbackRange = r && { startTick: r.start, endTick: r.end }
@@ -357,13 +367,14 @@ export function loopRange(
                 off(beat.voice.bar.index + 1)
                 // alphaTab kept its seek in the loop (it clamps): now the beat clicked. The
                 // loop held while the press lasted, so a slow press never left it.
-                if (given) api.tickPosition = ticksOf(beat)[0]
+                if (given) player.seekTo(ticksOf(beat)[0])
             } else if (at !== ticksOf(beat)[0]) {
                 // In the second time through a repeat: there, not the first time.
-                if (given) api.tickPosition = at
+                if (given) player.seekTo(at)
                 else first.markAt(at)
             }
         })
+        player.held?.after(() => late && sync())
         hear(events.playerReady, () => {
             given = true
             sync()
