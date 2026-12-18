@@ -791,6 +791,30 @@ describe('the loop range of a tab (#98)', () => {
         result.destroy()
     })
 
+    it('a handle dragged away and back to where it was pressed is still a drag, not a tap', async () => {
+        const { h, result, loop, handles, q } = await drawn()
+        // The start on bar 5 by the position bar (8.2 s), Loop on it.
+        const lane = h.querySelector<HTMLElement>('.mn-tab-lane')!
+        for (const type of ['pointerdown', 'pointerup'])
+            lane.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: 41, pointerId: 1 }))
+        loop.click()
+        expect(q('.mn-tab-elapsed')!.textContent).toBe('0:08')
+        // The end handle pressed past the loop (52 px), dragged to 80 px, back to 52, released.
+        for (const [type, x] of [
+            ['pointerdown', 52],
+            ['pointermove', 80],
+            ['pointermove', 52],
+            ['pointerup', 52]
+        ] as const)
+            handles[1]!.dispatchEvent(
+                new PointerEvent(type, { bubbles: true, clientX: x, pointerId: 2 })
+            )
+        // A drag back to the bar line: the loop as it was, and no tap (it would move the start).
+        expect(q('.mn-tab-chip')!.getAttribute('aria-label')).toBe('Loop: bar 5')
+        expect(q('.mn-tab-elapsed')!.textContent).toBe('0:08')
+        result.destroy()
+    })
+
     it('a tap on a handle while Loop is on goes to the nearest point inside the loop and keeps it; beyond the handles, the click rule', async () => {
         const { api, result, loop, handles, click, play, said, q } = await drawn()
         // Bar 5: 40 to 50 px of the lane (10 px a bar, 2 s each).

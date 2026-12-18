@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import * as alphaTab from '@coderline/alphatab'
 import { translatorFor } from '../i18n/translate.js'
+import { volumeChanged } from '../playback/live-volume.js'
 import { listeners } from '../playback/listeners.fixture.js'
 import { songTimes } from './before-play.js'
 import { renderTab, type AlphaTabModule } from './index.js'
@@ -545,12 +546,20 @@ const fakeModule = () =>
 
 describe('the parts of a tab (#99)', () => {
     const assets = { scriptFile: null, font: 'data:font/woff2;base64,', soundFont: 'sonivox.sf3' }
-    async function drawn(source = FOUR, shape: (api: FakeApi) => void = () => {}) {
+    async function drawn(
+        source = FOUR,
+        shape: (api: FakeApi) => void = () => {},
+        volume?: () => number
+    ) {
         FakeApi.made = []
         FakeApi.shape = shape
         const h = document.createElement('div')
         document.body.appendChild(h)
-        const result = renderTab('tab', source, h, { alphaTab: fakeModule(), assets })
+        const result = renderTab('tab', source, h, {
+            alphaTab: fakeModule(),
+            assets,
+            ...(volume ? { volume } : {})
+        })
         const ready = await result.ready
         const api = FakeApi.made[0]!
         const names = () => [...h.querySelectorAll<HTMLButtonElement>('.mn-tab-part-names button')]
@@ -691,8 +700,8 @@ describe('the parts of a tab (#99)', () => {
     })
 
     /** The first Play done and paused: alphaTab's player runs, nothing plays. */
-    async function paused() {
-        const page = await drawn()
+    async function paused(volume?: () => number) {
+        const page = await drawn(FOUR, () => {}, volume)
         const playButton = page.h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!
         const stopButton = page.h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-tab-stop')!
         playButton.click()
@@ -887,6 +896,131 @@ describe('the parts of a tab (#99)', () => {
         // While the music plays, at once.
         button('.mn-tab-click').click()
         expect(set).toEqual([0, 1])
+        result.destroy()
+    })
+
+    it('a Stop in a count-in forgets a point chosen before it; a point after it, then Play, plays from the point', async () => {
+        const { api, names, track, key, playButton, stopButton, state, press, result } =
+            await paused()
+        await press(names()[1]!)
+        state(true)
+        // A point (the Chorus), then Stop: the stop goes where stops go, not to the point.
+        key(track!, 'PageDown')
+        await press(stopButton)
+        api.calls.length = 0
+        state(true)
+        state(false, true)
+        expect(api.calls).toEqual(['stop', 'volume 0.8'])
+        // Stop, then a point, then Play, all in one count-in: the music starts at the point.
+        await press(names()[1]!)
+        state(true)
+        await press(stopButton)
+        key(track!, 'PageDown')
+        await press(playButton)
+        api.calls.length = 0
+        state(true)
+        // From the Chorus shown, the next part: the Solo.
+        expect(api.calls).toEqual([`tickPosition ${12 * 3840}`])
+        result.destroy()
+    })
+
+    it('while a Pause of a count-in settles: Play twice or Play then Stop stays paused; a name there counts in from it', async () => {
+        const { api, names, playButton, stopButton, state, press, result } = await paused()
+        /** A name's count-in, paused in it, and its end: the pause settles. */
+        const settling = async (i = 1) => {
+            await press(names()[i]!)
+            state(true)
+            await press(playButton)
+            state(true)
+            api.calls.length = 0
+        }
+        const tick = () => new Promise((r) => setTimeout(r, 0))
+        await settling()
+        await press(playButton)
+        await press(playButton)
+        state(false)
+        await tick()
+        expect(api.calls).toEqual([`tickPosition ${4 * 3840}`, 'volume 0.8'])
+        await settling()
+        await press(playButton)
+        await press(stopButton)
+        state(false)
+        await tick()
+        expect(api.calls).toEqual([`tickPosition ${4 * 3840}`, 'volume 0.8'])
+        // A name while it settles: it pauses there, then plays it with a count-in (that
+        // count-in never ended).
+        await settling()
+        names()[3]!.click()
+        state(false)
+        await new Promise((r) => setTimeout(r, 0))
+        expect(api.calls).toEqual([
+            `tickPosition ${12 * 3840}`,
+            'volume 0.8',
+            'countIn 1',
+            'playPause',
+            'countIn 0'
+        ])
+        result.destroy()
+    })
+
+    it("a point while a count-in's Stop settles goes there at once: nothing waits after a stop", async () => {
+        const { api, names, track, key, stopButton, state, press, result } = await paused()
+        await press(names()[1]!)
+        state(true)
+        await press(stopButton)
+        state(true)
+        api.calls.length = 0
+        key(track!, 'PageDown')
+        expect(api.calls).toEqual([`tickPosition ${8 * 3840}`])
+        state(false, true)
+        expect(api.calls).toEqual([`tickPosition ${8 * 3840}`, 'volume 0.8'])
+        result.destroy()
+    })
+
+    it('an alphaTab with no second Playing state: the count-in ends when the music moves', async () => {
+        const { api, names, track, key, state, press, result } = await paused()
+        await press(names()[1]!)
+        state(true)
+        key(track!, 'PageDown')
+        api.calls.length = 0
+        api.playerPositionChanged.fire({
+            currentTime: 8010,
+            endTime: 32000,
+            currentTick: 4 * 3840 + 18,
+            isSeek: false
+        })
+        expect(api.calls).toEqual([`tickPosition ${8 * 3840}`])
+        result.destroy()
+    })
+
+    it('Play while it plays with the Count-in switch on pauses: no count-in is waited for, a point then goes there at once', async () => {
+        const { h, api, track, key, playButton, state, press, result } = await paused()
+        h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        await press(playButton)
+        state(true)
+        state(true) // Its count-in ended: the music plays.
+        await press(playButton)
+        state(false)
+        api.calls.length = 0
+        key(track!, 'PageDown')
+        expect(api.calls).toEqual([`tickPosition ${4 * 3840}`])
+        expect(playButton.getAttribute('aria-label')).toBe('Play')
+        result.destroy()
+    })
+
+    it("the app's volume changed during a count-in's silent rest waits for its end", async () => {
+        let level = 0.5
+        const { api, names, playButton, state, press, result } = await paused(() => level)
+        await press(names()[1]!)
+        state(true)
+        api.calls.length = 0
+        await press(playButton)
+        level = 0.3
+        volumeChanged()
+        expect(api.calls).toEqual(['volume 0'])
+        state(true)
+        state(false)
+        expect(api.calls).toEqual(['volume 0', 'pause', `tickPosition ${4 * 3840}`, 'volume 0.3'])
         result.destroy()
     })
 
