@@ -110,6 +110,7 @@ export const frPlay = {
     'tab.parts.from': '{name}, à partir de la mesure {n}',
     'tab.parts.gap':
         'Les parties ne couvrent pas le morceau : « {name} » commence à la mesure {n}. Ajoutez un \\section à la mesure 1.',
+    'tab.parts.loop': 'Boucler {name}',
 
     // tab/range.ts: la plage de boucle (#98)
     'tab.range.bars': 'Mes. {from}-{to}',

@@ -834,6 +834,28 @@
     border-radius: 4px;
 }
 
+/* A part's loop icon (slice 4), after its name; pressed while its part loops. In a name's item too
+   narrow for both, the icon gives way: the name keeps its click. */
+.mn-tab-position button.mn-tab-part-loop {
+    all: unset;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    border-radius: 4px;
+}
+
+.mn-tab-position .mn-tab-part-item {
+    container-type: inline-size;
+}
+
+@container (max-width: 39px) {
+    .mn-tab-position button.mn-tab-part-loop {
+        display: none;
+    }
+}
+
 /* The hand (#81), under .mn-block, after the resets above. */
 .mn-block .mn-tab-position button {
     cursor: pointer;
@@ -852,6 +874,12 @@
 .mn-tab-position button[aria-current='true'] {
     font-weight: 600;
     background: color-mix(in srgb, var(--mn-play-fill) 16%, transparent);
+}
+
+/* Pressed as the bar's buttons are (#184): tinted and ringed, never filled. */
+.mn-tab-position button.mn-tab-part-loop.mn-on {
+    background: color-mix(in srgb, var(--mn-play-fill) 16%, transparent);
+    box-shadow: inset 0 0 0 2px var(--mn-play-fill);
 }
 
 .mn-tab-position button:focus-visible {
@@ -931,6 +959,16 @@
         line-height: 44px;
     }
 
+    .mn-tab-position button.mn-tab-part-loop {
+        width: 44px;
+    }
+
+    @container (max-width: 59px) {
+        .mn-tab-position button.mn-tab-part-loop {
+            display: none;
+        }
+    }
+
     @container mn-tab (max-width: 520px) {
         .mn-tab-position .mn-tab-part-names {
             display: none;
@@ -954,6 +992,10 @@
 
     .mn-tab-position button[aria-current='true'] {
         outline: 2px solid Highlight;
+    }
+
+    .mn-tab-position button.mn-tab-part-loop.mn-on {
+        border: 2px solid Highlight;
     }
 }
 

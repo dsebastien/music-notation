@@ -1458,6 +1458,8 @@ export function renderTab(
                             played.time.to((...at) => made.show(...at))
                             try {
                                 ranged = loopRange(current, tr, first, made, surface, played)
+                                // A part's loop icon (slice 4).
+                                partsOf?.loops(ranged)
                             } catch {
                                 // Another alphaTab: Loop loops the whole song, as before.
                             }

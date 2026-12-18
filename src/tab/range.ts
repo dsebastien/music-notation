@@ -105,6 +105,8 @@ export interface LoopRange {
      * pressed, once its player runs.
      */
     set(range: Range | null, loop?: boolean): void
+    /** Calls `fn` after each change of the range or of Loop (a part's loop icon, slice 4). */
+    listen(fn: () => void): void
     destroy(): void
 }
 
@@ -151,6 +153,8 @@ export function loopRange(
     let layer: HTMLElement | null = null
     /** Takes back what this listens to (alphaTab's events, the Loop button). */
     const offs: (() => void)[] = []
+    /** Told after each change (`listen`). */
+    const heard: (() => void)[] = []
 
     // The bar's Loop (`playerBar`): its click sets alphaTab's `isLooping` first, then this hears it.
     const loop = player.bar.querySelector<HTMLButtonElement>('.mn-tab-loop')!
@@ -237,6 +241,7 @@ export function loopRange(
         const selection = !on()
         bar.range.hidden = chip.hidden = !r
         for (const el of [bar.range, chip]) el.classList.toggle('mn-tab-selection', selection)
+        for (const fn of heard) fn()
         draw()
         if (!r) return
         const left = bar.at(r.start) * 100
@@ -445,6 +450,7 @@ export function loopRange(
         range: () => range,
         looping,
         set,
+        listen: (fn) => void heard.push(fn),
         destroy() {
             for (const off of offs) off()
             moving = null
