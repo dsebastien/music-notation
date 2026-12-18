@@ -735,11 +735,13 @@ describe("a part's loop icon (#99, #98, slice 4)", () => {
         )
     })
 
-    it("gives way in a name's item too narrow for both: the name keeps its click", () => {
+    it("gives way in a name's item too narrow for both: the name keeps its click; a focused icon stays until the focus leaves", () => {
         expect(valueOf('.mn-tab-position .mn-tab-part-item', 'container-type')).toBe('inline-size')
-        expect(valueOf(LOOP, 'display', '@container (max-width: 39px)')).toBe('none')
+        // Never hidden under the focus: a hidden focused button loses the focus with no event.
+        const SHOWN = `${LOOP}:not(:focus)`
+        expect(valueOf(SHOWN, 'display', '@container (max-width: 39px)')).toBe('none')
         expect(
-            valueOf(LOOP, 'display', '@media (pointer: coarse) @container (max-width: 59px)')
+            valueOf(SHOWN, 'display', '@media (pointer: coarse) @container (max-width: 59px)')
         ).toBe('none')
     })
 })

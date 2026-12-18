@@ -508,6 +508,47 @@ describe("a part's loop (#99, #98, slice 4)", () => {
         page.parts!.destroy()
     })
 
+    it("the toolbar's arrows skip a hidden icon (a part too narrow for it), and its tab stop is never left on an icon once the focus leaves", () => {
+        const page = made()
+        page.parts!.loops(standInRange().loop)
+        const strip = icons(page)
+        const names = page.names()
+        // An icon hidden by its item's container query has no box.
+        const hide = (b: HTMLButtonElement) => (b.getClientRects = () => [] as never)
+        hide(strip[1]!)
+        hide(strip[3]!)
+        const key = (name: string) =>
+            (document.activeElement as HTMLElement).dispatchEvent(
+                new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
+            )
+        const at = () => [...names, ...strip].indexOf(document.activeElement as HTMLButtonElement)
+        const stops = () => [...names, ...strip].filter((b) => b.tabIndex === 0)
+        names[1]!.focus()
+        key('ArrowRight')
+        // From the Verse's name to the Chorus's: its own icon is hidden.
+        expect(at()).toBe(2)
+        expect(stops()).toEqual([names[2]!])
+        key('ArrowLeft')
+        expect(at()).toBe(1)
+        // End: the last button shown, the Solo's name (its icon hidden too).
+        key('End')
+        expect(at()).toBe(3)
+        key('ArrowRight')
+        expect(at()).toBe(3)
+        // On a shown icon, then the focus leaves the toolbar: the tab stop goes to its name, which
+        // never hides (an icon may hide while the focus is away: a narrower block).
+        key('Home')
+        key('ArrowRight')
+        expect(document.activeElement === strip[0]).toBe(true)
+        expect(stops()).toEqual([strip[0]!])
+        const outside = document.createElement('button')
+        document.body.appendChild(outside)
+        outside.focus()
+        expect(stops()).toEqual([names[0]!])
+        outside.remove()
+        page.parts!.destroy()
+    })
+
     it('a name: the jump rule first (the position bar hears the point, a loop it is outside of goes off), then Play', () => {
         const page = made()
         const order: string[] = []
