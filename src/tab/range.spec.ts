@@ -879,82 +879,236 @@ describe('the loop range of a tab (#98)', () => {
         result.destroy()
     })
 
-    it("a part's name after a loop never sends alphaTab past the loop's end: the loop plays from its start, in every case", async () => {
-        // alphaTab 1.9.0 clamps a seek past a range's end but keeps the tick it was sent: its
-        // next Play then plays nothing and never loops back (a hang). Until slice 4's jump rule,
-        // a name after a loop plays the loop from its start; nothing is said, Loop stays on.
+    /** The four parts of PARTS, their names and their loop icons; alphaTab's states. */
+    async function parted() {
         const page = await drawn(PARTS)
-        const { api, loop, click } = page
-        const names = () => [
-            ...page.h.querySelectorAll<HTMLButtonElement>('.mn-tab-part-names button')
+        const { api } = page
+        const all = (cls: string) => [
+            ...page.h.querySelectorAll<HTMLButtonElement>(`.mn-tab-part-names ${cls}`)
         ]
-        /** The ticks sent to alphaTab at or past the end of the loop (bar 5). */
-        const past = () =>
-            api.calls
-                .filter((call) => call.startsWith('tickPosition '))
-                .map((call) => Number(call.slice(13)))
-                .filter((at) => at >= 5 * BAR)
+        const names = () => all('.mn-tab-part-name')
+        const icons = () => all('.mn-tab-part-loop')
         const state = (playing: boolean) => api.playerStateChanged.fire({ state: playing ? 1 : 0 })
-        // As the first Play: the loop on bar 5, then the Solo's name (bar 13).
-        click(5)
-        loop.click()
+        /** What reached alphaTab's range and position, in order. */
+        const moves = () =>
+            api.calls.filter((c) => c.startsWith('range') || c.startsWith('tickPosition'))
+        return { ...page, names, icons, state, moves }
+    }
+
+    it("a part's loop icon loops it in one click, the same again turns it off (a selection stays), another part moves it; before the first Play nothing loads", async () => {
+        const { api, h, result, loop, chip, icons, play } = await parted()
+        const pressed = () => icons().map((b) => b.getAttribute('aria-pressed'))
+        icons()[2]!.click()
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
+        expect(chip!.textContent).toBe('Bars 9-12×')
+        expect(chip!.getAttribute('aria-label')).toBe('Loop: bars 9 to 12')
+        expect(pressed()).toEqual(['false', 'false', 'true', 'false'])
+        expect(h.querySelectorAll('.mn-tab-spans > div')).toHaveLength(1)
+        // The same part again: Loop off, the range kept as a selection (decision 10).
+        icons()[2]!.click()
+        expect(loop.getAttribute('aria-pressed')).toBe('false')
+        expect(chip!.getAttribute('aria-label')).toBe('Selection: bars 9 to 12')
+        expect(pressed()).toEqual(['false', 'false', 'false', 'false'])
+        // Again, then another part: one loop at a time.
+        icons()[2]!.click()
+        icons()[1]!.click()
+        expect(chip!.getAttribute('aria-label')).toBe('Loop: bars 5 to 8')
+        expect(pressed()).toEqual(['false', 'true', 'false', 'false'])
+        // The list's icons say the same.
+        expect(
+            [...h.querySelectorAll('.mn-tab-parts-list .mn-tab-part-loop')].map((b) =>
+                b.getAttribute('aria-pressed')
+            )
+        ).toEqual(['false', 'true', 'false', 'false'])
+        // The loop's end handle moved a bar: no part loops now.
+        key(handles()[1]!, 'ArrowRight')
+        expect(pressed()).toEqual(['false', 'false', 'false', 'false'])
+        key(handles()[1]!, 'ArrowLeft')
+        expect(pressed()).toEqual(['false', 'true', 'false', 'false'])
+        // Hard rule 1: an icon is no Play; the player stays off, nothing sent, no soundfont.
+        expect(api.settings.player['playerMode']).toBe(0)
+        expect(api.calls).toEqual([])
+        // Play: alphaTab gets the part's loop once its player runs, and starts in it.
+        await play()
+        expect(api.calls).toContain(`range ${4 * BAR}-${8 * BAR}`)
+        expect(api.calls).toContain(`tickPosition ${4 * BAR}`)
+        result.destroy()
+
+        function handles() {
+            return [...h.querySelectorAll<HTMLElement>('.mn-tab-handle')]
+        }
+        function key(el: HTMLElement, name: string) {
+            el.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
+        }
+    })
+
+    it("a part's loop icon after the first Play: the music inside the part goes on, outside it goes to the part's start", async () => {
+        const { api, result, icons, play, state, moves } = await parted()
+        await play()
+        state(true)
+        api.at = 5 * BAR + 100
+        api.calls.length = 0
+        icons()[1]!.click()
+        // alphaTab's setter seeks to the range's start; the library sends the music back.
+        expect(moves()).toEqual([
+            `range ${4 * BAR}-${8 * BAR}`,
+            `tickPosition ${4 * BAR}`,
+            `tickPosition ${5 * BAR + 100}`
+        ])
+        api.calls.length = 0
+        icons()[3]!.click()
+        expect(moves()).toEqual([`range ${12 * BAR}-${16 * BAR}`, `tickPosition ${12 * BAR}`])
+        // The same part again: alphaTab's range goes, the music plays on past it.
+        api.calls.length = 0
+        icons()[3]!.click()
+        expect(moves()).toEqual(['range null'])
+        result.destroy()
+    })
+
+    it('the jump rule: with a loop on, a name inside it keeps it; a name outside switches it off, says so and plays that part (the first Play, from a stop, while playing)', async () => {
+        const { api, h, result, loop, names, icons, state, said, moves } = await parted()
+        // As the first Play: a loop on the Verse, then the Solo's name.
+        icons()[1]!.click()
         names()[3]!.click()
+        expect(said()).toBe('Loop off: bar 13 is outside bars 5 to 8')
+        expect(loop.getAttribute('aria-pressed')).toBe('false')
+        expect(h.querySelector('.mn-tab-chip')!.getAttribute('aria-label')).toBe(
+            'Selection: bars 5 to 8'
+        )
         api.player = {}
         api.playerReady.fire()
         await tick()
         await tick()
-        expect(api.calls).toContain('playPause')
-        expect(past()).toEqual([])
-        expect(api.calls.filter((call) => call.startsWith('tickPosition')).at(-1)).toBe(
-            `tickPosition ${4 * BAR}`
-        )
-        // The count-in ends, the music plays, then a pause: from a stop, the same.
+        // alphaTab never gets the loop; the hand-over starts at the Solo.
+        expect(api.calls.some((c) => c.startsWith(`range ${4 * BAR}`))).toBe(false)
+        expect(moves().at(-1)).toBe(`tickPosition ${12 * BAR}`)
+        expect(api.calls.at(-1)).toBe('playPause')
         state(true)
         state(true)
         state(false)
+        // From a stop: the loop off first, then the part, with its count-in.
+        icons()[1]!.click()
         api.calls.length = 0
+        h.querySelector('.mn-tab-position [role="status"]')!.textContent = ''
+        names()[0]!.click()
+        await tick()
+        expect(said()).toBe('Loop off: bar 1 is outside bars 5 to 8')
+        expect(moves()).toEqual(['range null', 'tickPosition 0'])
+        expect(api.calls.at(-1)).toBe('playPause')
+        // While it plays: a name inside the loop keeps it, and nothing is said.
+        state(true)
+        state(true)
+        icons()[1]!.click()
+        api.calls.length = 0
+        h.querySelector('.mn-tab-position [role="status"]')!.textContent = ''
+        names()[1]!.click()
+        await tick()
+        expect(moves()).toEqual([`tickPosition ${4 * BAR}`])
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
+        expect(said()).toBe('')
+        // While it plays, a name after the loop: off, said, and there at once.
+        api.calls.length = 0
+        names()[2]!.click()
+        await tick()
+        expect(said()).toBe('Loop off: bar 9 is outside bars 5 to 8')
+        expect(moves()).toEqual(['range null', `tickPosition ${8 * BAR}`])
+        expect(api.calls).not.toContain('playPause')
+        // Control: with a selection (Loop off) nothing is said, the name goes there.
+        api.calls.length = 0
+        h.querySelector('.mn-tab-position [role="status"]')!.textContent = ''
         names()[3]!.click()
         await tick()
-        expect(api.calls).toEqual([`tickPosition ${4 * BAR}`, 'playPause'])
-        // During a count-in (the name's own): at its end, the loop's start.
+        expect(moves()).toEqual([`tickPosition ${12 * BAR}`])
+        expect(said()).toBe('')
+        result.destroy()
+    })
+
+    it("the jump rule during a count-in (a name's, and the Count-in switch's): said at once, the loop off at its end, before the music goes to the part", async () => {
+        const { api, h, result, loop, names, icons, play, state, said, moves } = await parted()
+        await play()
+        state(true)
+        state(false)
+        // A name's count-in, inside a loop on the Verse: the loop stays.
+        icons()[1]!.click()
+        names()[1]!.click()
+        await tick()
+        state(true)
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
+        api.calls.length = 0
+        // The Solo's name in it: said now; nothing reaches alphaTab until its end.
+        names()[3]!.click()
+        expect(said()).toBe('Loop off: bar 13 is outside bars 5 to 8')
+        expect(loop.getAttribute('aria-pressed')).toBe('false')
+        expect(moves()).toEqual([])
+        state(true)
+        expect(moves()).toEqual(['range null', `tickPosition ${12 * BAR}`])
+        // The Count-in switch on, Play inside the loop, then the Chorus's name in its count-in.
+        state(false)
+        h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        icons()[1]!.click()
+        api.at = 4 * BAR
+        h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
+        await tick()
         state(true)
         api.calls.length = 0
         names()[2]!.click()
+        expect(said()).toBe('Loop off: bar 9 is outside bars 5 to 8')
+        expect(moves()).toEqual([])
         state(true)
-        expect(api.calls).toEqual([`tickPosition ${4 * BAR}`])
-        // While it plays: there at once.
-        api.calls.length = 0
-        names()[3]!.click()
-        await tick()
-        expect(api.calls).toEqual([`tickPosition ${4 * BAR}`])
-        expect(loop.getAttribute('aria-pressed')).toBe('true')
-        // Control: with a selection (Loop off) alphaTab has no range, the name goes there.
-        loop.click()
-        api.calls.length = 0
-        names()[3]!.click()
-        await tick()
-        expect(api.calls).toEqual([`tickPosition ${12 * BAR}`])
-        page.result.destroy()
+        expect(moves()).toEqual(['range null', `tickPosition ${8 * BAR}`])
+        result.destroy()
     })
 
-    it("a part's name at the very end of a loop (its end is excluded) goes to the loop's start too", async () => {
-        const page = await drawn(PARTS)
-        const { api, h, loop } = page
-        // A loop on bar 4, [3 bars, 4 bars): the Verse starts at its end.
-        const lane = h.querySelector<HTMLElement>('.mn-tab-lane')!
-        for (const type of ['pointerdown', 'pointerup'])
-            lane.dispatchEvent(
-                new PointerEvent(type, { bubbles: true, clientX: 125, pointerId: 1 })
-            )
-        loop.click()
-        expect(h.querySelector('.mn-tab-chip')!.getAttribute('aria-label')).toBe('Loop: bar 4')
-        await page.play()
-        api.playerStateChanged.fire({ state: 1 })
-        api.calls.length = 0
-        h.querySelectorAll<HTMLButtonElement>('.mn-tab-part-names button')[1]!.click()
+    it("a part's loop icon during a count-in: drawn at once, given to alphaTab at its end", async () => {
+        const { api, h, result, loop, names, icons, play, state, moves } = await parted()
+        await play()
+        state(true)
+        state(false)
+        names()[0]!.click()
         await tick()
-        expect(api.calls).toEqual([`tickPosition ${3 * BAR}`])
-        page.result.destroy()
+        state(true)
+        api.calls.length = 0
+        icons()[2]!.click()
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
+        expect(h.querySelector('.mn-tab-chip')!.getAttribute('aria-label')).toBe(
+            'Loop: bars 9 to 12'
+        )
+        expect(moves()).toEqual([])
+        state(true)
+        // The count-in started at the Intro, outside the new loop: the music starts at the loop.
+        expect(moves()).toEqual([`range ${8 * BAR}-${12 * BAR}`, `tickPosition ${8 * BAR}`])
+        result.destroy()
+    })
+
+    it("a name inside a loop that waits in a count-in, then the loop's end moved before it: alphaTab never gets a tick past the end (`inRange`)", async () => {
+        const { api, h, result, loop, names, icons, play, state, moves } = await parted()
+        await play()
+        state(true)
+        state(false)
+        // A loop on bars 9 to 16 (the Chorus, its end four bars on).
+        icons()[2]!.click()
+        const end = h.querySelectorAll<HTMLElement>('.mn-tab-handle')[1]!
+        const key = (name: string) =>
+            end.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
+        for (let i = 0; i < 4; i++) key('ArrowRight')
+        // The Count-in switch on, Play in the loop; the Solo's name, inside it, waits for the end.
+        h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        api.at = 8 * BAR
+        h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
+        await tick()
+        state(true)
+        names()[3]!.click()
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
+        // In it, the end back to bar 12: the Solo is past it.
+        for (let i = 0; i < 4; i++) key('ArrowLeft')
+        api.calls.length = 0
+        state(true)
+        expect(moves()).toEqual([
+            `range ${8 * BAR}-${12 * BAR}`,
+            `tickPosition ${8 * BAR}`,
+            `tickPosition ${8 * BAR}`
+        ])
+        result.destroy()
     })
 
     it('during a count-in, a change of the range waits for its end, with the Count-in switch on (#228)', async () => {
@@ -1023,7 +1177,7 @@ describe('the loop range of a tab (#98)', () => {
         const page = await drawn(PARTS)
         const { api, loop, click, beat, said } = page
         const names = () => [
-            ...page.h.querySelectorAll<HTMLButtonElement>('.mn-tab-part-names button')
+            ...page.h.querySelectorAll<HTMLButtonElement>('.mn-tab-part-names .mn-tab-part-name')
         ]
         const state = (playing: boolean) => api.playerStateChanged.fire({ state: playing ? 1 : 0 })
         await page.play()
@@ -1099,6 +1253,27 @@ describe('the loop range of a tab (#98)', () => {
         loop.click()
         expect(loop.getAttribute('aria-pressed')).toBe('true')
         expect(api.calls).toEqual([])
+        result.destroy()
+    })
+
+    it('with no loop range (its wiring throws), the parts have no loop icon and a name plays as before (slice 4)', async () => {
+        let made = 0
+        const { h, api, result, loop } = await drawn(PARTS, (fake) => {
+            const real = fake.beatMouseUp.on
+            fake.beatMouseUp.on = (fn) => {
+                if (++made === 3) throw new TypeError('not a function')
+                return real(fn)
+            }
+        })
+        const names = [...h.querySelectorAll<HTMLButtonElement>('.mn-tab-part-name')]
+        expect(names.length).toBeGreaterThan(0)
+        expect(h.querySelectorAll('.mn-tab-part-loop')).toHaveLength(0)
+        loop.click()
+        names[3]!.click()
+        // A Play: the player starts at the Solo, Loop stays as it was, nothing said.
+        expect(api.settings.player['playerMode']).toBe(2)
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
+        expect(h.querySelector('.mn-tab-position [role="status"]')!.textContent).toBe('')
         result.destroy()
     })
 

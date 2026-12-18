@@ -7,6 +7,7 @@ import { listeners } from '../playback/listeners.fixture.js'
 import { songTimes } from './before-play.js'
 import { renderTab, type AlphaTabModule } from './index.js'
 import { playedBars, positionBar, type PlayedBar } from './position-bar.js'
+import type { LoopRange, Range } from './range.js'
 import { partAt, partName, songParts, tabParts, type Part } from './sections.js'
 
 /** alphaTab's own score, MIDI and tick lookup of an alphaTex: what its API makes. */
@@ -134,7 +135,9 @@ function made(tex = FOUR, language: 'en' | 'fr' = 'en', doc: Document = document
     const plays: number[] = []
     const parts = tabParts(doc, tr, bar, score, (tick) => plays.push(tick))
     doc.body.appendChild(bar.el)
-    const names = () => [...bar.el.querySelectorAll<HTMLButtonElement>('.mn-tab-part-names button')]
+    const names = () => [
+        ...bar.el.querySelectorAll<HTMLButtonElement>('.mn-tab-part-names .mn-tab-part-name')
+    ]
     return { bar, parts, plays, names, score }
 }
 
@@ -363,6 +366,166 @@ describe('the parts on the position bar (#99)', () => {
     })
 })
 
+/** A loop range stand-in (`LoopRange`): one range, Loop pressed or not, what was set, who listens. */
+function standInRange() {
+    let range: Range | null = null
+    let on = false
+    const heard: (() => void)[] = []
+    const sets: [Range | null, boolean | undefined][] = []
+    const loop: LoopRange = {
+        range: () => range,
+        looping: () => on && range !== null,
+        set(next, pressed) {
+            sets.push([next, pressed])
+            range = next
+            on = next ? (pressed ?? on) : false
+            for (const fn of heard) fn()
+        },
+        listen: (fn) => void heard.push(fn),
+        destroy() {}
+    }
+    return { loop, sets }
+}
+
+describe("a part's loop (#99, #98, slice 4)", () => {
+    const icons = (m: ReturnType<typeof made>, where = '.mn-tab-part-names') => [
+        ...m.bar.el.querySelectorAll<HTMLButtonElement>(`${where} .mn-tab-part-loop`)
+    ]
+    const pressed = (list: HTMLButtonElement[]) => list.map((b) => b.getAttribute('aria-pressed'))
+
+    it('puts a loop icon after each name, in the strip and in the list, named for its part; the strip keeps one tab stop', () => {
+        const page = made()
+        page.parts!.loops(standInRange().loop)
+        const strip = icons(page)
+        expect(strip.map((b) => b.getAttribute('aria-label'))).toEqual([
+            'Loop Intro',
+            'Loop Verse 1',
+            'Loop [C] Chorus',
+            'Loop Solo'
+        ])
+        expect(strip.map((b): string | null => b.title)).toEqual(
+            strip.map((b) => b.getAttribute('aria-label'))
+        )
+        // After its name, in the name's item: as wide as the part's segment.
+        for (const [i, b] of strip.entries()) {
+            expect(b.previousElementSibling === page.names()[i]).toBe(true)
+            expect(b.parentElement!.classList.contains('mn-tab-part-item')).toBe(true)
+            expect(b.tabIndex).toBe(-1)
+        }
+        expect(pressed(strip)).toEqual(['false', 'false', 'false', 'false'])
+        // An icon, drawn as Loop's.
+        expect(strip[0]!.querySelector('svg.mn-play-icon-loop')).not.toBeNull()
+        const list = icons(page, '.mn-tab-parts-list')
+        expect(list.map((b) => b.getAttribute('aria-label'))).toEqual(
+            strip.map((b) => b.getAttribute('aria-label'))
+        )
+        for (const b of list) {
+            expect(b.parentElement!.classList.contains('mn-tab-parts-row')).toBe(true)
+            expect(b.previousElementSibling!.classList.contains('mn-tab-part-name')).toBe(true)
+        }
+        page.parts!.destroy()
+        const fr = made(FOUR, 'fr')
+        fr.parts!.loops(standInRange().loop)
+        expect(icons(fr)[1]!.getAttribute('aria-label')).toBe('Boucler Verse 1')
+        fr.parts!.destroy()
+    })
+
+    it('loops its part in one click; the same again turns the loop off (a selection stays); another part moves the loop: one at a time', () => {
+        const page = made()
+        const { loop, sets } = standInRange()
+        page.parts!.loops(loop)
+        const strip = icons(page)
+        const list = icons(page, '.mn-tab-parts-list')
+        const verse = { start: 4 * 3840, end: 8 * 3840 }
+        strip[1]!.click()
+        expect(sets).toEqual([[verse, true]])
+        expect(pressed(strip)).toEqual(['false', 'true', 'false', 'false'])
+        expect(pressed(list)).toEqual(['false', 'true', 'false', 'false'])
+        expect(strip[1]!.classList.contains('mn-on')).toBe(true)
+        // The same part again: Loop released, the range kept (decision 10).
+        strip[1]!.click()
+        expect(sets.at(-1)).toEqual([verse, false])
+        expect(loop.range()).toEqual(verse)
+        expect(pressed(strip)).toEqual(['false', 'false', 'false', 'false'])
+        // Again: it loops; from the list too.
+        list[1]!.click()
+        expect(sets.at(-1)).toEqual([verse, true])
+        expect(pressed(list)).toEqual(['false', 'true', 'false', 'false'])
+        // Another part: its loop replaces this one.
+        strip[3]!.click()
+        expect(sets.at(-1)).toEqual([{ start: 12 * 3840, end: 16 * 3840 }, true])
+        expect(pressed(strip)).toEqual(['false', 'false', 'false', 'true'])
+        // A loop that is no part (a handle moved, the clear button): no icon pressed.
+        loop.set({ start: 12 * 3840, end: 15 * 3840 })
+        expect(pressed(strip)).toEqual(['false', 'false', 'false', 'false'])
+        loop.set({ start: 12 * 3840, end: 16 * 3840 })
+        expect(pressed(strip)).toEqual(['false', 'false', 'false', 'true'])
+        loop.set(null)
+        expect(pressed(list)).toEqual(['false', 'false', 'false', 'false'])
+        // The icon never plays: a name is the only Play.
+        expect(page.plays).toEqual([])
+        page.parts!.destroy()
+    })
+
+    it('a part played twice: each pass has its own icon and loops its own pass', () => {
+        const page = made(
+            song('\\section "Intro"', '\\ro \\section "Verse"', '\\rc 2', '\\section "End"')
+        )
+        const { loop, sets } = standInRange()
+        page.parts!.loops(loop)
+        const strip = icons(page)
+        expect(strip.map((b) => b.getAttribute('aria-label'))).toEqual([
+            'Loop Intro',
+            'Loop Verse (1)',
+            'Loop Verse (2)',
+            'Loop End'
+        ])
+        strip[1]!.click()
+        expect(sets.at(-1)).toEqual([{ start: 3840, end: 3 * 3840 }, true])
+        strip[2]!.click()
+        expect(sets.at(-1)).toEqual([{ start: 3 * 3840, end: 5 * 3840 }, true])
+        expect(pressed(strip)).toEqual(['false', 'false', 'true', 'false'])
+        expect(pressed(icons(page, '.mn-tab-parts-list'))).toEqual([
+            'false',
+            'false',
+            'true',
+            'false'
+        ])
+        page.parts!.destroy()
+    })
+
+    it("the toolbar's arrows go over the icons too: one tab stop for names and icons", () => {
+        const page = made()
+        page.parts!.loops(standInRange().loop)
+        const strip = icons(page)
+        page.names()[0]!.focus()
+        page.names()[0]!.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })
+        )
+        expect(document.activeElement === strip[0]).toBe(true)
+        expect(strip[0]!.tabIndex).toBe(0)
+        expect(page.names()[0]!.tabIndex).toBe(-1)
+        page.parts!.destroy()
+    })
+
+    it('a name: the jump rule first (the position bar hears the point, a loop it is outside of goes off), then Play', () => {
+        const page = made()
+        const order: string[] = []
+        page.bar.seeking = (tick) => void order.push(`seeking ${tick}`)
+        const plays = page.plays
+        plays.push = (...ticks: number[]) => {
+            for (const tick of ticks) order.push(`play ${tick}`)
+            return Array.prototype.push.apply(plays, ticks)
+        }
+        page.names()[2]!.click()
+        expect(order).toEqual([`seeking ${8 * 3840}`, `play ${8 * 3840}`])
+        order.length = 0
+        page.bar.el.querySelectorAll<HTMLButtonElement>('.mn-tab-parts-list button')[1]!.click()
+        expect(order).toEqual([`seeking ${4 * 3840}`, `play ${4 * 3840}`])
+        page.parts!.destroy()
+    })
+})
+
 describe('the list of parts on a phone (#99)', () => {
     it('opens from the Parts button, the focus on its first row, and closes with Escape back to the button', () => {
         const { bar, parts } = made()
@@ -562,7 +725,9 @@ describe('the parts of a tab (#99)', () => {
         })
         const ready = await result.ready
         const api = FakeApi.made[0]!
-        const names = () => [...h.querySelectorAll<HTMLButtonElement>('.mn-tab-part-names button')]
+        const names = () => [
+            ...h.querySelectorAll<HTMLButtonElement>('.mn-tab-part-names .mn-tab-part-name')
+        ]
         const track = h.querySelector<HTMLElement>('.mn-tab-position [role="slider"]')
         const key = (el: HTMLElement, k: string) =>
             el.dispatchEvent(

@@ -705,6 +705,45 @@ describe('the parts and the loop range on one position bar (#99, #98)', () => {
     })
 })
 
+describe("a part's loop icon (#99, #98, slice 4)", () => {
+    const LOOP = '.mn-tab-position button.mn-tab-part-loop'
+    const indexOf = (selector: string) =>
+        rulesOf(STYLES).findIndex(
+            (rule) => rule.media === null && rule.selectors.includes(selector)
+        )
+
+    it("is reset as the row's buttons, before their hover, hand and focus: 24 px with a mouse, 44 px with touch", () => {
+        expect(valueOf(LOOP, 'all')).toBe('unset')
+        const reset = indexOf(LOOP)
+        expect(reset).toBeGreaterThanOrEqual(0)
+        expect(indexOf('.mn-tab-position button:hover')).toBeGreaterThan(reset)
+        expect(indexOf('.mn-block .mn-tab-position button')).toBeGreaterThan(reset)
+        expect(indexOf('.mn-tab-position button:focus-visible')).toBeGreaterThan(reset)
+        expect(valueOf(LOOP, 'width')).toBe('24px')
+        expect(valueOf(LOOP, 'width', 'pointer: coarse')).toBe('44px')
+        // It never shrinks: the name gives way first.
+        expect(valueOf(LOOP, 'flex')).toBe('none')
+    })
+
+    it("is pressed as the bar's buttons are (#184): tinted and ringed, a border in forced colors", () => {
+        expect(valueOf(`${LOOP}.mn-on`, 'box-shadow')).toBe('inset 0 0 0 2px var(--mn-play-fill)')
+        expect(valueOf(`${LOOP}.mn-on`, 'background')).toBe(
+            valueOf('.mn-play button.mn-on', 'background')
+        )
+        expect(valueOf(`${LOOP}.mn-on`, 'border', 'forced-colors: active')).toBe(
+            '2px solid Highlight'
+        )
+    })
+
+    it("gives way in a name's item too narrow for both: the name keeps its click", () => {
+        expect(valueOf('.mn-tab-position .mn-tab-part-item', 'container-type')).toBe('inline-size')
+        expect(valueOf(LOOP, 'display', '@container (max-width: 39px)')).toBe('none')
+        expect(
+            valueOf(LOOP, 'display', '@media (pointer: coarse) @container (max-width: 59px)')
+        ).toBe('none')
+    })
+})
+
 describe('the neck that follows the music (#100): lit notes in any accent', () => {
     const RELATIVE = 'color: oklch(from red l c h)'
     const NECK = '.mn-tab .mn-neck'
