@@ -858,6 +858,7 @@ function playerBar(
         const c = counting!
         counting = null
         hold(false)
+        live(() => (api.metronomeVolume = state.metronome ? 1 : 0))
         for (const end of ends) end()
         if (speedLate) {
             speedLate = false
@@ -951,7 +952,9 @@ function playerBar(
     const toggles = () =>
         live(() => {
             api.isLooping = state.loop
-            api.metronomeVolume = state.metronome ? 1 : 0
+            // The count-in plays on the metronome's channel, whose volume alphaTab sets at once:
+            // 0 would silence the rest of it. Given at its end (`counted`).
+            if (!counting) api.metronomeVolume = state.metronome ? 1 : 0
             api.countInVolume = state.countIn ? 1 : 0
         })
     const loop = pressedButton(doc, 'mn-tab-loop', tr('playback.loop'), 'loop', false, (on) => {
