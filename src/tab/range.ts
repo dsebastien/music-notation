@@ -16,7 +16,7 @@
 import type * as AT from '@coderline/alphatab'
 import type { Translator } from '../i18n/translate.js'
 import { html } from '../render/dom.js'
-import { placeMarks, startMarks, tickOfTime, type FirstPlay } from './before-play.js'
+import { beatTicks, placeMarks, startMarks, tickOfTime, type FirstPlay } from './before-play.js'
 import { positionShown, type PlayedBar, type PositionBar } from './position-bar.js'
 
 /** A range of alphaTab's ticks, its end excluded. */
@@ -140,13 +140,8 @@ export function loopRange(
     let given = false
     let pressed: AT.model.Beat | null = null
     let layer: HTMLElement | null = null
-    // Here a click keeps the range (the library decides, see `beatMouseUp`), and a drag over
-    // beats makes this range, not a mark of the start.
-    api.settings.player.resetPlaybackRangeOnClick = false
-    first.drags = false
-    // alphaTab's own selection: the library draws the range (alphaTab draws none for one beat,
-    // and a wrong one at a bar line).
-    surface.classList.add('mn-tab-ranged')
+    /** Takes back what this listens to (alphaTab's events, the Loop button). */
+    const offs: (() => void)[] = []
 
     // The bar's Loop (`playerBar`): its click sets alphaTab's `isLooping` first, then this hears it.
     const loop = playerBar.querySelector<HTMLButtonElement>('.mn-tab-loop')!
@@ -154,22 +149,19 @@ export function loopRange(
     const looping = () => on() && range !== null
     const within = (tick: number, r = range) => r !== null && tick >= r.start && tick < r.end
     /** A beat's ticks, the first time it plays (as alphaTab seeks to it on a click), and in its bar. */
-    const ticksOf = (beat: AT.model.Beat): number[] => {
-        const lookup = api.tickCache!
-        const at = lookup.getMasterBarStart(beat.voice.bar.masterBar)
-        const own = lookup.getRelativeBeatPlaybackRange(beat)
-        const into = own?.startTick ?? beat.playbackStart
-        return [at + into, at + (own?.endTick ?? into + beat.playbackDuration), into]
-    }
+    const ticksOf = (beat: AT.model.Beat) => beatTicks(api.tickCache!, beat)
     /** Where a beat plays inside the range (the second time through a repeat too); none outside. */
     const hit = (beat: AT.model.Beat) => {
-        const into = ticksOf(beat)[2]!
+        const into = ticksOf(beat)[2]
         return bars
             .map((played) => (played.index === beat.voice.bar.index ? played.start + into : -1))
             .find((tick) => within(tick))
     }
 
-    /** alphaTab gets the loop (none for a selection); setting it seeks to its start. */
+    /**
+     * alphaTab gets the loop (none for a selection). Its setter seeks to the range's start
+     * (`AlphaSynth`): the music already inside the new range goes back where it was, at once.
+     */
     function sync() {
         const r = looping() ? range : null
         if (!given) {
@@ -178,7 +170,9 @@ export function loopRange(
             return
         }
         try {
+            const now = api.tickPosition
             api.playbackRange = r && { startTick: r.start, endTick: r.end }
+            if (r && now > r.start && within(now, r)) api.tickPosition = now
         } catch {
             // Another alphaTab: Loop loops the whole song, as before.
         }
@@ -215,7 +209,6 @@ export function loopRange(
         })
         return h
     })
-    bar.range.append(span, ...handles)
     // The chip, on the position row (decision 13): the bars, and the clear button.
     const chip = html(doc, 'span', 'mn-tab-chip')
     chip.setAttribute('role', 'group')
@@ -226,7 +219,6 @@ export function loopRange(
     clear.setAttribute('aria-label', tr('tab.range.clear'))
     clear.addEventListener('click', () => set(null))
     chip.append(said, clear)
-    bar.el.append(chip)
 
     /** Shows the range (or the one being dragged) on the position bar, the chip and the score. */
     function show() {
@@ -263,7 +255,11 @@ export function loopRange(
             )
         })
     }
-    /** The range on the score, where alphaTab draws its selection: line by line. */
+    /**
+     * The range on the score, where alphaTab draws its selection: line by line, and over a repeat
+     * bar by bar where it plays (bars that follow on the score drawn as one), so a bar it skips
+     * (a first ending) is not drawn.
+     */
     function draw() {
         const r = moving ?? range
         layer?.remove()
@@ -273,24 +269,30 @@ export function loopRange(
             const lookup = api.tickCache!
             const bounds = events.renderer!.boundsLookup!
             const tracks = new Set((events.tracks ?? score?.tracks ?? []).map((t) => t.index))
-            let a = lookup.findBeat(tracks, r.start)?.beat
-            let b = lookup.findBeat(tracks, r.end - 1)?.beat
-            if (!a || !b) return
-            // In the order of the score (a range over a repeat may end before it starts there).
-            const order = (beat: AT.model.Beat) => beat.voice.bar.index * 1e4 + beat.index
-            if (order(b) < order(a)) [a, b] = [b, a]
-            const start = bounds.findBeat(a)
-            const end = bounds.findBeat(b)
-            if (!start || !end) return
+            const beat = (tick: number) => bounds.findBeat(lookup.findBeat(tracks, tick)!.beat)!
+            const runs: PlayedBar[][] = []
+            for (const played of bars)
+                if (played.end > r.start && played.start < r.end) {
+                    const run = runs.at(-1)
+                    if (run && run.at(-1)!.index + 1 === played.index) run.push(played)
+                    else runs.push([played])
+                }
+            const marks = runs.flatMap((run) =>
+                startMarks(
+                    beat(Math.max(r.start, run[0]!.start)),
+                    beat(Math.min(r.end, run.at(-1)!.end) - 1),
+                    bounds.staffSystems
+                )
+            )
             // Drawn as the range dragged before the first Play is (`mn-tab-start-range`).
             layer = placeMarks(
                 surface,
                 'mn-tab-start',
-                startMarks(start, end, bounds.staffSystems).filter((m) => m.kind === 'range')
+                marks.filter((m) => m.kind === 'range')
             )
             layer.className = `mn-tab-start mn-tab-spans${on() ? '' : ' mn-tab-selection'}`
         } catch {
-            // Bounds of another shape: the range is on the position bar only.
+            // Bounds of another shape, or a beat not found: the range is on the position bar only.
         }
     }
 
@@ -298,14 +300,92 @@ export function loopRange(
         sync()
         show()
     }
-    loop.addEventListener('click', () => {
-        // Decision 5: the bar under the cursor (the start mark before the first Play).
+    /**
+     * Loop pressed or released. Decision 5: pressed with no range, the bar under the cursor (the
+     * start mark before the first Play) becomes the range.
+     */
+    const pressLoop = () => {
         if (on() && !range && long) range = barRange(bars, given ? api.tickPosition : first.tick())
         changed()
-    })
+    }
+    /** Listens to an alphaTab event, when it has it, until `destroy`. */
+    const hear = <A extends unknown[]>(
+        emitter: { on(fn: (...a: A) => void): unknown } | undefined,
+        fn: (...a: A) => void
+    ) => {
+        const off = emitter?.on((...a) => {
+            try {
+                fn(...a)
+            } catch {
+                // Another alphaTab: the range stays as it was.
+            }
+        })
+        if (typeof off === 'function') offs.push(off as () => void)
+    }
+    // Wired first, the page changed last: when a step throws (another alphaTab), nothing of the
+    // range is left (no chip with no model, alphaTab's selection not hidden): the caller goes on
+    // with the Loop of 0.28.0.
+    try {
+        loop.addEventListener('click', pressLoop)
+        offs.push(() => loop.removeEventListener('click', pressLoop))
+        hear(events.beatMouseDown, (beat: AT.model.Beat) => {
+            pressed = beat
+            moving = null
+        })
+        hear(events.beatMouseMove, (beat: AT.model.Beat) => {
+            // Back on the beat pressed: alphaTab keeps the range it had, so does this.
+            if (!pressed || beat === pressed) return
+            const a = ticksOf(pressed)
+            const b = ticksOf(beat)
+            moving = { start: Math.min(a[0], b[0]), end: Math.max(a[1], b[1]) }
+            show()
+        })
+        hear(events.beatMouseUp, () => {
+            const beat = pressed
+            const r = moving
+            pressed = moving = null
+            if (!beat) return
+            if (r) {
+                // A drag: the new range, played from its start (alphaTab seeked there).
+                if (!given) first.markAt(r.start)
+                return set(r)
+            }
+            if (!range) return
+            const at = hit(beat)
+            if (at === undefined) {
+                if (!on()) return
+                off(beat.voice.bar.index + 1)
+                // alphaTab kept its seek in the loop (it clamps): now the beat clicked. The
+                // loop held while the press lasted, so a slow press never left it.
+                if (given) api.tickPosition = ticksOf(beat)[0]
+            } else if (at !== ticksOf(beat)[0]) {
+                // In the second time through a repeat: there, not the first time.
+                if (given) api.tickPosition = at
+                else first.markAt(at)
+            }
+        })
+        hear(events.playerReady, () => {
+            given = true
+            sync()
+        })
+        // Drawn again (a view, the names, a new width, full screen): the beats moved.
+        hear(events.postRenderFinished, draw)
+        // Here a click keeps the range (the library decides, see `beatMouseUp`).
+        api.settings.player.resetPlaybackRangeOnClick = false
+    } catch (error) {
+        for (const off of offs) off()
+        throw error
+    }
+    // A drag over beats makes this range, not a mark of the start.
+    first.drags = false
+    // alphaTab's own selection: the library draws the range (alphaTab draws none for one beat,
+    // and a wrong one at a bar line).
+    surface.classList.add('mn-tab-ranged')
+    bar.range.append(span, ...handles)
+    bar.el.append(chip)
     // A handle dragged: it follows the pointer from where it was pressed, snaps to the nearest
     // bar line (a beat with Shift), and sets the range at the release (a seek silences the music
-    // while it runs); a press without a move (to take the keys) changes nothing.
+    // while it runs); a press released in place is the lane's click (`PositionBar.grab`).
     bar.grab = (target) => {
         const end = handles.indexOf(target as HTMLDivElement)
         let from = NaN
@@ -334,67 +414,13 @@ export function loopRange(
     bar.seeking = (tick) => {
         if (looping() && !within(tick)) off(barAt(bars, tick).index + 1)
     }
-    const safe =
-        <A extends unknown[]>(fn: (...a: A) => void) =>
-        (...a: A) => {
-            try {
-                fn(...a)
-            } catch {
-                // Another alphaTab: the range stays as it was.
-            }
-        }
-    events.beatMouseDown?.on(
-        safe((beat) => {
-            pressed = beat
-            moving = null
-            // A click outside a loop: alphaTab must not keep the seek in the range (it clamps).
-            if (given && looping() && hit(beat) === undefined) api.playbackRange = null
-        })
-    )
-    events.beatMouseMove?.on(
-        safe((beat) => {
-            // Back on the beat pressed: alphaTab keeps the range it had, so does this.
-            if (!pressed || beat === pressed) return
-            const a = ticksOf(pressed)
-            const b = ticksOf(beat)
-            moving = { start: Math.min(a[0]!, b[0]!), end: Math.max(a[1]!, b[1]!) }
-            show()
-        })
-    )
-    events.beatMouseUp?.on(
-        safe(() => {
-            const beat = pressed
-            const r = moving
-            pressed = moving = null
-            if (!beat) return
-            if (r) {
-                // A drag: the new range, played from its start (alphaTab seeked there).
-                if (!given) first.markAt(r.start)
-                return set(r)
-            }
-            if (!range) return
-            const at = hit(beat)
-            if (at === undefined) {
-                if (on()) off(beat.voice.bar.index + 1)
-            } else if (at !== ticksOf(beat)[0]) {
-                // In the second time through a repeat: there, not the first time.
-                if (given) api.tickPosition = at
-                else first.markAt(at)
-            }
-        })
-    )
-    events.playerReady?.on(() => {
-        given = true
-        sync()
-    })
-    // Drawn again (a view, the names, a new width, full screen): the beats moved.
-    events.postRenderFinished?.on(draw)
     show()
     return {
         range: () => range,
         looping,
         set,
         destroy() {
+            for (const off of offs) off()
             moving = null
             layer?.remove()
         }

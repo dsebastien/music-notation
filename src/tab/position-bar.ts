@@ -169,8 +169,13 @@ export interface PositionBar {
 /**
  * A drag that a press on the `range` layer gives (#98): called with the point on the lane (0 to 1,
  * not clamped) at the press, at each move and at the release (`done`), and with NaN at a cancel.
+ * Moves count once the pointer went `MOVED` px from the press; a press released before that is a
+ * click on the lane there (the drag gets NaN, as at a cancel).
  */
 export type Grab = (f: number, done: boolean, shift: boolean) => void
+
+/** How far (px) a pointer goes before a press on a handle is a drag: a finger wobbles more. */
+const MOVED = { mouse: 3, touch: 8 }
 
 /** Position events the thumb waits, after a seek, for the music to get there (a seek lost). */
 const HOLD_EVENTS = 30
@@ -220,8 +225,18 @@ export function positionBar(
     let last = { tick: 0, time: 0, length: 0 }
     /** What is shown, so an event that changes nothing writes nothing. */
     const shown = { f: NaN, elapsed: '', total: '', now: NaN, max: NaN, bar: -1 }
-    /** A drag: where the lane was at its start; `own`, a handle's (`grab`). */
-    let drag: { left: number; width: number; id: number; own: Grab | null } | null = null
+    /**
+     * A drag: where the lane was at its start; `own`, a handle's (`grab`), from `x` (the press)
+     * until it `moved`.
+     */
+    let drag: {
+        left: number
+        width: number
+        id: number
+        own: Grab | null
+        x: number
+        moved: boolean
+    } | null = null
     /** A seek sent: the thumb stays there until the music is (or a while has passed). */
     let hold: { tick: number; left: number } | null = null
 
@@ -275,8 +290,17 @@ export function positionBar(
         if (!drag) return
         const f = (event.clientX - drag.left) / (drag.width || 1)
         const { own } = drag
+        drag.moved ||=
+            Math.abs(event.clientX - drag.x) >=
+            (event.pointerType === 'touch' ? MOVED.touch : MOVED.mouse)
+        const { moved } = drag
         if (done) end()
-        if (own) return own(f, done, event.shiftKey)
+        if (own) {
+            if (moved) return own(f, done, event.shiftKey)
+            // A handle pressed and released in place: a click on the lane there (#98).
+            if (!done) return
+            own(NaN, true, false)
+        }
         // Never past the start of the last bar, as End: the very end stops the music, back at 0.
         const tick = tickOfTime(song, Math.min(1, Math.max(0, f)) * song.endTime)
         choose(Math.min(tick, bars.at(-1)?.start ?? Infinity), done)
@@ -291,7 +315,8 @@ export function positionBar(
         const own = ranged ? result.grab(event.target) : null
         if (drag || event.button > 0 || (ranged && !own)) return
         const box = lane.getBoundingClientRect()
-        drag = { left: box.left, width: box.width, id: event.pointerId, own }
+        const x = event.clientX
+        drag = { left: box.left, width: box.width, id: event.pointerId, own, x, moved: false }
         el.classList.add('mn-tab-dragging')
         try {
             // The moves and the release come here wherever the pointer goes: no listener on the
@@ -300,7 +325,9 @@ export function positionBar(
         } catch {
             // A pointer the browser no longer knows: the moves over the lane still count.
         }
-        point(event, false)
+        // A handle learns where it was pressed; the lane shows the point at once.
+        if (own) own((x - box.left) / (box.width || 1), false, event.shiftKey)
+        else point(event, false)
     })
     lane.addEventListener('pointermove', (event) => {
         if (drag?.id === event.pointerId) point(event, false)

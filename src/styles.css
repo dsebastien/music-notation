@@ -724,7 +724,9 @@
     box-shadow: 0 0 0 2px var(--mn-bg);
 }
 
-.mn-tab-position .mn-tab-track:focus-visible {
+.mn-tab-position .mn-tab-track:focus-visible,
+.mn-tab-position .mn-tab-handle:focus-visible,
+.mn-tab-position button.mn-tab-clear:focus-visible {
     outline: 2px solid var(--mn-fg);
     outline-offset: 1px;
 }
@@ -791,10 +793,6 @@
     background-position: left 1px center;
 }
 
-.mn-tab-clear:focus-visible {
-    outline: 2px solid var(--mn-fg);
-}
-
 .mn-tab-chip {
     padding-left: 6px;
     border-radius: 4px;
@@ -807,7 +805,8 @@
     box-shadow: inset 0 0 0 1px var(--mn-faint);
 }
 
-.mn-tab-clear {
+/* As the row's other buttons: a host rule such as `button:not(.clickable-icon)` outranks a class. */
+.mn-tab-position button.mn-tab-clear {
     all: unset;
     display: inline-block;
     width: 24px;
@@ -831,9 +830,34 @@
         margin-left: -4px;
     }
 
-    .mn-tab-clear {
+    .mn-tab-position button.mn-tab-clear {
         width: 44px;
         line-height: 44px;
+    }
+}
+
+/* Forced colors drop tints and gradients: outlines, and the handles in system colors. */
+@media (forced-colors: active) {
+    .mn-tab-handle {
+        forced-color-adjust: none;
+        --mn-play-fill: Highlight;
+    }
+
+    .mn-tab-position .mn-tab-handle:focus-visible {
+        outline-color: CanvasText;
+    }
+
+    .mn-tab-span,
+    .mn-tab-spans > div {
+        outline: 1px solid Highlight;
+    }
+
+    .mn-tab-chip {
+        outline: 1px solid CanvasText;
+    }
+
+    .mn-tab-chip.mn-tab-selection {
+        outline-style: dashed;
     }
 }
 

@@ -529,6 +529,65 @@ describe('the position bar (#99)', () => {
     })
 })
 
+describe('the loop range (#98)', () => {
+    const HANDLE = '.mn-tab-handle'
+    const END = '.mn-tab-handle + .mn-tab-handle'
+    const CLEAR = '.mn-tab-position button.mn-tab-clear'
+    const forced = 'forced-colors: active'
+
+    it("hides alphaTab's own selection where the library draws the range", () => {
+        expect(valueOf('.mn-tab-ranged .at-selection', 'display')).toBe('none')
+    })
+
+    it("lays each handle's hit area outside the range: 14 px with a mouse, 40 px with touch", () => {
+        for (const [media, width] of [
+            [undefined, 14],
+            ['pointer: coarse', 40]
+        ] as const) {
+            expect(px(valueOf(HANDLE, 'width', media))).toBe(width)
+            // The start's area ends, the end's begins, at most 4 px inside the range.
+            const start = px(valueOf(HANDLE, 'margin-left', media))
+            const end = px(valueOf(END, 'margin-left', media))
+            expect(width + start).toBeGreaterThan(0)
+            expect(width + start).toBeLessThanOrEqual(4)
+            expect(-end).toBeGreaterThan(0)
+            expect(-end).toBeLessThanOrEqual(4)
+        }
+    })
+
+    it("resets the clear button as the position row's buttons: a host's button rule doesn't reach it", () => {
+        // A button and two classes (0,2,1) outrank a host's `button:not(.clickable-icon)` (0,1,1).
+        expect(valueOf(CLEAR, 'all')).toBe('unset')
+        expect(valueOf(CLEAR, 'width')).toBe('24px')
+        expect(valueOf(CLEAR, 'width', 'pointer: coarse')).toBe('44px')
+    })
+
+    it('outlines keyboard focus on the handles and the clear button as on the track (#184)', () => {
+        for (const selector of [
+            '.mn-tab-position .mn-tab-track:focus-visible',
+            '.mn-tab-position .mn-tab-handle:focus-visible',
+            `${CLEAR}:focus-visible`
+        ]) {
+            expect(valueOf(selector, 'outline')).toBe('2px solid var(--mn-fg)')
+            expect(valueOf(selector, 'outline-offset')).toBe('1px')
+        }
+    })
+
+    it('keeps the range, its handles and the chip in forced colors', () => {
+        // The handles are a gradient, which forced colors drop: kept, in the system's colors.
+        expect(valueOf(HANDLE, 'forced-color-adjust', forced)).toBe('none')
+        expect(valueOf(HANDLE, '--mn-play-fill', forced)).toBe('Highlight')
+        expect(
+            valueOf('.mn-tab-position .mn-tab-handle:focus-visible', 'outline-color', forced)
+        ).toBe('CanvasText')
+        // The tints go: an outline instead, on the position bar and on the score.
+        for (const selector of ['.mn-tab-span', '.mn-tab-spans > div'])
+            expect(valueOf(selector, 'outline', forced)).toBe('1px solid Highlight')
+        expect(valueOf('.mn-tab-chip', 'outline', forced)).toBe('1px solid CanvasText')
+        expect(valueOf('.mn-tab-chip.mn-tab-selection', 'outline-style', forced)).toBe('dashed')
+    })
+})
+
 describe('the neck that follows the music (#100): lit notes in any accent', () => {
     const RELATIVE = 'color: oklch(from red l c h)'
     const NECK = '.mn-tab .mn-neck'

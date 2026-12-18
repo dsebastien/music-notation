@@ -184,6 +184,20 @@ export function startMarks(
 }
 
 /**
+ * A beat's ticks (alphaTab's API ticks): its start where a click seeks to it (`_seekToBeat`: the
+ * first time its bar plays), its end, and its start inside its bar. The loop range (#98) uses them.
+ */
+export function beatTicks(
+    lookup: AT.midi.MidiTickLookup,
+    beat: AT.model.Beat
+): [start: number, end: number, into: number] {
+    const at = lookup.getMasterBarStart(beat.voice.bar.masterBar)
+    const own = lookup.getRelativeBeatPlaybackRange(beat)
+    const into = own?.startTick ?? beat.playbackStart
+    return [at + into, at + (own?.endTick ?? into + beat.playbackDuration), into]
+}
+
+/**
  * Draws marks over the music (`cls`, each part `cls-kind`), first in `surface`: where alphaTab puts
  * its cursors, in its element, which it sets relative too. The loop range (#98) draws with it.
  */
@@ -287,11 +301,7 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
     const tickOf = (beat: AT.model.Beat): number => {
         try {
             const lookup = api.tickCache
-            if (!lookup) return beat.absolutePlaybackStart
-            return (
-                lookup.getMasterBarStart(beat.voice.bar.masterBar) +
-                (lookup.getRelativeBeatPlaybackRange(beat)?.startTick ?? beat.playbackStart)
-            )
+            return lookup ? beatTicks(lookup, beat)[0] : beat.absolutePlaybackStart
         } catch {
             return NaN
         }
@@ -333,7 +343,7 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
         if (!drawn.size) for (const track of api.score?.tracks ?? []) drawn.add(track.index)
         return drawn
     }
-    /** The marks of the start, not yet on the page; null without a mark. */
+    /** Draws the marks of the start on the page (`placeMarks`); null without a mark. */
     function marks(): HTMLElement | null {
         const beats = ordered()
         const lookup = events.renderer?.boundsLookup
