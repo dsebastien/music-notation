@@ -371,6 +371,24 @@ describe("the app's clicks of a play through alphaTab (#212)", () => {
         expect(o.gains[0]!.cut).toBe(true)
     })
 
+    it('cuts its node at the end the moved start gives, after a gap in the output', async () => {
+        const o = fakeOutput()
+        const clock = outputClock(() => ({ output: o.output }))
+        const one: NoteEvent[] = [{ midi: 88, time: 0.6, duration: 0.05, kind: 'click' }]
+        appClicks(clock, one, () => {}, CLICK_LEAD, 1)
+        clock.connected({} as AudioNode)
+        // Started at 5.001: the node would be cut 0.6 + lead + tail after it, about 1.13 s from now.
+        onTime(o, 5, 1, 2)
+        await wait(800)
+        // alphaTab's output ran dry 800 ms (the page was blocked): the reports after the gap
+        // move the start to 5.801, and the end of the pass with it.
+        onTime(o, 5.8, 3, 30)
+        await wait(500)
+        expect(o.gains[0]!.gain.target).toEqual([])
+        await wait(850)
+        expect(o.gains[0]!.gain.target).toEqual([0])
+    })
+
     it(`go back to the library's in the song when no report comes within ${START_WAIT} ms`, async () => {
         const { output } = fakeOutput()
         const clicks = appClicks(

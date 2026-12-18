@@ -194,6 +194,8 @@ export function appClicks(
     let known = false
     let done = false
     let end: ReturnType<typeof setTimeout> | undefined
+    /** The start the end timer was set from. */
+    let ended: number | null = null
     const cut = (node: GainNode, context: BaseAudioContext) => {
         node.gain.setTargetAtTime(0, context.currentTime, 0.01)
         setTimeout(() => {
@@ -252,7 +254,12 @@ export function appClicks(
                         ? (ctx.outputLatency as number)
                         : 0
                 self.heard(Math.max(0, start + lead - at + latency))
-                // The node is let go once the last click has rung.
+            }
+            // The node is let go once the last click has rung, from the start known now (a gap in
+            // the output moves it, and the end of the pass with it).
+            if (start !== ended) {
+                ended = start
+                clearTimeout(end)
                 end = setTimeout(
                     finish,
                     Math.max(0, start + lead + feed.last + CLICK_TAIL - at) * 1000
