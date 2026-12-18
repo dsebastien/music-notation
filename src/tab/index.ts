@@ -37,6 +37,7 @@ import { tempoAt, tempoControl, type TempoUnit } from './tempo.js'
 import { firstPlay, type FirstPlay } from './before-play.js'
 import { clock, tabPosition, type PositionBar } from './position-bar.js'
 import { tabParts, type TabParts } from './sections.js'
+import { loopRange, type LoopRange } from './range.js'
 import { mixerProblems, trackMixer, type MixerState, type TrackMixer } from './mixer.js'
 import { tabNeck, type NeckState, type TabNeck } from './neck.js'
 import type { Hand } from '../render/layout.js'
@@ -1366,6 +1367,8 @@ export function renderTab(
                          * drawing, or just after it); it takes the time off the bar.
                          */
                         let position: PositionBar | null = null
+                        /** The loop range (#98), on the position bar and the score. */
+                        let ranged: LoopRange | null = null
                         const place = () => {
                             if (position || gone || !first) return
                             const made = tabPosition(doc, tr, current, first, line)
@@ -1382,6 +1385,11 @@ export function renderTab(
                             }
                             area.insertBefore(made.el, played.bar)
                             played.time.to((...at) => made.show(...at))
+                            try {
+                                ranged = loopRange(current, tr, first, made, surface, played.bar)
+                            } catch {
+                                // Another alphaTab: Loop loops the whole song, as before.
+                            }
                         }
                         if (first) {
                             const told = first.changed
@@ -1539,6 +1547,7 @@ export function renderTab(
                                 partsOf?.destroy()
                                 partsOf = null
                                 position?.destroy()
+                                ranged?.destroy()
                                 settings.destroy()
                                 mixer.destroy()
                                 neck.destroy()

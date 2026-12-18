@@ -124,16 +124,18 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // bytes gzip to the browser bundle (86,828 to 89,460 over main at f4f1d25) and 3,248 to
 // dist/tab/index.js (109,650 to 112,898): the limits went from 85 to 88.5 KB and from 108 to 112
 // KB, the weight added and about 1 KB.
-// The minified stylesheet (comments and needless white space out of the text the bundles carry,
-// scripts/minify-css.ts) takes 7,571 bytes gzip off the browser bundle (89,619 to 82,048 over
-// main at b01a0c0) and 7,438 off dist/tab/index.js (112,727 to 105,289): the limits went from
-// 88.5 to 81 KB and from 112 to 104.5 KB, the same margins as before (about 1 KB and 2 KB).
-// The parts of a song (#99, slice 2: its module, its styles, the catalogs, a name that plays) add
-// 2,225 bytes gzip to the browser bundle (82,089 to 84,314 over the minified stylesheet at 6ad6334)
-// and 2,805 to dist/tab/index.js (105,598 to 108,403): each limit is raised by what it adds.
+// Then three pull requests joined (sizes as this check measures them, over main at b01a0c0: the
+// browser bundle 89,580 bytes gzip, dist/tab/index.js 113,029). The minified stylesheet
+// (comments and needless white space out of the text the bundles carry, scripts/minify-css.ts)
+// takes 7,491 off the browser bundle (to 82,089) and 7,431 off dist/tab/index.js (to 105,598):
+// its limits were 81 and 104.5 KB, 855 and 1,410 bytes above. The parts of a song (#99, slice 2:
+// its module, its styles, the catalogs, a name that plays) add 2,225 and 2,805 (to 84,314 and
+// 108,403). The loop range (#98, slice 3: its module, its styles, its texts, with the chip's place
+// in the parts' grid) adds 2,773 and 3,162 (to 87,087 and 111,565). Each limit is the joined size
+// plus the margin the minified stylesheet left, no more.
 const GZIP_LIMITS: Record<string, number> = {
-    'dist/music-notation.tab.min.js': 81 * 1024 + 2225,
-    'dist/tab/index.js': 104.5 * 1024 + 2805
+    'dist/music-notation.tab.min.js': 87_087 + 855,
+    'dist/tab/index.js': 111_565 + 1_410
 }
 for (const [file, limit] of Object.entries(GZIP_LIMITS)) {
     const size = gzipSync(await readFile(file), { level: 9 }).length

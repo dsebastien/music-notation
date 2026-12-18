@@ -111,6 +111,19 @@ export const frPlay = {
     'tab.parts.gap':
         'Les parties ne couvrent pas le morceau : « {name} » commence à la mesure {n}. Ajoutez un \\section à la mesure 1.',
 
+    // tab/range.ts: la plage de boucle (#98)
+    'tab.range.bars': 'Mes. {from}-{to}',
+    'tab.range.bar': 'Mes. {n}',
+    'tab.range.many': 'mesures {from} à {to}',
+    'tab.range.one': 'mesure {n}',
+    'tab.range.loop': 'Boucle : {bars}',
+    'tab.range.selection': 'Sélection : {bars}',
+    'tab.range.clear': 'Effacer la boucle',
+    'tab.range.start': 'Début de la boucle',
+    'tab.range.end': 'Fin de la boucle',
+    'tab.range.at': 'Mesure {n}, temps {beat}',
+    'tab.range.off': 'Boucle coupée : la mesure {n} est hors de la boucle, {bars}',
+
     // tab/index.ts: the view switch
     'tab.view.group': 'Vue',
     'tab.view.tab': 'Tablature',
