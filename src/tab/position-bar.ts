@@ -257,7 +257,8 @@ export function positionBar(
         if (!drag) return
         const f = Math.min(1, Math.max(0, (event.clientX - drag.left) / (drag.width || 1)))
         if (done) end()
-        choose(tickOfTime(song, f * song.endTime), done)
+        // Never past the start of the last bar, as End: the very end stops the music, back at 0.
+        choose(Math.min(tickOfTime(song, f * song.endTime), bars.at(-1)?.start ?? Infinity), done)
     }
     const end = () => {
         drag = null

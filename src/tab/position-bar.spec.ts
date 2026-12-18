@@ -220,12 +220,28 @@ describe('the position bar (#99)', () => {
         // The music's own positions don't move the thumb back while the drag runs.
         bar.show(3840, 2000, 128000)
         expect(posOf(bar.el)).toBe(0.5)
-        // Past the end: the end.
+        // Past the end: the start of the last bar, as End (the very end stops the music).
         pointer(lane, 'pointermove', 900)
+        expect(seeks.at(-1)).toEqual([63 * 3840, false])
         pointer(lane, 'pointerup', 900)
-        expect(seeks.at(-1)![1]).toBe(true)
-        expect(seeks.at(-1)![0]).toBeGreaterThan(63 * 3840)
+        expect(seeks.at(-1)).toEqual([63 * 3840, true])
         expect(seeks.filter(([, done]) => done)).toHaveLength(1)
+        bar.destroy()
+    })
+
+    it('a click on the last pixel goes to the start of the last bar, as End does', () => {
+        const { bar, seeks, lane } = made()
+        bar.show(0, 0, 128000)
+        pointer(lane, 'pointerdown', 499.9)
+        pointer(lane, 'pointerup', 500)
+        expect(seeks.at(-1)).toEqual([63 * 3840, true])
+        // Inside the last bar: its start too; before it, the point itself.
+        pointer(lane, 'pointerdown', 100 + 400 * (63.5 / 64))
+        pointer(lane, 'pointerup', 100 + 400 * (63.5 / 64))
+        expect(seeks.at(-1)).toEqual([63 * 3840, true])
+        pointer(lane, 'pointerdown', 100 + 400 * (62.5 / 64))
+        pointer(lane, 'pointerup', 100 + 400 * (62.5 / 64))
+        expect(seeks.at(-1)).toEqual([62 * 3840 + 1920, true])
         bar.destroy()
     })
 
