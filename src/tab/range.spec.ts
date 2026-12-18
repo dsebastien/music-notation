@@ -937,6 +937,26 @@ describe('the loop range of a tab (#98)', () => {
         page.result.destroy()
     })
 
+    it("a part's name at the very end of a loop (its end is excluded) goes to the loop's start too", async () => {
+        const page = await drawn(PARTS)
+        const { api, h, loop } = page
+        // A loop on bar 4, [3 bars, 4 bars): the Verse starts at its end.
+        const lane = h.querySelector<HTMLElement>('.mn-tab-lane')!
+        for (const type of ['pointerdown', 'pointerup'])
+            lane.dispatchEvent(
+                new PointerEvent(type, { bubbles: true, clientX: 125, pointerId: 1 })
+            )
+        loop.click()
+        expect(h.querySelector('.mn-tab-chip')!.getAttribute('aria-label')).toBe('Loop: bar 4')
+        await page.play()
+        api.playerStateChanged.fire({ state: 1 })
+        api.calls.length = 0
+        h.querySelectorAll<HTMLButtonElement>('.mn-tab-part-names button')[1]!.click()
+        await tick()
+        expect(api.calls).toEqual([`tickPosition ${3 * BAR}`])
+        page.result.destroy()
+    })
+
     it('during a count-in, a change of the range waits for its end, with the Count-in switch on (#228)', async () => {
         // alphaTab's range setter seeks, and a seek during a count-in plays every note it skips
         // at once when the music starts.
