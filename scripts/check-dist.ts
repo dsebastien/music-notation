@@ -119,9 +119,13 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // The app's click (#212: the click feeder, alphaTab's start read from its reports) adds 1,693
 // bytes gzip to the browser bundle (85,179 to 86,872 over main at 6f992d9): its limit went from
 // 84 to 85 KB, no more. dist/tab/index.js gets 2,602 (106,691 to 109,293), under its 108 KB.
+// The position bar (#99, slice 1: its module, its styles, the start mark at a tick) adds 2,632
+// bytes gzip to the browser bundle (86,828 to 89,460 over main at f4f1d25) and 3,248 to
+// dist/tab/index.js (109,650 to 112,898): the limits went from 85 to 88.5 KB and from 108 to 112
+// KB, the weight added and about 1 KB.
 const GZIP_LIMITS: Record<string, number> = {
-    'dist/music-notation.tab.min.js': 85 * 1024,
-    'dist/tab/index.js': 108 * 1024
+    'dist/music-notation.tab.min.js': 88.5 * 1024,
+    'dist/tab/index.js': 112 * 1024
 }
 for (const [file, limit] of Object.entries(GZIP_LIMITS)) {
     const size = gzipSync(await readFile(file), { level: 9 }).length

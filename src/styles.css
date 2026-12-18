@@ -655,8 +655,14 @@
     flex: 1 1 auto;
     min-width: 0;
     height: 24px;
+    /* Room for the dot at either end, off the times. */
+    margin-inline: 4px;
     touch-action: none;
     isolation: isolate;
+}
+
+/* The hand on the track (#81), under .mn-block to outrank host rules. */
+.mn-block .mn-tab-position .mn-tab-lane {
     cursor: pointer;
 }
 
@@ -726,6 +732,7 @@
 @media (pointer: coarse) {
     .mn-tab-position .mn-tab-lane {
         height: 44px;
+        margin-inline: 6px;
     }
 
     .mn-tab-position .mn-tab-thumb::after {
