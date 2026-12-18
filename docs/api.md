@@ -274,7 +274,7 @@ result.closeSettings()
 if (!result.focusSettings()) ownControl.focus()
 ```
 
-- Close the panels of the bar from the app (#96): `result.closePanels()` closes whichever panel of the bar is open, the Settings panel or the **Tracks** panel of the track mixer, with the same rules as `closeSettings()`: with or without the focus in the window, no new place for the focus, and nothing when both are closed, before the bar is drawn, without a bar and after `destroy()`. `closeSettings()` keeps to the Settings panel and leaves the Tracks panel as it is. The `data-mn-close-settings` attribute works in the Tracks panel too: a button with it closes the panel it sits in.
+- Close the panels of the bar from the app (#96): `result.closePanels()` closes whichever panel of the bar is open, the Settings panel, the **Tracks** panel of the track mixer, or the list of parts that the **Parts** button opens on a phone (#99), with the same rules as `closeSettings()`: with or without the focus in the window, no new place for the focus, and nothing when all are closed, before the bar is drawn, without a bar and after `destroy()`. `closeSettings()` keeps to the Settings panel and leaves the Tracks panel as it is. The `data-mn-close-settings` attribute works in the Tracks panel too: a button with it closes the panel it sits in.
 
 ```ts
 // Your app hides the block: no panel stays open over it.
