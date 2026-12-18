@@ -198,6 +198,41 @@ describe('the position bar (#99)', () => {
         bar.destroy()
     })
 
+    it("leaves presses on the range layer to slice 3's handles: no seek, no drag", () => {
+        const { bar, seeks, lane } = made()
+        bar.show(0, 0, 128000)
+        const handle = bar.range.appendChild(document.createElement('div'))
+        pointer(handle, 'pointerdown', 300)
+        pointer(lane, 'pointermove', 350)
+        pointer(lane, 'pointerup', 350)
+        expect(seeks).toEqual([])
+        expect(bar.el.classList.contains('mn-tab-dragging')).toBe(false)
+        expect(posOf(bar.el)).toBe(0)
+        bar.destroy()
+    })
+
+    it('refresh() says the bar again at once, with a part name set later (slice 2)', () => {
+        const { bar, track } = made()
+        bar.show(11 * 3840 + 10, 22000, 128000)
+        expect(track.getAttribute('aria-valuetext')).toBe('Bar 12 of 64')
+        bar.nameOf = () => 'Verse 1'
+        bar.refresh()
+        expect(track.getAttribute('aria-valuetext')).toBe('Bar 12 of 64, Verse 1')
+        bar.destroy()
+    })
+
+    it('has its polite live region from the start (a region made at first use is often not read)', () => {
+        const { bar } = made()
+        const live = bar.el.querySelector('[role="status"]')
+        expect(live).not.toBeNull()
+        expect(live!.getAttribute('aria-live')).toBe('polite')
+        expect(live!.textContent).toBe('')
+        bar.say('Loop off')
+        expect(bar.el.querySelectorAll('[role="status"]')).toHaveLength(1)
+        expect(live!.textContent).toBe('Loop off')
+        bar.destroy()
+    })
+
     it('a click seeks at once to the time under the pointer', () => {
         const { bar, song, seeks, lane } = made()
         bar.show(0, 0, 128000)

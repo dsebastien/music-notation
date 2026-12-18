@@ -149,6 +149,8 @@ export interface PositionBar {
     show(tick: number, time: number, length: number): void
     /** The name of a bar's part, said after its number (slice 2 sets it); none by default. */
     nameOf: (bar: PlayedBar) => string | null
+    /** Says the bar again (`aria-valuetext`), after `nameOf` changed. */
+    refresh(): void
     /** The played bars where parts start, for Page Up and Page Down (slice 2 sets it). */
     stops: readonly number[]
     /** Called when the position moves to another played bar (its index in `bars`). */
@@ -194,8 +196,11 @@ export function positionBar(
     track.append(played, thumb)
     const range = html(doc, 'div', 'mn-tab-range')
     lane.append(parts, track, range)
-    el.append(elapsed, lane, total)
-    let live: HTMLElement | null = null
+    // Made with the row: a screen reader may miss a live region added when it first speaks.
+    const live = html(doc, 'div', 'mn-tab-hidden')
+    live.setAttribute('role', 'status')
+    live.setAttribute('aria-live', 'polite')
+    el.append(elapsed, lane, total, live)
 
     const at = (tick: number) =>
         song.endTime > 0 ? Math.min(1, Math.max(0, timeOfTick(song, tick) / song.endTime)) : 0
@@ -265,7 +270,8 @@ export function positionBar(
         el.classList.remove('mn-tab-dragging')
     }
     lane.addEventListener('pointerdown', (event) => {
-        if (drag || event.button > 0) return
+        // The range layer's handles (slice 3) take their own presses.
+        if (drag || event.button > 0 || range.contains(event.target as Node)) return
         const box = lane.getBoundingClientRect()
         drag = { left: box.left, width: box.width, id: event.pointerId }
         el.classList.add('mn-tab-dragging')
@@ -317,15 +323,10 @@ export function positionBar(
             if (!drag) paint(tick, time, length)
         },
         nameOf: () => null,
+        refresh: describe,
         stops: [],
         barChanged: () => {},
         say(text) {
-            if (!live) {
-                live = html(doc, 'div', 'mn-tab-hidden')
-                live.setAttribute('role', 'status')
-                live.setAttribute('aria-live', 'polite')
-                el.appendChild(live)
-            }
             live.textContent = text
         },
         destroy() {
