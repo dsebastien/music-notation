@@ -36,6 +36,7 @@ import { alphaTabFiles } from './folder.js'
 import { tempoAt, tempoControl, type TempoUnit } from './tempo.js'
 import { firstPlay, type FirstPlay } from './before-play.js'
 import { clock, tabPosition, type PositionBar } from './position-bar.js'
+import { tabParts, type TabParts } from './sections.js'
 import { mixerProblems, trackMixer, type MixerState, type TrackMixer } from './mixer.js'
 import { tabNeck, type NeckState, type TabNeck } from './neck.js'
 import type { Hand } from '../render/layout.js'
@@ -629,9 +630,10 @@ export interface TabResult {
      */
     closeSettings(): void
     /**
-     * Closes whichever panel of the player bar is open (#96): the Settings panel or the Tracks
-     * panel of the track mixer, as `closeSettings()` does (no new place for the focus). Does
-     * nothing when both are closed, before the bar is drawn, without a bar, and after `destroy`.
+     * Closes whichever panel of the player bar is open (#96): the Settings panel, the Tracks
+     * panel of the track mixer, or the list of parts (#99), as `closeSettings()` does (no new
+     * place for the focus). Does nothing when all are closed, before the bar is drawn, without a
+     * bar, and after `destroy`.
      * `closeSettings()` keeps to the Settings panel.
      */
     closePanels(): void
@@ -687,6 +689,8 @@ function playerBar(
      * which takes the time off the bar (decision 1).
      */
     time: { to: (show: PositionBar['show']) => void }
+    /** Plays from a tick: a part's name (#99). */
+    playFrom: (tick: number) => void
     destroy: () => void
 } {
     // Kept: the Play button's title changes with the player's state, after the draw.
@@ -774,8 +778,11 @@ function playerBar(
         play.setAttribute('aria-label', play.title)
     })
     let pending = false
+    /** The Play asked by a part's name from a stop counts in (#99, decision 3). */
+    let countOnce = false
     const cancel = () => {
         pending = false
+        countOnce = false
         loading.wait(false)
     }
     play.addEventListener('click', () => {
@@ -795,8 +802,12 @@ function playerBar(
                 }
                 // A click or Stop during the hand-over cancels too.
                 if (!pending) return
+                const once = countOnce
                 cancel()
+                // alphaTab reads the count-in as it starts: this Play only.
+                if (once) api.countInVolume = 1
                 api.playPause()
+                if (once) api.countInVolume = state.countIn ? 1 : 0
             },
             // A start that throws: said on Play, as when alphaTab can't play.
             (e: unknown) => cant(e instanceof Error ? e.message : String(e))
@@ -904,9 +915,31 @@ function playerBar(
         tempoTo(e.currentTick)
     })
     showStart()
+    // A part's name (#99): plays from its start. From a stop it counts in (decision 3); while
+    // playing it jumps there, no pause, no count-in. Before the first Play it marks the start and
+    // plays as Play does: with Play, the only control that starts the player.
+    let playing = false
+    api.playerStateChanged.on((e) => {
+        playing = Number(e.state) === Number(alphaTab.synth.PlayerState.Playing)
+    })
+    const playFrom = (tick: number) => {
+        if (first?.times()) first.markAt(tick)
+        else
+            live(() => {
+                try {
+                    api.tickPosition = tick
+                } catch {
+                    // Another alphaTab: it plays from where it is.
+                }
+            })
+        if (playing) return
+        countOnce = true
+        if (!pending) play.click()
+    }
     return {
         bar,
         speed: () => state.speed,
+        playFrom,
         countIn,
         time: {
             to: (next) => {
@@ -1032,6 +1065,8 @@ export function renderTab(
     let mixerOf: TrackMixer | null = null
     /** The neck that follows the music (#100), once the bar is drawn and until destroy. */
     let neckOf: TabNeck | null = null
+    /** The parts on the position bar (#99), once drawn and until destroy. */
+    let partsOf: TabParts | null = null
     let gone = false
     let settled = false
     let settle: (result: { ok: boolean; error: string | null } & TabErrorPlace) => void = () => {}
@@ -1243,6 +1278,15 @@ export function renderTab(
                             const made = tabPosition(doc, tr, current, first, line)
                             if (!made) return
                             position = made
+                            // The parts of the song on it (#99, slice 2); none from another
+                            // alphaTab (no sections, a section that throws).
+                            try {
+                                partsOf = current.score
+                                    ? tabParts(doc, tr, made, current.score, played.playFrom)
+                                    : null
+                            } catch {
+                                partsOf = null
+                            }
                             area.insertBefore(made.el, played.bar)
                             played.time.to((...at) => made.show(...at))
                         }
@@ -1399,6 +1443,8 @@ export function renderTab(
                                 panelOf = null
                                 mixerOf = null
                                 neckOf = null
+                                partsOf?.destroy()
+                                partsOf = null
                                 position?.destroy()
                                 settings.destroy()
                                 mixer.destroy()
@@ -1555,6 +1601,7 @@ export function renderTab(
         closePanels() {
             panelOf?.close(false)
             mixerOf?.close(false)
+            partsOf?.close(false)
         },
         focusSettings() {
             const button = panelOf?.button
