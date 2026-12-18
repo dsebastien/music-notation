@@ -162,6 +162,8 @@ export interface PositionBar {
     seeking: (tick: number) => void
     /** What a press on the `range` layer drags (slice 3's handles); null: not the bar's press. */
     grab: (target: EventTarget | null) => Grab | null
+    /** Where a handle pressed and released in place goes (inside a loop); the tick by default. */
+    tap: (tick: number) => number
     /** Shows the time of a tick on the left while a range's handle moves; null: the position. */
     peek(tick: number | null): void
     destroy(): void
@@ -298,13 +300,17 @@ export function positionBar(
         if (done) end()
         if (own) {
             if (moved) return own(f, done, event.shiftKey)
-            // A handle pressed and released in place: a click on the lane there (#98).
+            // A handle pressed and released in place: a click on the lane there (#98), kept
+            // inside a loop (a tap before a drag must not switch it off).
             if (!done) return
             own(NaN, true, false)
         }
         // Never past the start of the last bar, as End: the very end stops the music, back at 0.
-        const tick = tickOfTime(song, Math.min(1, Math.max(0, f)) * song.endTime)
-        choose(Math.min(tick, bars.at(-1)?.start ?? Infinity), done)
+        const tick = Math.min(
+            tickOfTime(song, Math.min(1, Math.max(0, f)) * song.endTime),
+            bars.at(-1)?.start ?? Infinity
+        )
+        choose(own ? result.tap(tick) : tick, done)
     }
     const end = () => {
         drag = null
@@ -379,6 +385,7 @@ export function positionBar(
         },
         seeking: () => {},
         grab: () => null,
+        tap: (tick) => tick,
         peek(tick) {
             const length = last.length || song.endTime
             elapsed.textContent = shown.elapsed = clock(

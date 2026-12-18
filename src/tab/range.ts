@@ -414,6 +414,9 @@ export function loopRange(
     bar.seeking = (tick) => {
         if (looping() && !within(tick)) off(barAt(bars, tick).index + 1)
     }
+    // A tap on a handle while it loops (a press before a drag, common on a phone): the nearest
+    // point inside the loop, its edge from outside it; the loop stays. A selection: there.
+    bar.tap = (tick) => (looping() ? Math.min(Math.max(tick, range!.start), range!.end - 1) : tick)
     show()
     return {
         range: () => range,
