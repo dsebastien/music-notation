@@ -153,6 +153,22 @@ describe('the position bar (#99)', () => {
         }
     })
 
+    it("is made in the block's own document (a popout window), never the page's", () => {
+        const other = document.implementation.createHTMLDocument('popout')
+        const { score, midi, lookup } = midiOf(bars(8))
+        const bar = positionBar(
+            other,
+            translatorFor('en'),
+            songTimes(midi),
+            playedBars(lookup),
+            score.masterBars.length,
+            () => true
+        )
+        expect(bar.el.ownerDocument === other).toBe(true)
+        expect([...bar.el.querySelectorAll('*')].every((e) => e.ownerDocument === other)).toBe(true)
+        bar.destroy()
+    })
+
     it('says the bar in French', () => {
         const { bar, track } = made(bars(64), 'fr')
         bar.show(11 * 3840, 22000, 128000)

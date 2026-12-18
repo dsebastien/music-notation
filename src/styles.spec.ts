@@ -506,6 +506,9 @@ describe('the position bar (#99)', () => {
     it('moves the played part and the thumb by transforms the code sets, never by their place or width', () => {
         expect(valueOf('.mn-tab-position .mn-tab-played', 'transform')).toBe('scaleX(0)')
         expect(valueOf('.mn-tab-position .mn-tab-played', 'transform-origin')).toBe('left center')
+        // The thumb's box lies left of the lane: moved right, it never makes the page scroll.
+        expect(valueOf('.mn-tab-position .mn-tab-thumb', 'left')).toBe('-100%')
+        expect(valueOf('.mn-tab-position .mn-tab-thumb', 'right')).toBe('100%')
         for (const selector of [
             '.mn-tab-position .mn-tab-played',
             '.mn-tab-position .mn-tab-thumb'

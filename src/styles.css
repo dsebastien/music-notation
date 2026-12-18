@@ -679,6 +679,13 @@
     outline: none;
 }
 
+/* The thumb's box lies left of the lane, its dot at its right end: moved right by the position, it
+   never passes the lane's right edge (a box as wide as the lane, moved, made the page scroll). */
+.mn-tab-position .mn-tab-thumb {
+    left: -100%;
+    right: 100%;
+}
+
 .mn-tab-position .mn-tab-track::before,
 .mn-tab-position .mn-tab-played {
     content: '';
@@ -701,7 +708,7 @@
 .mn-tab-position .mn-tab-thumb::after {
     content: '';
     position: absolute;
-    left: -5px;
+    right: -5px;
     top: 50%;
     width: 10px;
     height: 10px;
@@ -722,7 +729,7 @@
     }
 
     .mn-tab-position .mn-tab-thumb::after {
-        left: -8px;
+        right: -8px;
         width: 16px;
         height: 16px;
         margin-top: -8px;
