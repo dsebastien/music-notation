@@ -404,14 +404,15 @@ export function positionBar(
  * The position bar of a drawn tab, or null when it has none: a short riff (decision 2), or an
  * alphaTab that doesn't give what it needs (no tick lookup, no MIDI): the time stays on the bar.
  * Before the first Play a point moves the start mark; after it, a release, a click or a key seeks
- * alphaTab's player.
+ * alphaTab's player, through `go` (the bar's, which waits for the end of a count-in).
  */
 export function tabPosition(
     doc: Document,
     tr: Translator,
     api: AT.AlphaTabApi,
     first: FirstPlay,
-    line: boolean
+    line: boolean,
+    go: (tick: number) => void = (tick) => (api.tickPosition = tick)
 ): PositionBar | null {
     try {
         const song = first.song()
@@ -432,7 +433,7 @@ export function tabPosition(
                 if (first.times()) return first.markAt(tick)
                 if (!done) return true
                 try {
-                    api.tickPosition = tick
+                    go(tick)
                     return true
                 } catch {
                     // Another alphaTab: the music goes on where it is.

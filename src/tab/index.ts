@@ -692,6 +692,8 @@ function playerBar(
     time: { to: (show: PositionBar['show']) => void }
     /** Plays from a tick: a part's name (#99). */
     playFrom: (tick: number) => void
+    /** Goes to a tick (a point of the position bar); during a count-in, at its end. May throw. */
+    seekTo: (tick: number) => void
     destroy: () => void
 } {
     // Kept: the Play button's title changes with the player's state, after the draw.
@@ -807,21 +809,29 @@ function playerBar(
         to: number | null
         seen: number
     } | null = null
-    /** After a count-in's Pause or Stop, until alphaTab says it is paused: what comes then. */
-    let settling: { to: number | null; play: boolean } | null = null
+    /**
+     * After a count-in's Pause or Stop, until alphaTab says it is paused: where to go then, whether
+     * to play, and whether the next Play counts in again (a pause: that count-in never ended).
+     */
+    let settling: { to: number | null; play: boolean; again: boolean } | null = null
+    /** A speed set during a count-in: given to alphaTab at its end (a speed change seeks). */
+    let speedLate = false
     const muted = () => (counting !== null && counting.then !== 'play') || settling !== null
     /** Play (`'play'`), Stop (`'stop'`) or a part's name (its tick) during a count-in. */
     const press = (what: 'play' | 'stop' | number) => {
         const c = counting!
         const was = muted()
-        if (what === 'stop') c.then = 'stop'
-        else if (typeof what === 'number') {
+        if (what === 'stop') {
+            c.then = 'stop'
+            // A stop goes where stops go; a point chosen after it, there.
+            c.to = null
+        } else if (typeof what === 'number') {
             c.then = 'play'
             c.to = what
         } else if (c.then === 'play') c.then = 'pause'
         else {
-            // After a Stop, from where a stop goes.
-            if (c.then === 'stop') c.to = api.playbackRange?.startTick ?? 0
+            // After a Stop, from where a stop goes (or the point chosen since).
+            if (c.then === 'stop') c.to ??= api.playbackRange?.startTick ?? 0
             c.then = 'play'
         }
         if (muted() !== was) api.masterVolume = was ? level() : 0
@@ -831,11 +841,16 @@ function playerBar(
     const counted = () => {
         const c = counting!
         counting = null
+        if (speedLate) {
+            speedLate = false
+            live(() => (api.playbackSpeed = state.speed))
+        }
         if (c.then === 'play') {
             if (c.to !== null) seek(c.to)
             return
         }
-        settling = { to: c.then === 'pause' ? (c.to ?? c.from) : null, play: false }
+        const again = c.then === 'pause'
+        settling = { to: again ? (c.to ?? c.from) : c.to, play: false, again }
         // A pause seeks to the beat of alphaTab's cursor: the seek back comes once it is paused.
         try {
             if (c.then === 'pause') api.pause()
@@ -849,11 +864,9 @@ function playerBar(
     const settled = () => {
         const s = settling!
         settling = null
-        if (s.to !== null) {
-            seek(s.to)
-            // That count-in never ended: the next Play counts in again.
-            countOnce = true
-        }
+        if (s.to !== null) seek(s.to)
+        // That count-in never ended: the next Play counts in again.
+        if (s.again) countOnce = true
         api.masterVolume = level()
         if (s.play) play.click()
     }
@@ -951,7 +964,9 @@ function playerBar(
         tempo: () => tempoNow,
         set: (n) => {
             state.speed = n
-            live(() => (api.playbackSpeed = state.speed))
+            // A speed change seeks: during a count-in it would lose where the music starts.
+            if (counting) speedLate = true
+            else live(() => (api.playbackSpeed = state.speed))
             showStart()
         },
         ...(tempoOptions.onTempoUnit ? { unitChanged: tempoOptions.onTempoUnit } : {})
@@ -1021,7 +1036,7 @@ function playerBar(
     const playFrom = (tick: number) => {
         if (counting) return press(tick)
         if (settling) {
-            settling = { to: tick, play: true }
+            settling = { to: tick, play: true, again: true }
             return
         }
         if (first?.times()) first.markAt(tick)
@@ -1030,10 +1045,21 @@ function playerBar(
         countOnce = true
         play.click()
     }
+    /**
+     * A point of the position bar (a click, a release, a key): during a count-in, where the music
+     * goes at its end, as a name (a seek then plays every note it skips at once); while a count-in's
+     * Pause settles, where it pauses.
+     */
+    const seekTo = (tick: number) => {
+        if (counting) counting.to = tick
+        else if (settling && settling.to !== null) settling.to = tick
+        else api.tickPosition = tick
+    }
     return {
         bar,
         speed: () => state.speed,
         playFrom,
+        seekTo,
         countIn,
         time: {
             to: (next) => {
@@ -1371,7 +1397,7 @@ export function renderTab(
                         let ranged: LoopRange | null = null
                         const place = () => {
                             if (position || gone || !first) return
-                            const made = tabPosition(doc, tr, current, first, line)
+                            const made = tabPosition(doc, tr, current, first, line, played.seekTo)
                             if (!made) return
                             position = made
                             // The parts of the song on it (#99, slice 2); none from another
