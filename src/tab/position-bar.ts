@@ -75,11 +75,15 @@ function barAt(bars: readonly PlayedBar[], tick: number): number {
     return low
 }
 
+/** The arrows: Up acts as Right, Down as Left. */
+const ARROWS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'])
+
 /**
  * Where a key on the position bar moves the position: Left and Right a bar (Left goes back to the
- * start of the bar, or to the bar before in its first beat), with Shift a beat; Page Up and Page
- * Down the previous and the next of `stops` (played bars where parts start), eight bars without;
- * Home the start, End the last bar. Null for any other key.
+ * start of the bar, or to the bar before in its first beat), with Shift a beat; Up acts as Right
+ * and Down as Left (as on any slider); Page Up and Page Down the previous and the next of `stops`
+ * (played bars where parts start), eight bars without; Home the start, End the last bar. Null for
+ * any other key.
  */
 export function keyTarget(
     bars: readonly PlayedBar[],
@@ -101,8 +105,8 @@ export function keyTarget(
         const next = up ? stops.filter((s) => s < i).at(-1) : stops.find((s) => s > i)
         return startOf(next ?? (up ? 0 : last))
     }
-    if (key !== 'ArrowLeft' && key !== 'ArrowRight') return null
-    const right = key === 'ArrowRight'
+    if (!ARROWS.has(key)) return null
+    const right = key === 'ArrowRight' || key === 'ArrowUp'
     const into = tick - bar.start
     if (!shift) {
         if (right) return startOf(i + 1)

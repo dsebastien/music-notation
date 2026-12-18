@@ -63,6 +63,17 @@ describe('the keys of the position bar (#99)', () => {
         expect(key(16000, 'ArrowRight')).toBe(15360)
     })
 
+    it('Up acts as Right and Down as Left, as on any slider, with Shift a beat', () => {
+        for (const tick of [0, 3840 + 200, 5000, 9000, 16000]) {
+            expect(key(tick, 'ArrowUp')).toBe(key(tick, 'ArrowRight'))
+            expect(key(tick, 'ArrowDown')).toBe(key(tick, 'ArrowLeft'))
+            expect(key(tick, 'ArrowUp', true)).toBe(key(tick, 'ArrowRight', true))
+            expect(key(tick, 'ArrowDown', true)).toBe(key(tick, 'ArrowLeft', true))
+        }
+        expect(key(5000, 'ArrowUp')).toBe(7680)
+        expect(key(5000, 'ArrowDown')).toBe(3840)
+    })
+
     it('moves by beat with Shift, across bar lines', () => {
         expect(key(0, 'ArrowRight', true)).toBe(960)
         expect(key(3840 - 960, 'ArrowRight', true)).toBe(3840)
@@ -257,6 +268,32 @@ describe('the position bar (#99)', () => {
         const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
         track.dispatchEvent(space)
         expect(space.defaultPrevented).toBe(false)
+        bar.destroy()
+    })
+
+    it('takes the keys it handles from the page (no scroll), and leaves the others', () => {
+        const { bar, seeks, track } = made()
+        bar.show(20 * 3840, 40000, 128000)
+        const handled = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown']
+        for (const key of [...handled, 'Home', 'End']) {
+            for (const shiftKey of [false, true]) {
+                const event = new KeyboardEvent('keydown', {
+                    key,
+                    shiftKey,
+                    bubbles: true,
+                    cancelable: true
+                })
+                const before = seeks.length
+                track.dispatchEvent(event)
+                expect([key, shiftKey, event.defaultPrevented]).toEqual([key, shiftKey, true])
+                expect(seeks.length).toBe(before + 1)
+            }
+        }
+        for (const key of [' ', 'Enter', 'Tab', 'a', 'Escape']) {
+            const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+            track.dispatchEvent(event)
+            expect([key, event.defaultPrevented]).toEqual([key, false])
+        }
         bar.destroy()
     })
 
