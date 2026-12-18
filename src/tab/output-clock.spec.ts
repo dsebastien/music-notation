@@ -128,6 +128,17 @@ describe('the start of a one-time play, from its reports (#212)', () => {
         expect(e.start).toBeCloseTo(10.001, 6)
     })
 
+    it('never takes two reports read in the same audio callback, even when they agree', () => {
+        const e = startEstimate()
+        // Read at the same moment (one callback), their starts 1.8 ms apart: no confirmation.
+        e.add(10.05, 512, SR)
+        e.add(10.05, 600, SR)
+        expect(e.start).toBeNull()
+        // A report from another callback, 10.7 ms later, agrees: confirmed.
+        e.add(10.05 + Q, 1024, SR)
+        expect(e.start).toBeCloseTo(10.05 - 600 / SR, 6)
+    })
+
     it('a late report only makes the start later: the earliest of the window stays', () => {
         const e = startEstimate()
         e.add(10 + Q, 512, SR)

@@ -468,4 +468,23 @@ describe("the sample player with the app's click (#212)", () => {
         ])
         expect(got[0]!.destination).toBe(log.gains[0])
     })
+
+    it('says once its notes are scheduled (onScheduled), after the load and before onStart', async () => {
+        const { ctx, log } = fakeContext()
+        const { source } = folder()
+        const said: string[] = []
+        const player = sampledPlayer(window, source, fallback().player, { context: () => ctx })
+        player.play([{ midi: 52, time: 0, duration: 0.1 }], {
+            sound: 'guitar',
+            volume: 0.8,
+            onScheduled: () => said.push(`scheduled ${log.sources.length}`),
+            onStart: () => said.push('start')
+        })
+        expect(said).toEqual([])
+        await wait()
+        // Scheduled: its note is in when it says so.
+        expect(said).toEqual(['scheduled 1'])
+        await wait(120)
+        expect(said).toEqual(['scheduled 1', 'start'])
+    })
 })
