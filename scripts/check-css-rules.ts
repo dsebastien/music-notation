@@ -5,17 +5,22 @@
  * and at-rules included, in order.
  *
  * The copies: STYLES of dist/index.js (dist/tab/index.js and both bundles must carry the same
- * text), the sheet each browser bundle adopts on a page, and dist/music-notation.css. Run after
- * `bun run build`:
+ * text), the sheet each browser bundle adopts on a page, and dist/music-notation.css. Then the
+ * minifier's hard inputs (scripts/minify-css.cases.ts): each one and its minified text must give
+ * the same rules. Run after `bun run build` (CI runs it, job `css-rules`):
  *
  *   bun scripts/check-css-rules.ts
  *
  * Chrome: the CHROME_PATH environment variable, else the usual places on Windows, macOS and Linux.
+ * In CI (`CI` set), Chrome runs without its sandbox: the runner's Ubuntu does not let it make one,
+ * and the pages are the build's own files.
  */
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { MINIFY_CASES } from './minify-css.cases.ts'
+import { minifyCss } from './minify-css.ts'
 
 const CHROMES = [
     process.env['CHROME_PATH'],
@@ -65,6 +70,7 @@ async function chrome(): Promise<{
             '--remote-debugging-port=0',
             `--user-data-dir=${profile}`,
             '--no-first-run',
+            ...(process.env['CI'] ? ['--no-sandbox'] : []),
             'about:blank'
         ],
         { stdout: 'ignore', stderr: 'pipe' }
@@ -176,6 +182,28 @@ try {
             await browser.evaluate<string[]>(`(() => { ${LIST}; return LIST(${ADOPTED}) })()`)
         )
     }
+    // The minifier's hard inputs: the same rules, or a thrown error (which the build would show).
+    let same = 0
+    for (const [label, css] of MINIFY_CASES) {
+        let minified: string
+        try {
+            minified = minifyCss(css, label)
+        } catch (error) {
+            fail(`hard input "${label}": ${String(error)}`)
+            continue
+        }
+        const [source, copy] = await Promise.all([rulesOf(css), rulesOf(minified)])
+        const at = copy.findIndex((rule, i) => rule !== source[i])
+        if (copy.length === source.length && at < 0) same++
+        else {
+            const i = at < 0 ? Math.min(copy.length, source.length) : at
+            fail(
+                `hard input "${label}": ${copy.length} rules, ${source.length} in the source; first difference at rule ${i}:\n  source: ${source[i]}\n  copy:   ${copy[i]}\n  minified: ${JSON.stringify(minified)}`
+            )
+        }
+    }
+    if (same === MINIFY_CASES.length)
+        console.log(`✓ ${same} hard inputs of the minifier: the same rules once minified`)
 } finally {
     await browser.close()
 }
