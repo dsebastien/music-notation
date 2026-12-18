@@ -480,6 +480,49 @@ describe('the position bar of a tab (#99)', () => {
         result.destroy()
     })
 
+    it('before the first Play follows the mark: a beat clicked after a point, a speed change, and the first events of Play', async () => {
+        const { h, api, lane, text, result } = await drawn()
+        const track = h.querySelector<HTMLElement>('.mn-tab-position [role="slider"]')!
+        // A quarter of the way: 0:32, bar 17.
+        pointer(lane!, 'pointerdown', 160)
+        pointer(lane!, 'pointerup', 160)
+        expect(text('.mn-tab-elapsed')).toBe('0:32')
+        // Then a beat clicked in the score, bar 47 (1:32): the latest mark wins, the bar says it.
+        const beat = api.score!.tracks[0]!.staves[0]!.bars[46]!.voices[0]!.beats[0]!
+        api.beatMouseDown.fire(beat)
+        api.beatMouseUp.fire(beat)
+        expect(text('.mn-tab-elapsed')).toBe('1:32')
+        expect(track.getAttribute('aria-valuetext')).toBe('Bar 47 of 64')
+        // A speed change shows at once.
+        const unit = h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-tempo-unit')!
+        if (unit.textContent === 'BPM') unit.click()
+        const speed = h.querySelector<HTMLInputElement>('.mn-tab-bar .mn-tempo-value')!
+        speed.value = '50'
+        speed.dispatchEvent(new Event('change'))
+        expect(text('.mn-tab-elapsed')).toBe('3:04')
+        expect(text('.mn-tab-total')).toBe('4:16')
+        speed.value = '100'
+        speed.dispatchEvent(new Event('change'))
+        expect(text('.mn-tab-elapsed')).toBe('1:32')
+        // The first Play: the player's first positions show at once (no hold from before Play).
+        h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
+        api.player = {}
+        api.playerReady.fire()
+        await new Promise((r) => setTimeout(r, 0))
+        const at = (tick: number, time: number, isSeek = false) =>
+            api.playerPositionChanged.fire({
+                currentTime: time,
+                endTime: 128000,
+                currentTick: tick,
+                isSeek
+            })
+        at(46 * 3840, 92000, true)
+        at(46 * 3840 + 960, 93500)
+        expect(text('.mn-tab-elapsed')).toBe('1:34')
+        expect(track.getAttribute('aria-valuetext')).toBe('Bar 47 of 64')
+        result.destroy()
+    })
+
     it("after the first Play: follows alphaTab's position, and a click seeks its player", async () => {
         const { h, api, lane, text, result } = await drawn()
         h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()

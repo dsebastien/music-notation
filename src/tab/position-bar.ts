@@ -160,7 +160,8 @@ const HOLD_EVENTS = 30
 /**
  * The position bar: `seek(tick, done)` moves the position, `done` false while a drag runs (move
  * the start mark before the first Play; nothing after it) and true at the release, a click or a
- * key (seek); it says whether the move was taken.
+ * key (seek); it says whether the move was taken. `started()` says whether the first Play ran:
+ * only then does a seek wait for the player's position (before it, the bar follows the mark).
  */
 export function positionBar(
     doc: Document,
@@ -168,7 +169,8 @@ export function positionBar(
     song: SongTimes,
     bars: readonly PlayedBar[],
     count: number,
-    seek: (tick: number, done: boolean) => boolean
+    seek: (tick: number, done: boolean) => boolean,
+    started: () => boolean = () => true
 ): PositionBar {
     const el = html(doc, 'div', 'mn-tab-position')
     // A press is the bar's: an editor must not take it as a click on the block (`playBar`).
@@ -243,7 +245,9 @@ export function positionBar(
         // Not taken (another alphaTab): back to where the music is.
         if (!taken) return paint(last.tick, last.time, last.length)
         last = { tick, time: at(tick) * length, length }
-        hold = { tick, left: HOLD_EVENTS }
+        // Only the player's positions come late after a seek: before the first Play, every
+        // position is the mark's own (a beat clicked, a speed changed) and shows at once.
+        if (started()) hold = { tick, left: HOLD_EVENTS }
     }
     const point = (event: PointerEvent, done: boolean) => {
         if (!drag) return
@@ -348,17 +352,25 @@ export function tabPosition(
         const bars = playedBars(lookup)
         const parts = score.masterBars.some((bar) => bar.section)
         if (!bars.length || !positionShown(bars.length, parts, line)) return null
-        return positionBar(doc, tr, song, bars, score.masterBars.length, (tick, done) => {
-            if (first.times()) return first.markAt(tick)
-            if (!done) return true
-            try {
-                api.tickPosition = tick
-                return true
-            } catch {
-                // Another alphaTab: the music goes on where it is.
-                return false
-            }
-        })
+        return positionBar(
+            doc,
+            tr,
+            song,
+            bars,
+            score.masterBars.length,
+            (tick, done) => {
+                if (first.times()) return first.markAt(tick)
+                if (!done) return true
+                try {
+                    api.tickPosition = tick
+                    return true
+                } catch {
+                    // Another alphaTab: the music goes on where it is.
+                    return false
+                }
+            },
+            () => !first.times()
+        )
     } catch {
         // Another shape of alphaTab: no position bar, the tab plays as before.
         return null
