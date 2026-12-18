@@ -806,6 +806,65 @@ describe('the parts of a tab (#99)', () => {
         result.destroy()
     })
 
+    it('a point of the position bar and a speed change during a count-in wait for its end, as a name does', async () => {
+        const { h, api, names, track, key, playButton, stopButton, state, press, result } =
+            await paused()
+        let speed = 1
+        Object.defineProperty(api, 'playbackSpeed', {
+            get: () => speed,
+            set: (v: number) => {
+                speed = v
+                api.calls.push(`speed ${v}`)
+            }
+        })
+        const faster = h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-tempo-up')!
+        await press(names()[1]!)
+        state(true) // The count-in starts.
+        api.calls.length = 0
+        // A key on the track (the next part, the Chorus) and +1 BPM (of 120): nothing reaches
+        // alphaTab, which would play every note it skips at once, or lose the part (a speed
+        // change seeks).
+        key(track!, 'PageDown')
+        faster.click()
+        expect(api.calls).toEqual([])
+        state(true) // The count-in ends: the speed, then the point.
+        expect(api.calls).toEqual([`speed ${121 / 120}`, `tickPosition ${8 * 3840}`])
+        // Paused in a count-in, then a point: the player pauses there, and the next Play counts
+        // in from there.
+        state(false)
+        await press(names()[1]!)
+        state(true)
+        await press(playButton)
+        api.calls.length = 0
+        key(track!, 'PageDown')
+        expect(api.calls.filter((c) => c.startsWith('tickPosition'))).toEqual([])
+        state(true)
+        expect(api.calls).toEqual(['pause'])
+        state(false)
+        expect(api.calls).toEqual(['pause', `tickPosition ${8 * 3840}`, 'volume 0.8'])
+        api.calls.length = 0
+        await press(playButton)
+        expect(api.calls).toEqual(['countIn 1', 'playPause', 'countIn 0'])
+        // Stopped in a count-in, then a point: it stops, then goes there; the next Play has no
+        // count-in (a clean stop).
+        state(true)
+        state(true)
+        state(false)
+        await press(names()[1]!)
+        state(true)
+        await press(stopButton)
+        key(track!, 'End')
+        api.calls.length = 0
+        state(true)
+        expect(api.calls).toEqual(['stop'])
+        state(false, true)
+        expect(api.calls).toEqual(['stop', `tickPosition ${15 * 3840}`, 'volume 0.8'])
+        api.calls.length = 0
+        await press(playButton)
+        expect(api.calls).toEqual(['playPause'])
+        result.destroy()
+    })
+
     it('draws a score whose parts do not cover the song, with its message under the position bar', async () => {
         const {
             h,
