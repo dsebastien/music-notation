@@ -123,9 +123,12 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // bytes gzip to the browser bundle (86,828 to 89,460 over main at f4f1d25) and 3,248 to
 // dist/tab/index.js (109,650 to 112,898): the limits went from 85 to 88.5 KB and from 108 to 112
 // KB, the weight added and about 1 KB.
+// The loop range (#98, slice 3: its module, its styles, its texts) adds 2,466 bytes gzip to the
+// browser bundle (89,580 to 92,046 over main at b01a0c0) and 2,825 to dist/tab/index.js (113,029
+// to 115,854): both limits go up by that, no more.
 const GZIP_LIMITS: Record<string, number> = {
-    'dist/music-notation.tab.min.js': 88.5 * 1024,
-    'dist/tab/index.js': 112 * 1024
+    'dist/music-notation.tab.min.js': 88.5 * 1024 + 2466,
+    'dist/tab/index.js': 112 * 1024 + 2825
 }
 for (const [file, limit] of Object.entries(GZIP_LIMITS)) {
     const size = gzipSync(await readFile(file), { level: 9 }).length

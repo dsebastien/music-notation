@@ -1,0 +1,717 @@
+import { describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import * as alphaTab from '@coderline/alphatab'
+import { listeners } from '../playback/listeners.fixture.js'
+import { playedBars, type PlayedBar } from './position-bar.js'
+import { barRange, barsOf, placeEnd, rangeKey, snaps } from './range.js'
+import { renderTab, type AlphaTabModule } from './index.js'
+
+/** alphaTab's own tick lookup of an alphaTex. */
+function lookupOf(tex: string) {
+    const score = alphaTab.importer.ScoreLoader.loadAlphaTex(tex)
+    const midi = new alphaTab.midi.MidiFile()
+    const handler = new alphaTab.midi.AlphaSynthMidiFileHandler(midi)
+    const generator = new alphaTab.midi.MidiFileGenerator(score, new alphaTab.Settings(), handler)
+    generator.generate()
+    return generator.tickLookup
+}
+
+/** `n` bars of four quarters at 120 BPM: 3840 ticks a bar. */
+const bars = (n: number) =>
+    '\\tempo 120 .\n' + Array.from({ length: n }, () => ':4 0.6 0.6 0.6 0.6').join(' | ')
+const BAR = 3840
+
+/** Bars 1 2 1 2 3: a repeat, then 3/4 in bar 3. */
+const REPEATS =
+    '\\tempo 120 .\n\\ts 4 4\n\\ro :4 0.6 0.6 0.6 0.6 | \\rc 2 0.6 0.6 0.6 0.6 | \\ts 3 4 0.6 0.6 0.6'
+
+describe('the ends a range snaps to (#98)', () => {
+    const played: PlayedBar[] = playedBars(lookupOf(REPEATS))
+
+    it('bar lines by default, every beat with Shift, and the end of the song', () => {
+        expect(snaps(played, false)).toEqual([0, 3840, 7680, 11520, 15360, 18240])
+        const beats = snaps(played, true)
+        expect(beats.slice(0, 5)).toEqual([0, 960, 1920, 2880, 3840])
+        // 3/4 in the last bar: three beats, then the end.
+        expect(beats.slice(-4)).toEqual([15360, 16320, 17280, 18240])
+    })
+
+    it('the range of the bar at a tick: Loop with no range in a long piece', () => {
+        expect(barRange(played, 0)).toEqual({ start: 0, end: 3840 })
+        expect(barRange(played, 9000)).toEqual({ start: 7680, end: 11520 })
+        expect(barRange(played, 99999)).toEqual({ start: 15360, end: 18240 })
+    })
+
+    it('its bars as printed: the second time through a repeat says its own number; one bar, one number', () => {
+        expect(barsOf(played, { start: 3840, end: 15360 })).toEqual([2, 2])
+        expect(barsOf(played, { start: 7680, end: 18240 })).toEqual([1, 3])
+        expect(barsOf(played, { start: 960, end: 1920 })).toEqual([1])
+        expect(barsOf(played, { start: 7680, end: 11520 })).toEqual([1])
+    })
+})
+
+describe('moving one end of a range (#98)', () => {
+    const played = playedBars(lookupOf(bars(16)))
+    const list = snaps(played, false)
+    const beats = snaps(played, true)
+    const r = { start: 4 * BAR, end: 8 * BAR }
+
+    it('the end never passes the start: it stops one bar, or one beat, after it', () => {
+        expect(placeEnd(r, true, 10 * BAR, list)).toEqual({ start: 4 * BAR, end: 10 * BAR })
+        expect(placeEnd(r, true, 2 * BAR, list)).toEqual({ start: 4 * BAR, end: 5 * BAR })
+        expect(placeEnd(r, true, 4 * BAR, beats)).toEqual({ start: 4 * BAR, end: 4 * BAR + 960 })
+        expect(placeEnd(r, false, 9 * BAR, list)).toEqual({ start: 7 * BAR, end: 8 * BAR })
+        expect(placeEnd(r, false, 9 * BAR, beats)).toEqual({
+            start: 8 * BAR - 960,
+            end: 8 * BAR
+        })
+    })
+
+    it('the keys of a handle: a bar, a beat with Shift, Home and End; Up as Right', () => {
+        const key = (end: boolean, name: string, shift = false) =>
+            rangeKey(played, r, end, name, shift)
+        expect(key(false, 'ArrowRight')).toEqual({ start: 5 * BAR, end: 8 * BAR })
+        expect(key(false, 'ArrowUp')).toEqual(key(false, 'ArrowRight'))
+        expect(key(false, 'ArrowLeft')).toEqual({ start: 3 * BAR, end: 8 * BAR })
+        expect(key(false, 'ArrowDown')).toEqual(key(false, 'ArrowLeft'))
+        expect(key(false, 'ArrowLeft', true)).toEqual({ start: 4 * BAR - 960, end: 8 * BAR })
+        expect(key(true, 'ArrowRight', true)).toEqual({ start: 4 * BAR, end: 8 * BAR + 960 })
+        expect(key(true, 'ArrowLeft')).toEqual({ start: 4 * BAR, end: 7 * BAR })
+        expect(key(false, 'Home')).toEqual({ start: 0, end: 8 * BAR })
+        expect(key(true, 'End')).toEqual({ start: 4 * BAR, end: 16 * BAR })
+        // The start's End and the end's Home stop one bar from the other end.
+        expect(key(false, 'End')).toEqual({ start: 7 * BAR, end: 8 * BAR })
+        expect(key(true, 'Home')).toEqual({ start: 4 * BAR, end: 5 * BAR })
+        // At the song's ends they stay.
+        expect(rangeKey(played, { start: 0, end: BAR }, false, 'ArrowLeft', false)).toEqual({
+            start: 0,
+            end: BAR
+        })
+        expect(
+            rangeKey(played, { start: 15 * BAR, end: 16 * BAR }, true, 'ArrowRight', false)
+        ).toEqual({ start: 15 * BAR, end: 16 * BAR })
+        // Any other key is not the handle's.
+        for (const name of [' ', 'Enter', 'Tab', 'Escape', 'a', 'PageUp'])
+            expect(rangeKey(played, r, true, name, false)).toBeNull()
+    })
+})
+
+/** alphaTab's own score, MIDI and tick lookup of an alphaTex: what its API makes. */
+function midiOf(tex: string) {
+    const score = alphaTab.importer.ScoreLoader.loadAlphaTex(tex)
+    const midi = new alphaTab.midi.MidiFile()
+    const handler = new alphaTab.midi.AlphaSynthMidiFileHandler(midi)
+    const generator = new alphaTab.midi.MidiFileGenerator(score, new alphaTab.Settings(), handler)
+    generator.generate()
+    return { score, midi, lookup: generator.tickLookup }
+}
+
+type Handler = (e: unknown) => void
+const emitter = (replay?: unknown) => {
+    const handlers: Handler[] = []
+    return {
+        on: (h: Handler) => {
+            handlers.push(h)
+            if (replay !== undefined) h(replay)
+            return () => {}
+        },
+        fire: (e?: unknown) => handlers.forEach((h) => h(e))
+    }
+}
+type Range = { startTick: number; endTick: number } | null
+/**
+ * An alphaTab API stand-in with alphaTab's real score, MIDI and tick lookup; draws nothing. Its
+ * player keeps a range as alphaTab's does: set, it seeks to its start; `stop()` goes there.
+ */
+class FakeApi {
+    static made: FakeApi[] = []
+    static shape: (api: FakeApi) => void = () => {}
+    calls: string[] = []
+    renderFinished = emitter()
+    postRenderFinished = emitter()
+    error = emitter()
+    playerStateChanged = emitter()
+    playerPositionChanged = emitter({ currentTime: 0, endTime: 0, currentTick: 0 })
+    soundFontLoaded = emitter()
+    playerReady = emitter()
+    scoreLoaded = emitter()
+    midiLoad = emitter()
+    beatMouseDown = emitter()
+    beatMouseMove = emitter()
+    beatMouseUp = emitter()
+    renderer = {
+        partialRenderFinished: emitter(),
+        boundsLookup: {
+            staffSystems: [{ visualBounds: { x: 0, y: 0, w: 600, h: 80 } }],
+            findBeat: () => ({
+                onNotesX: 105,
+                realBounds: { x: 100, y: 0, w: 20, h: 80 },
+                beat: { index: 0, voice: { beats: { length: 4 } } },
+                barBounds: {
+                    masterBarBounds: {
+                        visualBounds: { x: 100, y: 4, w: 200, h: 70 },
+                        realBounds: { x: 98, y: 0, w: 204, h: 80 },
+                        staffSystemBounds: null
+                    }
+                }
+            })
+        }
+    }
+    settings: { player: Record<string, unknown>; core: Record<string, unknown> }
+    masterVolume = 1
+    metronomeVolume = 0
+    countInVolume = 0
+    playbackSpeed = 1
+    player: unknown = null
+    score: alphaTab.model.Score | null = null
+    tickCache: alphaTab.midi.MidiTickLookup | null = null
+    held: Range = null
+    constructor(_el: HTMLElement, settings: { player: Record<string, unknown> }) {
+        this.settings = { player: { ...settings.player }, core: {} }
+        FakeApi.made.push(this)
+        FakeApi.shape(this)
+    }
+    tex(text: string) {
+        queueMicrotask(() => {
+            const { score, midi, lookup } = midiOf(text)
+            this.score = score
+            this.scoreLoaded.fire(score)
+            this.tickCache = lookup
+            this.midiLoad.fire(midi)
+            this.renderFinished.fire()
+            this.postRenderFinished.fire()
+        })
+    }
+    updateSettings() {
+        this.calls.push(`updateSettings ${String(this.settings.player['playerMode'])}`)
+    }
+    loadSoundFont() {
+        this.calls.push('loadSoundFont')
+    }
+    set isLooping(on: boolean) {
+        this.calls.push(`isLooping ${on}`)
+    }
+    get playbackRange(): Range {
+        return this.held
+    }
+    set playbackRange(range: Range) {
+        this.held = range
+        this.calls.push(range ? `range ${range.startTick}-${range.endTick}` : 'range null')
+        if (range) this.tickPosition = range.startTick
+    }
+    at = 0
+    get tickPosition(): number {
+        return this.at
+    }
+    set tickPosition(tick: number) {
+        this.at = tick
+        this.calls.push(`tickPosition ${tick}`)
+        queueMicrotask(() =>
+            this.playerPositionChanged.fire({
+                currentTime: 0,
+                endTime: 0,
+                currentTick: tick,
+                isSeek: true
+            })
+        )
+    }
+    highlightPlaybackRange() {
+        this.calls.push('highlight')
+    }
+    applyPlaybackRangeFromHighlight() {
+        this.calls.push('apply')
+    }
+    playPause() {
+        this.calls.push('playPause')
+    }
+    stop() {
+        this.calls.push(`stop to ${this.held ? this.held.startTick : 0}`)
+    }
+    render() {}
+    destroy() {}
+}
+const fakeModule = () =>
+    ({
+        AlphaTabApi: FakeApi,
+        FontFileFormat: { Woff2: 3 },
+        LogLevel: { Warning: 2 },
+        PlayerMode: { Disabled: 0, EnabledSynthesizer: 2 },
+        ScrollMode: { Off: 0, Continuous: 1, OffScreen: 2 },
+        LayoutMode: { Page: 0, Horizontal: 1 },
+        synth: { PlayerState: { Paused: 0, Playing: 1 } }
+    }) as unknown as AlphaTabModule
+
+describe('the loop range of a tab (#98)', () => {
+    const assets = { scriptFile: null, font: 'data:font/woff2;base64,', soundFont: 'sonivox.sf3' }
+    const tick = () => new Promise((r) => setTimeout(r, 0))
+
+    async function drawn(
+        source = bars(64),
+        shape: (api: FakeApi) => void = () => {},
+        language: 'en' | 'fr' = 'en'
+    ) {
+        FakeApi.made = []
+        FakeApi.shape = shape
+        const h = document.createElement('div')
+        document.body.appendChild(h)
+        const result = renderTab('tab', source, h, {
+            alphaTab: fakeModule(),
+            assets,
+            language
+        })
+        await result.ready
+        const api = FakeApi.made[0]!
+        // The lane and its range layer: 640 px wide, 10 px a bar of 64 (2 s each).
+        for (const el of h.querySelectorAll<HTMLElement>('.mn-tab-lane, .mn-tab-range'))
+            el.getBoundingClientRect = () =>
+                ({ left: 0, width: 640, top: 0, height: 24 }) as DOMRect
+        const q = <E extends Element = HTMLElement>(cls: string) => h.querySelector<E>(cls)
+        const loop = q<HTMLButtonElement>('.mn-tab-bar .mn-tab-loop')!
+        const chip = q('.mn-tab-chip')
+        const handles = [...h.querySelectorAll<HTMLElement>('.mn-tab-handle')]
+        const key = (el: HTMLElement, name: string, shiftKey = false) => {
+            const event = new KeyboardEvent('keydown', {
+                key: name,
+                shiftKey,
+                bubbles: true,
+                cancelable: true
+            })
+            el.dispatchEvent(event)
+            return event.defaultPrevented
+        }
+        const beat = (bar: number, i = 0) =>
+            api.score!.tracks[0]!.staves[0]!.bars[bar - 1]!.voices[0]!.beats[i]!
+        const click = (bar: number, i = 0) => {
+            api.beatMouseDown.fire(beat(bar, i))
+            api.beatMouseUp.fire(beat(bar, i))
+        }
+        const play = async () => {
+            q<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
+            api.player = {}
+            api.playerReady.fire()
+            await tick()
+            await tick()
+        }
+        const said = () => q('.mn-tab-position [role="status"]')?.textContent ?? ''
+        return { h, api, result, q, loop, chip, handles, key, beat, click, play, said }
+    }
+
+    it('Loop with no range loops the bar under the start mark in a long piece, drawn on the position bar and the score; nothing loads', async () => {
+        const { h, api, result, loop, chip, handles, click, q } = await drawn()
+        expect(chip!.hidden).toBe(true)
+        expect(q('.mn-tab-range')!.hidden).toBe(true)
+        // The library draws the range: alphaTab's own selection is hidden.
+        expect(q('.mn-tab-surface')!.classList.contains('mn-tab-ranged')).toBe(true)
+        expect(h.querySelector('.mn-tab-spans')).toBeNull()
+        click(10)
+        loop.click()
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
+        expect(chip!.hidden).toBe(false)
+        expect(chip!.textContent).toBe('Bar 10×')
+        expect(chip!.getAttribute('aria-label')).toBe('Loop: bar 10')
+        expect(chip!.classList.contains('mn-tab-selection')).toBe(false)
+        // The chip sits on the position row, not on the bar (decision 13).
+        expect(chip!.parentElement!.classList.contains('mn-tab-position')).toBe(true)
+        expect(q('.mn-tab-range')!.hidden).toBe(false)
+        expect(handles.map((el) => el.getAttribute('aria-valuetext'))).toEqual([
+            'Bar 10, beat 1',
+            'Bar 10, beat 4'
+        ])
+        expect(handles.map((el) => el.getAttribute('aria-label'))).toEqual([
+            'Loop start',
+            'Loop end'
+        ])
+        expect(parseFloat(q('.mn-tab-span')!.style.left)).toBeCloseTo((9 / 64) * 100, 9)
+        expect(h.querySelectorAll('.mn-tab-spans > div')).toHaveLength(1)
+        // Hard rule 1: the player stays off, no settings sent to it, no soundfont.
+        expect(api.settings.player['playerMode']).toBe(0)
+        expect(api.calls).toEqual([])
+        result.destroy()
+    })
+
+    it('hard rule 1: every control of the range before the first Play loads nothing', async () => {
+        const { api, result, loop, chip, handles, key, beat, click } = await drawn()
+        loop.click()
+        for (const name of ['ArrowRight', 'ArrowLeft', 'Home', 'End'])
+            for (const h of handles) key(h, name, name === 'ArrowLeft')
+        const at = (type: string, x: number) =>
+            handles[0]!.dispatchEvent(
+                new PointerEvent(type, { bubbles: true, clientX: x, pointerId: 5 })
+            )
+        at('pointerdown', 0)
+        at('pointermove', 100)
+        at('pointerup', 100)
+        click(60)
+        loop.click()
+        chip!.querySelector<HTMLButtonElement>('.mn-tab-clear')!.click()
+        api.beatMouseDown.fire(beat(3))
+        api.beatMouseMove.fire(beat(5))
+        api.beatMouseUp.fire(beat(5))
+        expect(api.settings.player['playerMode']).toBe(0)
+        expect(api.calls).toEqual([])
+        result.destroy()
+    })
+
+    it('says its names in French', async () => {
+        const { result, loop, chip, handles, key } = await drawn(bars(64), () => {}, 'fr')
+        loop.click()
+        key(handles[1]!, 'ArrowRight')
+        expect(chip!.textContent).toBe('Mes. 1-2×')
+        expect(chip!.getAttribute('aria-label')).toBe('Boucle : mesures 1 à 2')
+        expect(handles[0]!.getAttribute('aria-label')).toBe('Début de la boucle')
+        expect(handles[1]!.getAttribute('aria-valuetext')).toBe('Mesure 2, temps 4')
+        loop.click()
+        expect(chip!.getAttribute('aria-label')).toBe('Sélection : mesures 1 à 2')
+        expect(chip!.querySelector('button')!.getAttribute('aria-label')).toBe('Effacer la boucle')
+        result.destroy()
+    })
+
+    it('keeps the range set before the first Play, gives it to alphaTab once its player is ready, and Play starts in it', async () => {
+        const { api, result, loop, handles, key, play, q } = await drawn()
+        loop.click()
+        // The keys of the handles: a bar, a beat with Shift; each taken from the page.
+        expect(key(handles[1]!, 'ArrowRight')).toBe(true)
+        key(handles[1]!, 'ArrowRight')
+        key(handles[1]!, 'ArrowRight', true)
+        expect(key(handles[0]!, 'ArrowRight')).toBe(true)
+        expect(key(handles[0]!, ' ')).toBe(false)
+        expect(q('.mn-tab-chip')!.getAttribute('aria-label')).toBe('Loop: bars 2 to 4')
+        // The start mark went into the loop: bar 2, 0:02.
+        expect(q('.mn-tab-elapsed')!.textContent).toBe('0:02')
+        expect(api.calls).toEqual([])
+        await play()
+        const given = api.calls.indexOf(`range ${BAR}-${3 * BAR + 960}`)
+        expect(given).toBeGreaterThan(-1)
+        expect(api.calls).toContain('isLooping true')
+        expect(api.calls.at(-1)).toBe('playPause')
+        expect(given).toBeLessThan(api.calls.length - 1)
+        result.destroy()
+    })
+
+    it('a one-beat range: alphaTab gets its ticks, and the library draws it', async () => {
+        const { h, api, result, loop, handles, key, play, chip } = await drawn()
+        loop.click()
+        key(handles[1]!, 'Home', true)
+        expect(chip!.getAttribute('aria-label')).toBe('Loop: bar 1')
+        expect(handles[1]!.getAttribute('aria-valuetext')).toBe('Bar 1, beat 1')
+        expect(h.querySelectorAll('.mn-tab-spans > div')).toHaveLength(1)
+        await play()
+        expect(api.calls).toContain('range 0-960')
+        result.destroy()
+    })
+
+    it('Loop off keeps a selection, drawn lighter, and alphaTab gets no range; Loop again loops it', async () => {
+        const { h, api, result, loop, chip, handles, key, play, q } = await drawn()
+        loop.click()
+        key(handles[1]!, 'ArrowRight')
+        await play()
+        api.calls.length = 0
+        loop.click()
+        expect(api.calls).toEqual(['isLooping false', 'range null'])
+        expect(chip!.hidden).toBe(false)
+        expect(chip!.getAttribute('aria-label')).toBe('Selection: bars 1 to 2')
+        expect(chip!.classList.contains('mn-tab-selection')).toBe(true)
+        expect(q('.mn-tab-range')!.classList.contains('mn-tab-selection')).toBe(true)
+        expect(h.querySelector('.mn-tab-spans')!.classList.contains('mn-tab-selection')).toBe(true)
+        // Stop without a loop: alphaTab has no range, back to the start of the song.
+        q<HTMLButtonElement>('.mn-tab-bar .mn-tab-stop')!.click()
+        expect(api.calls.at(-1)).toBe('stop to 0')
+        api.calls.length = 0
+        loop.click()
+        expect(api.calls).toEqual(['isLooping true', `range 0-${2 * BAR}`, 'tickPosition 0'])
+        // Stop with a loop: back to the start of the range.
+        key(handles[0]!, 'ArrowRight')
+        q<HTMLButtonElement>('.mn-tab-bar .mn-tab-stop')!.click()
+        expect(api.calls.at(-1)).toBe(`stop to ${BAR}`)
+        result.destroy()
+    })
+
+    it('Loop with no range while playing: the bar that plays; a loop set plays from its start', async () => {
+        const { api, result, loop, chip, play } = await drawn()
+        await play()
+        api.tickPosition = 5 * BAR + 960
+        api.calls.length = 0
+        loop.click()
+        expect(chip!.getAttribute('aria-label')).toBe('Loop: bar 6')
+        expect(api.calls).toEqual([
+            'isLooping true',
+            `range ${5 * BAR}-${6 * BAR}`,
+            `tickPosition ${5 * BAR}`
+        ])
+        result.destroy()
+    })
+
+    it('a short riff on one line: Loop loops it whole, with no range', async () => {
+        const { api, result, loop, chip, play } = await drawn('layout: line\n' + bars(4))
+        expect(chip).not.toBeNull()
+        loop.click()
+        expect(chip!.hidden).toBe(true)
+        await play()
+        expect(api.calls).toContain('isLooping true')
+        expect(api.calls.filter((call) => call.startsWith('range'))).toEqual(['range null'])
+        result.destroy()
+    })
+
+    it('a click in the score outside a loop switches it off and says so; inside, the loop stays', async () => {
+        const { api, result, loop, chip, handles, key, click, play, said } = await drawn()
+        click(5)
+        loop.click()
+        for (let i = 0; i < 3; i++) key(handles[1]!, 'ArrowRight')
+        await play()
+        click(6, 2)
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
+        expect(said()).toBe('')
+        api.calls.length = 0
+        // Outside: alphaTab drops the range before the click seeks, so it doesn't clamp it.
+        api.beatMouseDown.fire(api.score!.tracks[0]!.staves[0]!.bars[19]!.voices[0]!.beats[0]!)
+        expect(api.calls).toEqual(['range null'])
+        api.beatMouseUp.fire(null)
+        expect(loop.getAttribute('aria-pressed')).toBe('false')
+        expect(api.calls).toContain('isLooping false')
+        expect(said()).toBe('Loop off: bar 20 is outside bars 5 to 8')
+        expect(chip!.getAttribute('aria-label')).toBe('Selection: bars 5 to 8')
+        result.destroy()
+    })
+
+    it('before the first Play, a click outside a loop switches it off and says so too', async () => {
+        const { api, result, loop, click, said } = await drawn()
+        loop.click()
+        click(3)
+        expect(loop.getAttribute('aria-pressed')).toBe('false')
+        expect(said()).toBe('Loop off: bar 3 is outside bar 1')
+        expect(api.calls).toEqual([])
+        result.destroy()
+    })
+
+    it('a point of the position bar outside a loop switches it off and says so, before the seek', async () => {
+        const { h, api, result, loop, play, said } = await drawn()
+        loop.click()
+        await play()
+        api.calls.length = 0
+        const lane = h.querySelector<HTMLElement>('.mn-tab-lane')!
+        const at = (type: string) =>
+            lane.dispatchEvent(
+                new PointerEvent(type, { bubbles: true, clientX: 320, pointerId: 1 })
+            )
+        at('pointerdown')
+        at('pointermove')
+        // Not while the drag runs: at the release.
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
+        at('pointerup')
+        expect(api.calls).toEqual(['isLooping false', 'range null', `tickPosition ${32 * BAR}`])
+        expect(said()).toBe('Loop off: bar 33 is outside bar 1')
+        result.destroy()
+    })
+
+    it('a drag over beats in the score makes the range: before Play a selection, Play from its start; after it, a loop while Loop is pressed', async () => {
+        const { api, result, loop, chip, beat, play, q } = await drawn()
+        api.beatMouseDown.fire(beat(10, 2))
+        api.beatMouseMove.fire(beat(8))
+        expect(chip!.textContent).toBe('Bars 8-10×')
+        // The range is this one: no range of the start mark (0.28.0's) is drawn.
+        expect(q('.mn-tab-start:not(.mn-tab-spans) .mn-tab-start-range')).toBeNull()
+        expect(q('.mn-tab-spans .mn-tab-start-range')).not.toBeNull()
+        // Back on the beat pressed: the range stays, as alphaTab's does.
+        api.beatMouseMove.fire(beat(10, 2))
+        expect(chip!.textContent).toBe('Bars 8-10×')
+        api.beatMouseUp.fire(beat(8))
+        expect(chip!.getAttribute('aria-label')).toBe('Selection: bars 8 to 10')
+        expect(q('.mn-tab-elapsed')!.textContent).toBe('0:14')
+        expect(api.calls).toEqual([])
+        loop.click()
+        await play()
+        expect(api.calls).toContain(`range ${7 * BAR}-${9 * BAR + 3 * 960}`)
+        // Playing in bar 21: a drag over bars 20 and 21 plays from its start, not from there.
+        api.playerPositionChanged.fire({
+            currentTime: 41000,
+            endTime: 128000,
+            currentTick: 20 * BAR + 960
+        })
+        api.calls.length = 0
+        api.beatMouseDown.fire(beat(20))
+        api.beatMouseMove.fire(beat(21, 1))
+        api.beatMouseUp.fire(beat(21, 1))
+        expect(api.calls).toContain(`range ${19 * BAR}-${20 * BAR + 2 * 960}`)
+        expect(api.calls).not.toContain(`tickPosition ${20 * BAR + 960}`)
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
+        result.destroy()
+    })
+
+    it('a click in a bar played twice, in a range of its second time, goes to the second time', async () => {
+        // Bars 1 2 3 1 2 3 4 to 9: twelve played bars; the second time of bar 1 is played bar 4.
+        const tex =
+            '\\tempo 120 .\n\\ro :4 0.6 0.6 0.6 0.6 | 0.6 0.6 0.6 0.6 | \\rc 2 0.6 0.6 0.6 0.6 | ' +
+            Array.from({ length: 6 }, () => '0.6 0.6 0.6 0.6').join(' | ')
+        const { h, api, result, loop, play, click, handles, key, q } = await drawn(tex)
+        // A point on the position bar at the second time of bar 1 (12 played bars, 640 px).
+        const lane = h.querySelector<HTMLElement>('.mn-tab-lane')!
+        const x = (3.5 / 12) * 640
+        for (const type of ['pointerdown', 'pointerup'])
+            lane.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, pointerId: 1 }))
+        loop.click()
+        expect(h.querySelector('.mn-tab-chip')!.getAttribute('aria-label')).toBe('Loop: bar 1')
+        // Before the first Play too: the start goes to the second time (6.5 s), not the first.
+        click(1, 1)
+        expect(q('.mn-tab-elapsed')!.textContent).toBe('0:07')
+        // Bars 3 then 1 (its second time): drawn in the order of the score, bar 1 first.
+        const drawnBars: number[] = []
+        const bounds = api.renderer.boundsLookup
+        const find = bounds.findBeat
+        bounds.findBeat = ((beat: alphaTab.model.Beat) => {
+            drawnBars.push(beat.voice.bar.index)
+            return find()
+        }) as typeof find
+        key(handles[0]!, 'ArrowLeft')
+        expect(h.querySelector('.mn-tab-chip')!.getAttribute('aria-label')).toBe(
+            'Loop: bars 3 to 1'
+        )
+        expect(drawnBars).toEqual([0, 2])
+        key(handles[0]!, 'ArrowRight')
+        await play()
+        expect(api.calls).toContain(`range ${3 * BAR}-${4 * BAR}`)
+        api.calls.length = 0
+        click(1, 1)
+        expect(api.calls).toEqual([`tickPosition ${3 * BAR + 960}`])
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
+        result.destroy()
+    })
+
+    it('the handles by pointer: bars, beats with Shift, set at the release; the time on the left while they move; nothing left listening', async () => {
+        const watch = listeners(document)
+        const { api, result, loop, chip, handles, q } = await drawn()
+        loop.click()
+        const end = handles[1]!
+        const at = (type: string, x: number, shiftKey = false, el = end) =>
+            el.dispatchEvent(
+                new PointerEvent(type, { bubbles: true, clientX: x, pointerId: 3, shiftKey })
+            )
+        at('pointerdown', 10)
+        // A second finger on the other handle doesn't take the drag.
+        handles[0]!.dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true, clientX: 0, pointerId: 4 })
+        )
+        at('pointermove', 198)
+        // The nearest bar line: bar 20's end, at 40 s.
+        expect(chip!.textContent).toBe('Bars 1-20×')
+        expect(q('.mn-tab-elapsed')!.textContent).toBe('0:40')
+        at('pointermove', 203, true)
+        expect(handles[1]!.getAttribute('aria-valuetext')).toBe('Bar 21, beat 1')
+        at('pointerup', 203, true)
+        expect(chip!.getAttribute('aria-label')).toBe('Loop: bars 1 to 21')
+        expect(q('.mn-tab-elapsed')!.textContent).toBe('0:00')
+        // The start never passes the end: one bar before it.
+        at('pointerdown', 10, false, handles[0])
+        at('pointermove', 600, false, handles[0])
+        at('pointerup', 600, false, handles[0])
+        expect(chip!.getAttribute('aria-label')).toBe('Loop: bar 21')
+        expect(handles[0]!.getAttribute('aria-valuetext')).toBe('Bar 21, beat 1')
+        // A cancel puts it back.
+        at('pointerdown', 10, false, handles[0])
+        at('pointermove', 0, false, handles[0])
+        expect(chip!.textContent).toBe('Bars 20-21×')
+        handles[0]!.dispatchEvent(
+            new PointerEvent('pointercancel', { bubbles: true, pointerId: 3 })
+        )
+        expect(chip!.getAttribute('aria-label')).toBe('Loop: bar 21')
+        at('pointerdown', 10)
+        result.destroy()
+        expect(api.calls).toEqual([])
+        expect(watch.now()).toEqual([])
+        watch.stop()
+    })
+
+    it('the clear button removes the range and releases Loop', async () => {
+        const { h, api, result, loop, chip, play } = await drawn()
+        loop.click()
+        await play()
+        api.calls.length = 0
+        chip!.querySelector<HTMLButtonElement>('.mn-tab-clear')!.click()
+        expect(chip!.hidden).toBe(true)
+        expect(h.querySelector('.mn-tab-spans')).toBeNull()
+        expect(loop.getAttribute('aria-pressed')).toBe('false')
+        expect(api.calls).toEqual(['isLooping false', 'range null'])
+        result.destroy()
+    })
+
+    it('a short riff keeps its Loop: the whole riff, alphaTab clears its own range on a click', async () => {
+        const { api, result, loop, chip, play } = await drawn(bars(4))
+        expect(chip).toBeNull()
+        expect(api.settings.player['resetPlaybackRangeOnClick']).toBeUndefined()
+        loop.click()
+        await play()
+        expect(api.calls).toContain('isLooping true')
+        expect(api.calls.some((call) => call.startsWith('range'))).toBe(false)
+        result.destroy()
+        // A long one: the library decides what a click does.
+        const long = await drawn()
+        expect(long.api.settings.player['resetPlaybackRangeOnClick']).toBe(false)
+        long.result.destroy()
+    })
+
+    it("fails soft when alphaTab's shape differs: a range setter that throws, a lookup that throws", async () => {
+        const thrower = await drawn(bars(64), (api) => {
+            Object.defineProperty(api, 'playbackRange', {
+                get: () => null,
+                set: () => {
+                    throw new TypeError('not a function')
+                }
+            })
+        })
+        thrower.loop.click()
+        await thrower.play()
+        // Loop loops the whole song, as before; the music plays.
+        expect(thrower.api.calls).toContain('isLooping true')
+        expect(thrower.api.calls.at(-1)).toBe('playPause')
+        expect(() => thrower.click(30)).not.toThrow()
+        thrower.result.destroy()
+        const broken = await drawn()
+        broken.api.tickCache!.findBeat = () => {
+            throw new TypeError('not a function')
+        }
+        broken.loop.click()
+        // On the position bar only: no drawing on the score.
+        expect(broken.chip!.hidden).toBe(false)
+        expect(broken.h.querySelector('.mn-tab-spans')).toBeNull()
+        expect(() => broken.click(3)).not.toThrow()
+        broken.result.destroy()
+    })
+})
+
+describe('the alphaTab the loop range relies on (#98)', () => {
+    it('still loops, keeps a click in a range and forgets a range set before its player, as the library expects', () => {
+        // When this fails after an alphaTab update, read its player again (facts 1, 2, 3 and 8
+        // of the plan "v0.29 Sections and loop range"): the loop range may need a change.
+        const source = readFileSync(
+            new URL(
+                '../../node_modules/@coderline/alphatab/dist/alphaTab.core.mjs',
+                import.meta.url
+            ),
+            'utf8'
+        )
+        // Each pass of a loop fires `finished`, then goes back to the range's start.
+        expect(source).toMatch(
+            /else if \(this\.isLooping\) \{[^}]*this\.finished\.trigger\(\);\s*this\.tickPosition = startTick;/
+        )
+        // A range limits playback whether or not it loops; `stop()` goes to its start.
+        expect(source).toContain('if (this.playbackRange && this.sequencer.isPlayingMain) {')
+        expect(source).toContain(
+            'this.tickPosition = this.sequencer.mainPlaybackRange ? this.sequencer.mainPlaybackRange.startTick : 0;'
+        )
+        // The setting that keeps a range on a click, still read where a click ends.
+        expect(source).toContain('resetPlaybackRangeOnClick = true;')
+        expect(source).toContain(
+            'else if (!this.settings.player.resetPlaybackRangeOnClick) return false;'
+        )
+        // A click seeks inside a range (it clamps): a click outside must drop the range first.
+        expect(source).toMatch(
+            /if \(beatTick < playbackRange\.startTick\) beatTick = playbackRange\.startTick;/
+        )
+        // The player's wrapper drops a range set before the player exists (the hand-over gives
+        // it at `playerReady`); when it keeps it, the hand-over can be simpler.
+        expect(source).toContain(
+            'if (this._instance) this._instance.playbackRange = this._shiftPlaybackRangeToPlayer(value);'
+        )
+        expect(source).toContain('value.isLooping = this._isLooping;')
+        expect(source).not.toContain('value.playbackRange = this._playbackRange')
+    })
+})

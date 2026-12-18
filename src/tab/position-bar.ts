@@ -157,8 +157,20 @@ export interface PositionBar {
     barChanged: (index: number) => void
     /** Says a change the reader did not ask for, in a polite live region (slice 3). */
     say(text: string): void
+    /** Called before a point chosen on the bar is sought (the loop range, #98: outside a loop). */
+    seeking: (tick: number) => void
+    /** What a press on the `range` layer drags (slice 3's handles); null: not the bar's press. */
+    grab: (target: EventTarget | null) => Grab | null
+    /** Shows the time of a tick on the left while a range's handle moves; null: the position. */
+    peek(tick: number | null): void
     destroy(): void
 }
+
+/**
+ * A drag that a press on the `range` layer gives (#98): called with the point on the lane (0 to 1,
+ * not clamped) at the press, at each move and at the release (`done`), and with NaN at a cancel.
+ */
+export type Grab = (f: number, done: boolean, shift: boolean) => void
 
 /** Position events the thumb waits, after a seek, for the music to get there (a seek lost). */
 const HOLD_EVENTS = 30
@@ -208,8 +220,8 @@ export function positionBar(
     let last = { tick: 0, time: 0, length: 0 }
     /** What is shown, so an event that changes nothing writes nothing. */
     const shown = { f: NaN, elapsed: '', total: '', now: NaN, max: NaN, bar: -1 }
-    /** A drag: where the lane was at its start. */
-    let drag: { left: number; width: number; id: number } | null = null
+    /** A drag: where the lane was at its start; `own`, a handle's (`grab`). */
+    let drag: { left: number; width: number; id: number; own: Grab | null } | null = null
     /** A seek sent: the thumb stays there until the music is (or a while has passed). */
     let hold: { tick: number; left: number } | null = null
 
@@ -249,6 +261,7 @@ export function positionBar(
     function choose(tick: number, done: boolean) {
         const length = last.length || song.endTime
         paint(tick, at(tick) * length, length)
+        if (done) result.seeking(tick)
         const taken = seek(tick, done)
         if (!done) return
         // Not taken (another alphaTab): back to where the music is.
@@ -260,20 +273,25 @@ export function positionBar(
     }
     const point = (event: PointerEvent, done: boolean) => {
         if (!drag) return
-        const f = Math.min(1, Math.max(0, (event.clientX - drag.left) / (drag.width || 1)))
+        const f = (event.clientX - drag.left) / (drag.width || 1)
+        const { own } = drag
         if (done) end()
+        if (own) return own(f, done, event.shiftKey)
         // Never past the start of the last bar, as End: the very end stops the music, back at 0.
-        choose(Math.min(tickOfTime(song, f * song.endTime), bars.at(-1)?.start ?? Infinity), done)
+        const tick = tickOfTime(song, Math.min(1, Math.max(0, f)) * song.endTime)
+        choose(Math.min(tick, bars.at(-1)?.start ?? Infinity), done)
     }
     const end = () => {
         drag = null
         el.classList.remove('mn-tab-dragging')
     }
     lane.addEventListener('pointerdown', (event) => {
-        // The range layer's handles (slice 3) take their own presses.
-        if (drag || event.button > 0 || range.contains(event.target as Node)) return
+        // A press on the range layer drags a handle (slice 3), or nothing: never a seek.
+        const ranged = range.contains(event.target as Node)
+        const own = ranged ? result.grab(event.target) : null
+        if (drag || event.button > 0 || (ranged && !own)) return
         const box = lane.getBoundingClientRect()
-        drag = { left: box.left, width: box.width, id: event.pointerId }
+        drag = { left: box.left, width: box.width, id: event.pointerId, own }
         el.classList.add('mn-tab-dragging')
         try {
             // The moves and the release come here wherever the pointer goes: no listener on the
@@ -293,8 +311,10 @@ export function positionBar(
     const cancel = (event: PointerEvent) => {
         if (drag?.id !== event.pointerId) return
         // Taken by the browser: back to where the music is, no seek.
+        const { own } = drag
         end()
-        paint(last.tick, last.time, last.length)
+        if (own) own(NaN, true, false)
+        else paint(last.tick, last.time, last.length)
     }
     lane.addEventListener('pointercancel', cancel)
     lane.addEventListener('lostpointercapture', cancel)
@@ -328,6 +348,14 @@ export function positionBar(
         barChanged: () => {},
         say(text) {
             live.textContent = text
+        },
+        seeking: () => {},
+        grab: () => null,
+        peek(tick) {
+            const length = last.length || song.endTime
+            elapsed.textContent = shown.elapsed = clock(
+                tick === null ? last.time : at(tick) * length
+            )
         },
         destroy() {
             end()

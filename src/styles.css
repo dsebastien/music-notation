@@ -754,6 +754,89 @@
     }
 }
 
+/* The loop range (#98): a handle's hit area lies outside the range, so two never overlap. */
+.mn-tab-ranged .at-selection {
+    display: none;
+}
+
+.mn-tab-span {
+    position: absolute;
+    top: 50%;
+    height: 14px;
+    margin-top: -7px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--mn-accent) 20%, transparent);
+}
+
+.mn-tab-spans.mn-tab-selection > div,
+.mn-tab-selection > .mn-tab-span {
+    background: none;
+    outline: 1px dashed var(--mn-accent);
+}
+
+.mn-tab-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 14px;
+    margin-left: -11px;
+    pointer-events: auto;
+    touch-action: none;
+    cursor: ew-resize;
+    background: linear-gradient(var(--mn-play-fill) 0 0) right 1px center / 4px 18px no-repeat;
+}
+
+.mn-tab-handle + .mn-tab-handle {
+    margin-left: -3px;
+    background-position: left 1px center;
+}
+
+.mn-tab-clear:focus-visible {
+    outline: 2px solid var(--mn-fg);
+}
+
+.mn-tab-chip {
+    padding-left: 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+    background: color-mix(in srgb, var(--mn-accent) 18%, transparent);
+}
+
+.mn-tab-chip.mn-tab-selection {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--mn-faint);
+}
+
+.mn-tab-clear {
+    all: unset;
+    display: inline-block;
+    width: 24px;
+    line-height: 24px;
+    text-align: center;
+    font-size: 14px;
+}
+
+/* The hand (#81), under .mn-block to outrank host rules. */
+.mn-block .mn-tab-position .mn-tab-clear {
+    cursor: pointer;
+}
+
+@media (pointer: coarse) {
+    .mn-tab-handle {
+        width: 40px;
+        margin-left: -36px;
+    }
+
+    .mn-tab-handle + .mn-tab-handle {
+        margin-left: -4px;
+    }
+
+    .mn-tab-clear {
+        width: 44px;
+        line-height: 44px;
+    }
+}
+
 /* The view control (Tab, Score, Both): one segmented group, the view drawn in the accent color. */
 .mn-tab-views {
     display: inline-flex;
