@@ -18,6 +18,7 @@ import type { Translator } from '../i18n/translate.js'
 import { html } from '../render/dom.js'
 import { beatTicks, placeMarks, startMarks, tickOfTime, type FirstPlay } from './before-play.js'
 import { positionShown, type PlayedBar, type PositionBar } from './position-bar.js'
+import { partName } from './sections.js'
 
 /** A range of alphaTab's ticks, its end excluded. */
 export interface Range {
@@ -136,7 +137,7 @@ export function loopRange(
     /** Decision 5: Loop with no range loops a short riff whole, else the bar under the cursor. */
     const long = positionShown(
         bars.length,
-        Boolean(score?.masterBars.some((b) => b.section)),
+        Boolean(score?.masterBars.some((b) => partName(b.section))),
         false
     )
     let range: Range | null = null
