@@ -193,7 +193,7 @@ Add this to your site's `publish.js`. It loads the bundle only on pages that hav
 
 ```js
 ;(() => {
-    const VERSION = '0.28.1'
+    const VERSION = '0.29.0'
     const CDN = `https://cdn.jsdelivr.net/npm/@dsebastien/music-notation@${VERSION}/dist`
     const selector = (languages) => languages.map((l) => `pre > code.language-${l}`).join(', ')
     const BLOCKS = selector([
