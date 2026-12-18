@@ -150,6 +150,25 @@ describe('followScroll', () => {
         follow.destroy()
     })
 
+    it("the position bar's keys and a touch drag on its row move the music, not the page: no pause (#99)", () => {
+        const { score } = scene()
+        const row = score.appendChild(document.createElement('div'))
+        row.className = 'mn-tab-position'
+        const slider = row.appendChild(document.createElement('div'))
+        const follow = followScroll(score, { on: true })
+        for (const key of ['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown']) {
+            slider.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+            expect(follow.active()).toBe(true)
+        }
+        slider.dispatchEvent(new Event('touchmove', { bubbles: true }))
+        row.dispatchEvent(new Event('touchmove', { bubbles: true }))
+        expect(follow.active()).toBe(true)
+        // A wheel over the row still scrolls the page: by hand.
+        slider.dispatchEvent(new Event('wheel', { bubbles: true }))
+        expect(follow.active()).toBe(false)
+        follow.destroy()
+    })
+
     it('a scroll somewhere else (another pane) does not pause it', () => {
         const { score } = scene()
         const other = document.body.appendChild(document.createElement('div'))
