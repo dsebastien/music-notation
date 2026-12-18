@@ -35,6 +35,7 @@ import { withAlphaTabWorker } from './worker.js'
 import { alphaTabFiles } from './folder.js'
 import { tempoAt, tempoControl, type TempoUnit } from './tempo.js'
 import { firstPlay, type FirstPlay } from './before-play.js'
+import { clock, tabPosition, type PositionBar } from './position-bar.js'
 import { mixerProblems, trackMixer, type MixerState, type TrackMixer } from './mixer.js'
 import { tabNeck, type NeckState, type TabNeck } from './neck.js'
 import type { Hand } from '../render/layout.js'
@@ -658,10 +659,7 @@ export interface TabResult {
     destroy(): void
 }
 
-const time = (ms: number) => {
-    const s = Math.max(0, Math.round(ms / 1000))
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-}
+const time = clock
 
 /**
  * The player bar under a score (#82: like every bar, #58): play / pause, stop, loop, metronome,
@@ -684,6 +682,11 @@ function playerBar(
     speed: () => number
     /** The count-in, a switch of the settings panel (#185). */
     countIn: { on: () => boolean; set: (on: boolean) => void }
+    /**
+     * The time on the bar, and where the position goes: `to` sends it to the position bar (#99),
+     * which takes the time off the bar (decision 1).
+     */
+    time: { to: (show: PositionBar['show']) => void }
     destroy: () => void
 } {
     // Kept: the Play button's title changes with the player's state, after the draw.
@@ -881,14 +884,23 @@ function playerBar(
     function showStart() {
         const at = first?.times()
         if (!first || !at) return
-        position.textContent = `${time(at.start / state.speed)} / ${time(at.length / state.speed)}`
+        tell(first.tick(), at.start / state.speed, at.length / state.speed)
         tempoTo(first.tick())
+    }
+    /** The position, on the bar (`m:ss / m:ss`) until the position bar takes it (#99). */
+    let show: PositionBar['show'] = (_tick, now, length) => {
+        position.textContent = `${time(now)} / ${time(length)}`
+    }
+    let told: Parameters<PositionBar['show']> = [0, 0, 0]
+    const tell: PositionBar['show'] = (...at) => {
+        told = at
+        show(...at)
     }
     if (first) first.changed = showStart
     api.playerPositionChanged.on((e) => {
         // alphaTab says 0:00 / 0:00 until its player runs (also when this listener is added).
         if (first?.times()) return showStart()
-        position.textContent = `${time(e.currentTime)} / ${time(e.endTime)}`
+        tell(e.currentTick, e.currentTime, e.endTime)
         tempoTo(e.currentTick)
     })
     showStart()
@@ -896,6 +908,13 @@ function playerBar(
         bar,
         speed: () => state.speed,
         countIn,
+        time: {
+            to: (next) => {
+                show = next
+                position.remove()
+                show(...told)
+            }
+        },
         // A start still waiting never plays, and its spinner never shows.
         destroy: () => {
             cancel()
@@ -1213,13 +1232,29 @@ export function renderTab(
                             )
                         area.insertBefore(neck.el, bar.bar)
                         mixer.onChange(() => neck.trackChanged())
+                        /**
+                         * The position bar (#99), in a module of its own: between the neck and the
+                         * bar, once alphaTab made the song's MIDI and its tick lookup (with the
+                         * drawing, or just after it); it takes the time off the bar.
+                         */
+                        let position: PositionBar | null = null
+                        const place = () => {
+                            if (position || gone || !first) return
+                            const made = tabPosition(doc, tr, current, first, line)
+                            if (!made) return
+                            position = made
+                            area.insertBefore(made.el, played.bar)
+                            played.time.to((...at) => made.show(...at))
+                        }
                         if (first) {
                             const told = first.changed
                             first.changed = () => {
                                 told()
                                 neck.startChanged()
+                                place()
                             }
                         }
+                        place()
                         // Drums and piano have one view only: no control then.
                         if (options.views !== false && tablature) {
                             const views = viewControl(
@@ -1364,6 +1399,7 @@ export function renderTab(
                                 panelOf = null
                                 mixerOf = null
                                 neckOf = null
+                                position?.destroy()
                                 settings.destroy()
                                 mixer.destroy()
                                 neck.destroy()
@@ -1454,9 +1490,11 @@ export function renderTab(
                         }
                         // Touch screens have no hover: a tap on the score shows the bar.
                         el.addEventListener('pointerdown', (event) => {
+                            const target = event.target as Node
                             if (
                                 event.pointerType !== 'touch' ||
-                                bar?.bar.contains(event.target as Node)
+                                bar?.bar.contains(target) ||
+                                position?.el.contains(target)
                             )
                                 return
                             el.classList.toggle('mn-play-open')

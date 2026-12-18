@@ -99,6 +99,10 @@ export const frPlay = {
         'Suivre la musique (en pause pendant que vous faites défiler : lancez la lecture ou cliquez pour suivre de nouveau)',
     'tab.followPausedNote': 'en pause',
 
+    // tab/position-bar.ts: the position bar (#99)
+    'tab.position.label': 'Position dans le morceau',
+    'tab.position.bar': 'Mesure {n} sur {count}',
+
     // tab/index.ts: the view switch
     'tab.view.group': 'Vue',
     'tab.view.tab': 'Tablature',

@@ -487,6 +487,47 @@ describe('the container of the tab bar (#185)', () => {
     })
 })
 
+describe('the position bar (#99)', () => {
+    const ROW = '.mn-tab .mn-tab-position'
+    const LANE = '.mn-tab-position .mn-tab-lane'
+
+    it('takes the presses the area lets through, and gives no width of its own', () => {
+        expect(valueOf(ROW, 'pointer-events')).toBe('auto')
+        expect(valueOf(ROW, 'width')).toBeNull()
+        expect(valueOf(ROW, 'min-width')).toBeNull()
+    })
+
+    it('has a touch area 24 px high with a mouse and 44 px with touch, where a drag never scrolls', () => {
+        expect(valueOf(LANE, 'height')).toBe('24px')
+        expect(valueOf(LANE, 'height', 'pointer: coarse')).toBe('44px')
+        expect(valueOf(LANE, 'touch-action')).toBe('none')
+    })
+
+    it('moves the played part and the thumb by transforms of one custom property: no layout while it plays', () => {
+        expect(valueOf('.mn-tab-position .mn-tab-played', 'transform')).toBe(
+            'scaleX(var(--mn-pos))'
+        )
+        expect(valueOf('.mn-tab-position .mn-tab-thumb', 'transform')).toBe(
+            'translateX(calc(var(--mn-pos) * 100%))'
+        )
+        const moving = rulesOf(STYLES).filter((rule) => /--mn-pos\)/.test(rule.body))
+        for (const rule of moving)
+            expect(rule.body).not.toMatch(/(^|[;\s])(left|width)\s*:[^;]*--mn-pos/)
+    })
+
+    it('fills the played part and the thumb as Play is filled: 3:1 against the bar with any accent', () => {
+        // The same three steps as the bars' fill, so the checks of #184 hold for it.
+        const steps = (selector: string) =>
+            [
+                undefined,
+                'color: color-mix(in srgb, red 50%, blue)',
+                'color: oklch(from red l c h)'
+            ].map((media) => valueOf(selector, '--mn-play-fill', media))
+        expect(steps(ROW)).toEqual(steps('.mn-play'))
+        expect(valueOf('.mn-tab-position .mn-tab-played', 'background')).toBe('var(--mn-play-fill)')
+    })
+})
+
 describe('the neck that follows the music (#100): lit notes in any accent', () => {
     const RELATIVE = 'color: oklch(from red l c h)'
     const NECK = '.mn-tab .mn-neck'

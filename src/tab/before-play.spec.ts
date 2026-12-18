@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import * as alphaTab from '@coderline/alphatab'
-import { firstPlay, songTimes, startMarks, timeOfTick } from './before-play.js'
+import { firstPlay, songTimes, startMarks, tickOfTime, timeOfTick } from './before-play.js'
 import { renderTab, type AlphaTabModule } from './index.js'
 
 /** alphaTab's own MIDI of an alphaTex, its tick lookup, and its score: what its API makes. */
@@ -87,6 +87,40 @@ describe('the length of a piece before the first Play (#182)', () => {
 
     it('is 0 for a song with no event', () => {
         expect(songTimes({ division: 960, tickShift: 0, events: [] }).endTime).toBe(0)
+    })
+})
+
+describe('the tick of a time, for the position bar (#99)', () => {
+    it("is the inverse of timeOfTick: repeats, tempo changes and alphaTab's player at a speed", () => {
+        const { midi, lookup, score } = midiOf(REPEATS_AND_TEMPOS)
+        const times = songTimes(midi)
+        const beats = score.tracks[0]!.staves[0]!.bars.flatMap((bar) => bar.voices[0]!.beats)
+        for (const beat of beats) {
+            const tick = lookup.getBeatStart(beat)
+            expect(tickOfTime(times, timeOfTick(times, tick))).toBe(tick)
+            // What the player shows at a speed, times the speed, is the time at 100 %.
+            for (const speed of [0.5, 1.5])
+                expect(tickOfTime(times, playerAt(midi, tick, speed).currentTime * speed)).toBe(
+                    tick
+                )
+        }
+        // The second time through the repeat is later in time and in ticks: bar 1 again at 6 s.
+        const again = tickOfTime(times, 6000)
+        expect(timeOfTick(times, again)).toBeCloseTo(6000, 6)
+        expect(lookup.masterBars[2]!.start).toBe(again)
+        // Between two beats, inside the slower part (60 BPM from bar 2).
+        const inside = tickOfTime(times, 3000)
+        expect(timeOfTick(times, inside)).toBeCloseTo(3000, 0)
+    })
+
+    it("counts alphaTab's tick shift, and never gives a tick before the first", () => {
+        const { midi, lookup, score } = midiOf('\\tempo 90 .\n:4 3.3{gr} 0.6 0.6 0.6 0.6 | 0.6')
+        const times = songTimes(midi)
+        const beat = score.tracks[0]!.staves[0]!.bars[1]!.voices[0]!.beats[0]!
+        const tick = lookup.getBeatStart(beat)
+        expect(tickOfTime(times, timeOfTick(times, tick))).toBe(tick)
+        expect(tickOfTime(times, 0)).toBe(0)
+        expect(tickOfTime(times, -50)).toBe(0)
     })
 })
 
@@ -290,6 +324,11 @@ class FakeApi {
     }
     playPause() {
         this.calls.push('playPause')
+    }
+    /** A seek of its player (the position bar, #99): answered a moment later, as alphaTab's. */
+    set tickPosition(tick: number) {
+        this.calls.push(`tickPosition ${tick}`)
+        queueMicrotask(() => this.position(tick, `tick ${tick}`))
     }
     render() {}
     destroy() {}
@@ -630,6 +669,52 @@ describe('firstPlay', () => {
         expect(api.calls).toEqual(['updateSettings 2', `highlight ${beat.id} ${beat.id}`, 'apply'])
         expect(surface.querySelector('.mn-tab-start')).toBeNull()
         await done
+    })
+
+    it('marks the beat at a tick of the position bar (#99), its time the tick itself, and hands that tick over', async () => {
+        const surface = document.createElement('div')
+        const api = new FakeApi(surface, { player: { playerMode: 2 } })
+        const { score, midi, lookup } = midiOf(REPEATS_AND_TEMPOS)
+        api.score = score
+        api.tickCache = lookup
+        const first = firstPlay(api as unknown as alphaTab.AlphaTabApi, surface)
+        expect(first.song()).toBeNull()
+        api.midiLoad.fire(midi)
+        const times = first.song()!
+        let told = 0
+        first.changed = () => told++
+        // The second time through bar 1 (played bars 1 2 1 2 3), one beat in: 6.5 s.
+        const tick = lookup.masterBars[2]!.start + 960
+        first.markAt(tick)
+        expect(told).toBe(1)
+        expect(first.tick()).toBe(tick)
+        expect(first.times()!.start).toBeCloseTo(6500, 6)
+        expect(timeOfTick(times, tick)).toBeCloseTo(6500, 6)
+        // The beat under it is marked, as a click on it marks it.
+        expect(surface.querySelectorAll('.mn-tab-start .mn-tab-start-beat')).toHaveLength(1)
+        // A click on a beat after it wins, as the latest mark always does; the bar again after.
+        const beat = score.tracks[0]!.staves[0]!.bars[2]!.voices[0]!.beats[0]!
+        api.beatMouseDown.fire(beat)
+        api.beatMouseUp.fire(beat)
+        expect(first.tick()).toBe(lookup.getBeatStart(beat))
+        first.markAt(tick)
+        expect(first.tick()).toBe(tick)
+        // A tick with no beat (past the end): the mark stays where it was.
+        first.markAt(1e9)
+        expect(first.tick()).toBe(tick)
+        // The first Play seeks alphaTab's player to the tick (a beat would seek to its first time).
+        api.settings.player['enableCursor'] = first.starting()
+        await first.play()
+        expect(api.calls.filter((c) => c.startsWith('tickPosition'))).toEqual([
+            `tickPosition ${tick}`,
+            `tickPosition ${tick}`
+        ])
+        expect(api.calls.some((c) => c.startsWith('highlight'))).toBe(false)
+        expect(surface.querySelector('.mn-tab-start')).toBeNull()
+        // After it: no mark, and the song's times stay for the position bar.
+        first.markAt(lookup.masterBars[1]!.start)
+        expect(first.times()).toBeNull()
+        expect(first.song()).toBe(times)
     })
 
     it('hands nothing over without a mark', () => {
