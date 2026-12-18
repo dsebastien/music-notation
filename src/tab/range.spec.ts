@@ -399,6 +399,37 @@ describe('the loop range of a tab (#98)', () => {
         result.destroy()
     })
 
+    it("the first Play's hand-over never sends alphaTab a tick past its loop's end (`inRange`): a handle moved after its player is ready, while the sounds still load", async () => {
+        const { h, api, result, loop, handles, key } = await drawn()
+        // The start mark at 19 s (bar 10, beat 3) by the position bar: a tick, inside a loop on
+        // bars 9 to 12.
+        const lane = h.querySelector<HTMLElement>('.mn-tab-lane')!
+        for (const type of ['pointerdown', 'pointerup'])
+            lane.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: 95, pointerId: 1 }))
+        loop.click()
+        key(handles[0]!, 'ArrowLeft')
+        key(handles[1]!, 'ArrowRight')
+        key(handles[1]!, 'ArrowRight')
+        expect(h.querySelector('.mn-tab-chip')!.getAttribute('aria-label')).toBe(
+            'Loop: bars 9 to 12'
+        )
+        h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
+        api.player = {}
+        // alphaTab's player is ready (the loop goes to it); the Play still waits (an app's sound
+        // files load after it): the end moved back to bar 9, before the mark.
+        api.playerReady.fire()
+        for (let i = 0; i < 3; i++) key(handles[1]!, 'ArrowLeft')
+        expect(api.held).toEqual({ startTick: 8 * BAR, endTick: 9 * BAR })
+        await tick()
+        await tick()
+        // The loop's start, not the mark's tick (9.5 bars); the seek answered, Play plays at once.
+        const seeks = api.calls.filter((c) => c.startsWith('tickPosition'))
+        expect(seeks).not.toContain(`tickPosition ${9.5 * BAR}`)
+        expect(seeks.at(-1)).toBe(`tickPosition ${8 * BAR}`)
+        expect(api.calls.at(-1)).toBe('playPause')
+        result.destroy()
+    })
+
     it('a one-beat range: alphaTab gets its ticks, and the library draws it', async () => {
         const { h, api, result, loop, handles, key, play, chip } = await drawn()
         loop.click()
@@ -861,6 +892,12 @@ describe('the loop range of a tab (#98)', () => {
         expect(q('.mn-tab-track')!.getAttribute('aria-valuetext')).toBe('Bar 5 of 64')
         expect(loop.getAttribute('aria-pressed')).toBe('true')
         expect(said()).toBe('')
+        // A tap exactly on the loop's end (50 px, the end of bar 5): never the end tick itself, where
+        // alphaTab's Play hangs (it keeps a seek past a range's end), but its last beat.
+        api.calls.length = 0
+        press(handles[1]!, 50)
+        expect(api.calls).toEqual([`tickPosition ${4 * BAR + 3 * 960}`])
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
         // A tap inside the range on a handle's inner part: there.
         api.calls.length = 0
         press(handles[1]!, 48)

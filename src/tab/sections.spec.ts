@@ -1170,6 +1170,21 @@ describe('the parts of a tab (#99)', () => {
         result.destroy()
     })
 
+    it("a point while a count-in's Pause settles: it pauses there, not where that count-in began", async () => {
+        const { api, names, track, key, playButton, state, press, result } = await paused()
+        await press(names()[1]!)
+        state(true)
+        await press(playButton)
+        state(true)
+        api.calls.length = 0
+        // alphaTab pauses on its cursor's beat, then the music goes back: to the point now.
+        key(track!, 'PageDown')
+        expect(api.calls).toEqual([])
+        state(false)
+        expect(api.calls).toEqual([`tickPosition ${8 * 3840}`, 'volume 0.8'])
+        result.destroy()
+    })
+
     it("a point while a count-in's Stop settles goes there at once: nothing waits after a stop", async () => {
         const { api, names, track, key, stopButton, state, press, result } = await paused()
         await press(names()[1]!)
