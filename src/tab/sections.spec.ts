@@ -865,6 +865,31 @@ describe('the parts of a tab (#99)', () => {
         result.destroy()
     })
 
+    it("Loop or Metronome during a count-in leave its clicks heard: the metronome's volume waits for its end", async () => {
+        // The count-in plays on the metronome's channel: alphaTab's `metronomeVolume` sets that
+        // channel's volume at once, so 0 (the metronome off) silenced the rest of the count-in.
+        const { h, api, names, state, press, result } = await paused()
+        const set: number[] = []
+        Object.defineProperty(api, 'metronomeVolume', {
+            get: () => set.at(-1) ?? 0,
+            set: (v: number) => set.push(v)
+        })
+        const button = (cls: string) => h.querySelector<HTMLButtonElement>(`.mn-tab-bar ${cls}`)!
+        await press(names()[1]!)
+        state(true) // The count-in starts.
+        button('.mn-tab-loop').click()
+        button('.mn-tab-click').click()
+        button('.mn-tab-click').click()
+        button('.mn-tab-loop').click()
+        expect(set).toEqual([])
+        state(true) // Its end: the metronome as set (off).
+        expect(set).toEqual([0])
+        // While the music plays, at once.
+        button('.mn-tab-click').click()
+        expect(set).toEqual([0, 1])
+        result.destroy()
+    })
+
     it('draws a score whose parts do not cover the song, with its message under the position bar', async () => {
         const {
             h,
