@@ -617,8 +617,8 @@
 }
 
 /* The position bar (#99), above the bar: the track is a slider in a lane 24 px high (44 px with
-   touch) where a drag never scrolls; --mn-pos (0 to 1) moves the played part and the thumb by
-   transforms. The parts (slice 2) and the range (slice 3) are layers of the lane. */
+   touch) where a drag never scrolls; the played part and the thumb move by transforms the code
+   sets. The parts (slice 2) and the range (slice 3) are layers of the lane. */
 .mn-tab .mn-tab-position {
     display: flex;
     align-items: center;
@@ -635,7 +635,6 @@
     pointer-events: auto;
     user-select: none;
     -webkit-user-select: none;
-    --mn-pos: 0;
     --mn-play-fill: var(--mn-accent);
 }
 
@@ -696,11 +695,7 @@
 .mn-tab-position .mn-tab-played {
     background: var(--mn-play-fill);
     transform-origin: left center;
-    transform: scaleX(var(--mn-pos));
-}
-
-.mn-tab-position .mn-tab-thumb {
-    transform: translateX(calc(var(--mn-pos) * 100%));
+    transform: scaleX(0);
 }
 
 .mn-tab-position .mn-tab-thumb::after {

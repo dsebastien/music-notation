@@ -8,9 +8,8 @@
  *
  * Costs nothing while nothing plays: made once per draw from what alphaTab already made (its tick
  * lookup, the song's times), widths in percent; no timer, frame loop or observer. While playing,
- * each position event sets one custom property (`--mn-pos`, through the CSSOM: a strict CSP stays
- * clean, #164) that moves the played part and the thumb by transforms, and the times' text when
- * the second changes.
+ * each position event sets the transforms of the played part and the thumb (through the CSSOM: a
+ * strict CSP stays clean, #164), and the times' text when the second changes: no layout.
  *
  * The next slices draw in two layers of the track, apart from each other (the plan of #98/#99):
  * `parts` (the segments of the parts, slice 2) and `range` (the loop range and its handles, slice
@@ -184,7 +183,9 @@ export function positionBar(
     track.setAttribute('role', 'slider')
     track.setAttribute('aria-label', tr('tab.position.label'))
     track.setAttribute('aria-valuemin', '0')
-    track.append(html(doc, 'div', 'mn-tab-played'), html(doc, 'div', 'mn-tab-thumb'))
+    const played = html(doc, 'div', 'mn-tab-played')
+    const thumb = html(doc, 'div', 'mn-tab-thumb')
+    track.append(played, thumb)
     const range = html(doc, 'div', 'mn-tab-range')
     lane.append(parts, track, range)
     el.append(elapsed, lane, total)
@@ -205,7 +206,10 @@ export function positionBar(
         const f = length > 0 ? Math.min(1, Math.max(0, time / length)) : at(tick)
         if (f !== shown.f) {
             shown.f = f
-            el.style.setProperty('--mn-pos', String(f))
+            // Transforms set through the CSSOM: no layout, a style change of two elements (a
+            // custom property on the row cost three times the style work, measured).
+            played.style.setProperty('transform', `scaleX(${f})`)
+            thumb.style.setProperty('transform', `translateX(${f * 100}%)`)
         }
         const now = clock(time)
         if (now !== shown.elapsed) elapsed.textContent = shown.elapsed = now

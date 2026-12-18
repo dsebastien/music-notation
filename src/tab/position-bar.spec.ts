@@ -88,6 +88,14 @@ describe('the keys of the position bar (#99)', () => {
     })
 })
 
+/** Where the thumb is, 0 to 1, from its transform. */
+const posOf = (row: HTMLElement) =>
+    Number(
+        /translateX\(([\d.e-]+)%\)/.exec(
+            row.querySelector<HTMLElement>('.mn-tab-thumb')!.style.transform
+        )?.[1]
+    ) / 100
+
 describe('the position bar (#99)', () => {
     function made(tex = bars(64), language: 'en' | 'fr' = 'en') {
         const { score, midi, lookup } = midiOf(tex)
@@ -125,11 +133,14 @@ describe('the position bar (#99)', () => {
         expect(track.getAttribute('aria-valuetext')).toBe('Bar 1 of 64')
         expect(bar.el.querySelector('.mn-tab-elapsed')!.textContent).toBe('0:00')
         expect(bar.el.querySelector('.mn-tab-total')!.textContent).toBe('2:08')
-        // Bar 12 starts at 22 s; the played part and the thumb follow one custom property.
+        // Bar 12 starts at 22 s; the played part and the thumb move by transforms.
         bar.show(11 * 3840 + 10, 22000, 128000)
         expect(track.getAttribute('aria-valuetext')).toBe('Bar 12 of 64')
         expect(track.getAttribute('aria-valuenow')).toBe('22')
-        expect(bar.el.style.getPropertyValue('--mn-pos')).toBe(String(22000 / 128000))
+        expect(posOf(bar.el)).toBe(22000 / 128000)
+        expect(bar.el.querySelector<HTMLElement>('.mn-tab-played')!.style.transform).toBe(
+            `scaleX(${22000 / 128000})`
+        )
         expect(bar.el.querySelector('.mn-tab-elapsed')!.textContent).toBe('0:22')
         // The layers slices 2 and 3 draw in: in the lane, apart, the parts hidden from readers.
         expect(bar.parts.parentElement === lane(bar)).toBe(true)
@@ -181,7 +192,7 @@ describe('the position bar (#99)', () => {
         expect(track.getAttribute('aria-valuetext')).toBe('Bar 33 of 64')
         // The music's own positions don't move the thumb back while the drag runs.
         bar.show(3840, 2000, 128000)
-        expect(bar.el.style.getPropertyValue('--mn-pos')).toBe('0.5')
+        expect(posOf(bar.el)).toBe(0.5)
         // Past the end: the end.
         pointer(lane, 'pointermove', 900)
         pointer(lane, 'pointerup', 900)
@@ -198,15 +209,15 @@ describe('the position bar (#99)', () => {
         pointer(lane, 'pointerup', 300)
         // Positions from before the seek: held.
         bar.show(100, 50, 128000)
-        expect(bar.el.style.getPropertyValue('--mn-pos')).toBe('0.5')
+        expect(posOf(bar.el)).toBe(0.5)
         // The music there: shown.
         bar.show(32 * 3840 + 40, 64020, 128000)
-        expect(Number(bar.el.style.getPropertyValue('--mn-pos'))).toBeCloseTo(64020 / 128000, 9)
+        expect(posOf(bar.el)).toBeCloseTo(64020 / 128000, 9)
         // A seek the player never answers: its positions show again after a while.
         pointer(lane, 'pointerdown', 150)
         pointer(lane, 'pointerup', 150)
         for (let i = 0; i < 40; i++) bar.show(32 * 3840 + 40, 64020, 128000)
-        expect(Number(bar.el.style.getPropertyValue('--mn-pos'))).toBeCloseTo(64020 / 128000, 9)
+        expect(posOf(bar.el)).toBeCloseTo(64020 / 128000, 9)
         bar.destroy()
     })
 

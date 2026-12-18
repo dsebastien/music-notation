@@ -503,16 +503,14 @@ describe('the position bar (#99)', () => {
         expect(valueOf(LANE, 'touch-action')).toBe('none')
     })
 
-    it('moves the played part and the thumb by transforms of one custom property: no layout while it plays', () => {
-        expect(valueOf('.mn-tab-position .mn-tab-played', 'transform')).toBe(
-            'scaleX(var(--mn-pos))'
-        )
-        expect(valueOf('.mn-tab-position .mn-tab-thumb', 'transform')).toBe(
-            'translateX(calc(var(--mn-pos) * 100%))'
-        )
-        const moving = rulesOf(STYLES).filter((rule) => /--mn-pos\)/.test(rule.body))
-        for (const rule of moving)
-            expect(rule.body).not.toMatch(/(^|[;\s])(left|width)\s*:[^;]*--mn-pos/)
+    it('moves the played part and the thumb by transforms the code sets, never by their place or width', () => {
+        expect(valueOf('.mn-tab-position .mn-tab-played', 'transform')).toBe('scaleX(0)')
+        expect(valueOf('.mn-tab-position .mn-tab-played', 'transform-origin')).toBe('left center')
+        for (const selector of [
+            '.mn-tab-position .mn-tab-played',
+            '.mn-tab-position .mn-tab-thumb'
+        ])
+            expect(valueOf(selector, 'transition')).toBeNull()
     })
 
     it('fills the played part and the thumb as Play is filled: 3:1 against the bar with any accent', () => {
