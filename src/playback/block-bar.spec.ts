@@ -530,7 +530,7 @@ describe('the hand cursor (#81)', () => {
         for (const [selector] of pointers)
             for (const one of selector!.split(','))
                 expect(one.trim()).toMatch(
-                    /^(\.mn-block )?\.mn-(playable|play)\b|^\.mn-(svg|block) \.mn-pick\[role='button'\]$|^\.mn-block \.mn-tab-position \.mn-tab-lane$/
+                    /^(\.mn-block )?\.mn-(playable|play)\b|^\.mn-(svg|block) \.mn-pick\[role='button'\]$|^\.mn-block \.mn-tab-position (\.mn-tab-lane|button)$/
                 )
     })
 
@@ -544,7 +544,9 @@ describe('the hand cursor (#81)', () => {
             '.mn-play button',
             '.mn-block .mn-play button',
             '.mn-block .mn-play select',
-            ".mn-block .mn-play input[type='range']"
+            ".mn-block .mn-play input[type='range']",
+            // The parts' names and the Parts button of the position bar (#99).
+            '.mn-block .mn-tab-position button'
         ])
             expect(selectors).toContain(wanted)
     })

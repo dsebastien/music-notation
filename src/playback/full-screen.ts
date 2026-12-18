@@ -186,10 +186,11 @@ export function fullScreenControl(
         }
         const target = event.target as HTMLElement | null
         // The settings panel's switches take Space as a press, and its button opens or closes it
-        // (#185); so do the track mixer's (a panel built the same way, #96).
+        // (#185); so do the track mixer's (a panel built the same way, #96) and the list of parts
+        // (#99).
         if (
             target?.closest(
-                'input:not([type=range]), textarea, select, [contenteditable=true], .mn-settings-panel, .mn-settings-button, .mn-tab-tracks'
+                'input:not([type=range]), textarea, select, [contenteditable=true], .mn-settings-panel, .mn-settings-button, .mn-tab-tracks, .mn-tab-parts-list, .mn-tab-parts-button'
             )
         )
             return

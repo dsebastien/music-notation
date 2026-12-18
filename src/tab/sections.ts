@@ -1,0 +1,218 @@
+/**
+ * The parts of a song on the position bar (#99): the sections of the score (`\section`, a Guitar
+ * Pro marker), in the order they play. A part runs from the start of its first bar to the start
+ * of the next part; the last one to the end of the song; a part played twice (a repeat, a jump) is
+ * two parts with the same name. The parts must cover the song: when the first one starts after
+ * bar 1, the bars before it are one part without a name, and a line under the position bar says
+ * which part to move.
+ *
+ * On the position bar: a segment for each part in its `parts` layer (for the eye only), and the
+ * names in a strip above the track, each as wide as its segment (a toolbar with one tab stop; a
+ * name plays its part from the start). In a narrow block on a touch screen the strip gives way to
+ * a Parts button and its list (decision 6). The position bar says the part after the bar, Page Up
+ * and Page Down go from part to part, and the active part is marked as the music plays.
+ *
+ * Slice 4 (a part's loop) puts its icon after the name: in the name's item of the strip
+ * (`.mn-tab-part-item`) and in its row of the list (`.mn-tab-parts-row`).
+ */
+import type { Translator } from '../i18n/translate.js'
+import { barPanel } from '../playback/settings-panel.js'
+import { html } from '../render/dom.js'
+import type { PlayedBar, PositionBar } from './position-bar.js'
+
+/** What a part's name is read from: alphaTab's `Section`. */
+export interface SectionView {
+    marker: string
+    text: string
+}
+
+/** A part as it plays. */
+export interface Part {
+    /** Its name; empty for the bars before a first part that starts late. */
+    name: string
+    /** Its played bars (indexes in the position bar's `bars`): the first, and one past the last. */
+    first: number
+    end: number
+    /** Its ticks: from its first bar's start to the next part's start. */
+    start: number
+    until: number
+}
+
+/** A part's name: the text, else the marker; "[A] Verse 1" with both, as alphaTab draws it. */
+export function partName(section: SectionView | null | undefined): string {
+    const text = section?.text?.trim() ?? ''
+    const marker = section?.marker?.trim() ?? ''
+    return marker && text ? `[${marker}] ${text}` : text || marker
+}
+
+/** The parts of a song in played order; none when no bar starts a named section. */
+export function songParts(
+    bars: readonly PlayedBar[],
+    sectionOf: (index: number) => SectionView | null | undefined
+): Part[] {
+    const parts: Part[] = []
+    bars.forEach((bar, i) => {
+        const name = partName(sectionOf(bar.index))
+        const last = parts.at(-1)
+        if (name || !last)
+            parts.push({ name, first: i, end: i + 1, start: bar.start, until: bar.end })
+        else {
+            last.end = i + 1
+            last.until = bar.end
+        }
+    })
+    return parts.some((part) => part.name) ? parts : []
+}
+
+/** The part of a played bar (its index in `parts`), -1 without parts. */
+export function partAt(parts: readonly Part[], bar: number): number {
+    let at = -1
+    for (const [i, part] of parts.entries()) if (part.first <= bar) at = i
+    return at
+}
+
+export interface TabParts {
+    /** Closes the list of parts (the focus back to its button unless `focusBack` is false). */
+    close(focusBack?: boolean): void
+    destroy(): void
+}
+
+/**
+ * The parts of a drawn score on its position bar, or null when it has none. `play(tick)` plays
+ * from a part's start: a name is a Play.
+ */
+export function tabParts(
+    doc: Document,
+    tr: Translator,
+    position: PositionBar,
+    score: { masterBars: readonly { section: SectionView | null }[] },
+    play: (tick: number) => void
+): TabParts | null {
+    const { bars } = position
+    const parts = songParts(bars, (i) => score.masterBars[i]?.section)
+    if (!parts.length) return null
+    const row = position.el
+    row.classList.add('mn-tab-with-parts')
+    const label = tr('tab.parts.label')
+    const strip = html(doc, 'div', 'mn-tab-part-names')
+    strip.setAttribute('role', 'toolbar')
+    strip.setAttribute('aria-label', label)
+    const button = html(doc, 'button', 'mn-tab-parts-button', label)
+    button.type = 'button'
+    const list = html(doc, 'div', 'mn-tab-parts-list')
+    /** Per part: its segment, and its name in the strip and in the list. */
+    const marks: HTMLElement[][] = []
+    /** Percent, to a thousandth. */
+    const percent = (f: number) => `${Math.round(f * 1e5) / 1e3}%`
+    const place = (el: HTMLElement, part: Part) => {
+        const from = position.at(part.start)
+        el.style.left = percent(from)
+        el.style.width = percent(position.at(part.until) - from)
+    }
+    /** How many times each name plays: the passes of a part played twice are told apart. */
+    const count = new Map<string, number>()
+    for (const part of parts) count.set(part.name, (count.get(part.name) ?? 0) + 1)
+    const seen = new Map<string, number>()
+    /** What a part's name says: "Verse 1, bars 9 to 16", "Verse, pass 2 of 2, from bar 2". */
+    const said = (part: Part, k: number) => {
+        const n = count.get(part.name)!
+        const named = n > 1 ? tr('tab.parts.pass', { name: part.name, k, count: n }) : part.name
+        // "Bars 2 to 4" only when the pass plays each of them; an alternate ending skips some.
+        const played = new Set(bars.slice(part.first, part.end).map((bar) => bar.index))
+        const from = bars[part.first]!.index + 1
+        const to = bars[part.end - 1]!.index + 1
+        if (to < from || played.size !== to - from + 1 || Math.min(...played) !== from - 1)
+            return tr('tab.parts.from', { name: named, n: from })
+        return from === to
+            ? tr('tab.parts.partBar', { name: named, n: from })
+            : tr('tab.parts.part', { name: named, from, to })
+    }
+    const name = (text: string, title: string, label: string) => {
+        const b = html(doc, 'button', 'mn-tab-part-name', text)
+        b.type = 'button'
+        b.title = title
+        b.setAttribute('aria-label', label)
+        return b
+    }
+    const partOf = new Map<PlayedBar, Part>()
+    for (const part of parts) {
+        for (let i = part.first; i < part.end; i++) partOf.set(bars[i]!, part)
+        const segment = html(doc, 'div', 'mn-tab-part')
+        place(segment, part)
+        position.parts.appendChild(segment)
+        const own: HTMLElement[] = [segment]
+        marks.push(own)
+        if (!part.name) continue
+        const k = (seen.get(part.name) ?? 0) + 1
+        seen.set(part.name, k)
+        // Seen in the list and the title: "Verse (2)".
+        const shown = count.get(part.name)! > 1 ? `${part.name} (${k})` : part.name
+        const label = said(part, k)
+        const item = html(doc, 'div', 'mn-tab-part-item')
+        place(item, part)
+        const inStrip = name(part.name, shown, label)
+        inStrip.tabIndex = strip.childElementCount ? -1 : 0
+        inStrip.addEventListener('click', () => play(part.start))
+        item.appendChild(inStrip)
+        strip.appendChild(item)
+        const listRow = html(doc, 'div', 'mn-tab-parts-row')
+        const inList = name(shown, shown, label)
+        inList.addEventListener('click', () => {
+            panel.close()
+            play(part.start)
+        })
+        listRow.appendChild(inList)
+        list.appendChild(listRow)
+        own.push(inStrip, inList)
+    }
+    // One tab stop: Left and Right (Home, End) move between the buttons, a loop icon's too.
+    strip.addEventListener('keydown', (event) => {
+        const all = [...strip.querySelectorAll('button')]
+        const at = all.indexOf(event.target as HTMLButtonElement)
+        const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: all.length - 1 }[
+            event.key
+        ]
+        if (at < 0 || to === undefined) return
+        event.preventDefault()
+        const next = all[Math.max(0, Math.min(all.length - 1, to))]!
+        for (const b of all) b.tabIndex = b === next ? 0 : -1
+        next.focus()
+    })
+    // The parts don't cover the song (the first starts late): said under the track.
+    const late = parts[0]!.name ? null : parts[1]!
+    if (late)
+        row.appendChild(
+            html(
+                doc,
+                'div',
+                'mn-tab-parts-note',
+                tr('tab.parts.gap', { name: late.name, n: bars[late.first]!.index + 1 })
+            )
+        )
+    row.prepend(button, list, strip)
+    const panel = barPanel(doc, button, list, label)
+    let active = -1
+    position.nameOf = (bar) => partOf.get(bar)?.name || null
+    position.stops = parts.map((part) => part.first)
+    position.barChanged = (i) => {
+        const now = partAt(parts, i)
+        if (now === active) return
+        for (const el of marks[active] ?? []) mark(el, false)
+        for (const el of marks[now] ?? []) mark(el, true)
+        active = now
+    }
+    position.refresh()
+    return {
+        close: (focusBack) => panel.close(focusBack),
+        destroy() {
+            panel.close(false)
+        }
+    }
+}
+
+/** The active part: `aria-current` on its names, `mn-on` on its segment. */
+function mark(el: HTMLElement, on: boolean) {
+    if (el.tagName !== 'BUTTON') el.classList.toggle('mn-on', on)
+    else if (on) el.setAttribute('aria-current', 'true')
+    else el.removeAttribute('aria-current')
+}

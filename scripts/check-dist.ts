@@ -128,9 +128,12 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // scripts/minify-css.ts) takes 7,571 bytes gzip off the browser bundle (89,619 to 82,048 over
 // main at b01a0c0) and 7,438 off dist/tab/index.js (112,727 to 105,289): the limits went from
 // 88.5 to 81 KB and from 112 to 104.5 KB, the same margins as before (about 1 KB and 2 KB).
+// The parts of a song (#99, slice 2: its module, its styles, the catalogs, a name that plays) add
+// 2,225 bytes gzip to the browser bundle (82,089 to 84,314 over the minified stylesheet at 6ad6334)
+// and 2,805 to dist/tab/index.js (105,598 to 108,403): each limit is raised by what it adds.
 const GZIP_LIMITS: Record<string, number> = {
-    'dist/music-notation.tab.min.js': 81 * 1024,
-    'dist/tab/index.js': 104.5 * 1024
+    'dist/music-notation.tab.min.js': 81 * 1024 + 2225,
+    'dist/tab/index.js': 104.5 * 1024 + 2805
 }
 for (const [file, limit] of Object.entries(GZIP_LIMITS)) {
     const size = gzipSync(await readFile(file), { level: 9 }).length

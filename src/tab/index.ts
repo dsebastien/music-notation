@@ -36,6 +36,7 @@ import { alphaTabFiles } from './folder.js'
 import { tempoAt, tempoControl, type TempoUnit } from './tempo.js'
 import { firstPlay, type FirstPlay } from './before-play.js'
 import { clock, tabPosition, type PositionBar } from './position-bar.js'
+import { tabParts, type TabParts } from './sections.js'
 import { mixerProblems, trackMixer, type MixerState, type TrackMixer } from './mixer.js'
 import { tabNeck, type NeckState, type TabNeck } from './neck.js'
 import type { Hand } from '../render/layout.js'
@@ -629,9 +630,10 @@ export interface TabResult {
      */
     closeSettings(): void
     /**
-     * Closes whichever panel of the player bar is open (#96): the Settings panel or the Tracks
-     * panel of the track mixer, as `closeSettings()` does (no new place for the focus). Does
-     * nothing when both are closed, before the bar is drawn, without a bar, and after `destroy`.
+     * Closes whichever panel of the player bar is open (#96): the Settings panel, the Tracks
+     * panel of the track mixer, or the list of parts (#99), as `closeSettings()` does (no new
+     * place for the focus). Does nothing when all are closed, before the bar is drawn, without a
+     * bar, and after `destroy`.
      * `closeSettings()` keeps to the Settings panel.
      */
     closePanels(): void
@@ -687,6 +689,8 @@ function playerBar(
      * which takes the time off the bar (decision 1).
      */
     time: { to: (show: PositionBar['show']) => void }
+    /** Plays from a tick: a part's name (#99). */
+    playFrom: (tick: number) => void
     destroy: () => void
 } {
     // Kept: the Play button's title changes with the player's state, after the draw.
@@ -766,19 +770,103 @@ function playerBar(
         if (api.player) apply()
     }
     const play = iconButton(doc, 'mn-play-toggle', tr('playback.play'), 'play')
+    /** Play, or Pause while it plays. */
+    const look = (playing: boolean) => {
+        play.replaceChildren(icon(doc, playing ? 'pause' : 'play'))
+        play.title = playing ? tr('tab.player.pause') : tr('playback.play')
+        play.setAttribute('aria-label', play.title)
+    }
     // While the sounds load (#183): a click meanwhile (Play or Stop) cancels the start, never
     // queues a second.
-    const loading = loadingState(play, loadingLabels(tr), () => {
-        play.replaceChildren(icon(doc, 'play'))
-        play.title = tr('playback.play')
-        play.setAttribute('aria-label', play.title)
-    })
+    const loading = loadingState(play, loadingLabels(tr), () => look(false))
     let pending = false
+    /** The Play asked by a part's name from a stop counts in (#99, decision 3). */
+    let countOnce = false
+    /** alphaTab plays (its state; a count-in too). */
+    let playing = false
+    const seek = (tick: number) => {
+        try {
+            api.tickPosition = tick
+        } catch {
+            // Another alphaTab: it plays from where it is.
+        }
+    }
+    /**
+     * A count-in that plays (#99): alphaTab 1.9.0 does not end one on a pause (the next Play then
+     * hangs) or a stop (the next Play waits a silent bar), and a seek during one plays every note
+     * it skips at once when the music starts (guard specs in `sections.spec.ts`). So what is
+     * pressed during a count-in waits for its end: a Pause or a Stop silences its rest, then
+     * pauses back where it started (the next Play counts in again) or stops; a part's name plays
+     * that part after it; Play gives a silenced rest its sound back. `seen`: its Playing states
+     * (the second one is its end).
+     */
+    let counting: {
+        from: number
+        then: 'play' | 'pause' | 'stop'
+        to: number | null
+        seen: number
+    } | null = null
+    /** After a count-in's Pause or Stop, until alphaTab says it is paused: what comes then. */
+    let settling: { to: number | null; play: boolean } | null = null
+    const muted = () => (counting !== null && counting.then !== 'play') || settling !== null
+    /** Play (`'play'`), Stop (`'stop'`) or a part's name (its tick) during a count-in. */
+    const press = (what: 'play' | 'stop' | number) => {
+        const c = counting!
+        const was = muted()
+        if (what === 'stop') c.then = 'stop'
+        else if (typeof what === 'number') {
+            c.then = 'play'
+            c.to = what
+        } else if (c.then === 'play') c.then = 'pause'
+        else {
+            // After a Stop, from where a stop goes.
+            if (c.then === 'stop') c.to = api.playbackRange?.startTick ?? 0
+            c.then = 'play'
+        }
+        if (muted() !== was) api.masterVolume = was ? level() : 0
+        look(!muted())
+    }
+    /** The count-in is over (its second Playing state, or the music moves). */
+    const counted = () => {
+        const c = counting!
+        counting = null
+        if (c.then === 'play') {
+            if (c.to !== null) seek(c.to)
+            return
+        }
+        settling = { to: c.then === 'pause' ? (c.to ?? c.from) : null, play: false }
+        // A pause seeks to the beat of alphaTab's cursor: the seek back comes once it is paused.
+        try {
+            if (c.then === 'pause') api.pause()
+            else api.stop()
+        } catch {
+            // Another alphaTab: the sound back at once.
+            settled()
+        }
+    }
+    /** Paused or stopped after a count-in's Pause or Stop: back to its place, the sound back. */
+    const settled = () => {
+        const s = settling!
+        settling = null
+        if (s.to !== null) {
+            seek(s.to)
+            // That count-in never ended: the next Play counts in again.
+            countOnce = true
+        }
+        api.masterVolume = level()
+        if (s.play) play.click()
+    }
     const cancel = () => {
         pending = false
+        countOnce = false
         loading.wait(false)
     }
     play.addEventListener('click', () => {
+        if (counting) return press('play')
+        if (settling) {
+            settling.play = !settling.play
+            return
+        }
         pending = !pending
         loading.wait(pending)
         if (!pending) return
@@ -795,8 +883,19 @@ function playerBar(
                 }
                 // A click or Stop during the hand-over cancels too.
                 if (!pending) return
+                const once = countOnce
                 cancel()
+                if (!playing && (once || state.countIn))
+                    counting = {
+                        from: Number(api.tickPosition) || 0,
+                        then: 'play',
+                        to: null,
+                        seen: 0
+                    }
+                // alphaTab reads the count-in as it starts: this Play only.
+                if (once) api.countInVolume = 1
                 api.playPause()
+                if (once) api.countInVolume = state.countIn ? 1 : 0
             },
             // A start that throws: said on Play, as when alphaTab can't play.
             (e: unknown) => cant(e instanceof Error ? e.message : String(e))
@@ -811,7 +910,9 @@ function playerBar(
     const stop = iconButton(doc, 'mn-tab-stop', tr('playback.stop'), 'stop')
     stop.addEventListener('click', () => {
         cancel()
-        live(() => api.stop())
+        if (counting) return press('stop')
+        if (settling) settling.play = false
+        else live(() => api.stop())
     })
     const toggles = () =>
         live(() => {
@@ -859,15 +960,21 @@ function playerBar(
     // The app's volume while this score plays (#85); the bar no longer has one (#82).
     const unfollow = followVolume(
         level,
-        () => [{ stop() {}, setVolume: (v: number) => live(() => (api.masterVolume = v)) }],
+        () => [
+            {
+                stop() {},
+                // A count-in silenced keeps its silence: the volume comes back after it.
+                setVolume: (v: number) => live(() => muted() || (api.masterVolume = v))
+            }
+        ],
         level()
     )
     api.playerStateChanged.on((e) => {
         // PlayerState.Playing (the module's enum, compared by value).
-        const playing = Number(e.state) === Number(alphaTab.synth.PlayerState.Playing)
-        play.replaceChildren(icon(doc, playing ? 'pause' : 'play'))
-        play.title = playing ? tr('tab.player.pause') : tr('playback.play')
-        play.setAttribute('aria-label', play.title)
+        playing = Number(e.state) === Number(alphaTab.synth.PlayerState.Playing)
+        if (counting && playing && ++counting.seen > 1) counted()
+        else if (settling && !playing) settled()
+        look(counting ? counting.then === 'play' : !settling && playing)
     })
     /** The tempo at a tick (#114). */
     const tempoTo = (tick: number) => {
@@ -898,15 +1005,34 @@ function playerBar(
     }
     if (first) first.changed = showStart
     api.playerPositionChanged.on((e) => {
+        // The music moves: no count-in plays (an alphaTab that says no second Playing state).
+        if (counting && e.isSeek === false) counted()
         // alphaTab says 0:00 / 0:00 until its player runs (also when this listener is added).
         if (first?.times()) return showStart()
         tell(e.currentTick, e.currentTime, e.endTime)
         tempoTo(e.currentTick)
     })
     showStart()
+    // A part's name (#99): plays from its start. From a stop it counts in (decision 3); while
+    // playing it jumps there, no pause, no count-in. Before the first Play it marks the start and
+    // plays as Play does: with Play, the only control that starts the player. A Play that waits
+    // for its sounds is not a stop: it plays from the part, as it was asked.
+    const playFrom = (tick: number) => {
+        if (counting) return press(tick)
+        if (settling) {
+            settling = { to: tick, play: true }
+            return
+        }
+        if (first?.times()) first.markAt(tick)
+        else live(() => seek(tick))
+        if (playing || pending) return
+        countOnce = true
+        play.click()
+    }
     return {
         bar,
         speed: () => state.speed,
+        playFrom,
         countIn,
         time: {
             to: (next) => {
@@ -1032,6 +1158,8 @@ export function renderTab(
     let mixerOf: TrackMixer | null = null
     /** The neck that follows the music (#100), once the bar is drawn and until destroy. */
     let neckOf: TabNeck | null = null
+    /** The parts on the position bar (#99), once drawn and until destroy. */
+    let partsOf: TabParts | null = null
     let gone = false
     let settled = false
     let settle: (result: { ok: boolean; error: string | null } & TabErrorPlace) => void = () => {}
@@ -1243,6 +1371,15 @@ export function renderTab(
                             const made = tabPosition(doc, tr, current, first, line)
                             if (!made) return
                             position = made
+                            // The parts of the song on it (#99, slice 2); none from another
+                            // alphaTab (no sections, a section that throws).
+                            try {
+                                partsOf = current.score
+                                    ? tabParts(doc, tr, made, current.score, played.playFrom)
+                                    : null
+                            } catch {
+                                partsOf = null
+                            }
                             area.insertBefore(made.el, played.bar)
                             played.time.to((...at) => made.show(...at))
                         }
@@ -1399,6 +1536,8 @@ export function renderTab(
                                 panelOf = null
                                 mixerOf = null
                                 neckOf = null
+                                partsOf?.destroy()
+                                partsOf = null
                                 position?.destroy()
                                 settings.destroy()
                                 mixer.destroy()
@@ -1555,6 +1694,7 @@ export function renderTab(
         closePanels() {
             panelOf?.close(false)
             mixerOf?.close(false)
+            partsOf?.close(false)
         },
         focusSettings() {
             const button = panelOf?.button

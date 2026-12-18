@@ -102,6 +102,14 @@ export const frPlay = {
     // tab/position-bar.ts: the position bar (#99)
     'tab.position.label': 'Position dans le morceau',
     'tab.position.bar': 'Mesure {n} sur {count}',
+    // tab/sections.ts: the parts of a song on the position bar (#99)
+    'tab.parts.label': 'Parties',
+    'tab.parts.part': '{name}, mesures {from} à {to}',
+    'tab.parts.partBar': '{name}, mesure {n}',
+    'tab.parts.pass': '{name}, passage {k} sur {count}',
+    'tab.parts.from': '{name}, à partir de la mesure {n}',
+    'tab.parts.gap':
+        'Les parties ne couvrent pas le morceau : « {name} » commence à la mesure {n}. Ajoutez un \\section à la mesure 1.',
 
     // tab/index.ts: the view switch
     'tab.view.group': 'Vue',
