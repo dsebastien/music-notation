@@ -900,17 +900,133 @@ describe('the loop range of a tab (#98)', () => {
         page.result.destroy()
     })
 
+    it('during a count-in, a change of the range waits for its end, with the Count-in switch on (#228)', async () => {
+        // alphaTab's range setter seeks, and a seek during a count-in plays every note it skips
+        // at once when the music starts.
+        const { h, api, result, loop, chip, handles, key, play } = await drawn()
+        // The start on bar 5 by the position bar (a tick: the first Play's seek is answered).
+        const lane = h.querySelector<HTMLElement>('.mn-tab-lane')!
+        for (const type of ['pointerdown', 'pointerup'])
+            lane.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: 41, pointerId: 1 }))
+        loop.click()
+        await play()
+        const state = (playing: boolean) => api.playerStateChanged.fire({ state: playing ? 1 : 0 })
+        state(true)
+        state(false)
+        h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        const playButton = h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!
+        /** Play from inside the loop; its count-in starts. */
+        const countIn = async () => {
+            api.at = 4 * BAR + 100
+            playButton.click()
+            await tick()
+            state(true)
+            api.calls.length = 0
+        }
+        const seeks = () => api.calls.filter((c) => !c.startsWith('isLooping'))
+        await countIn()
+        // A handle's key: nothing reaches alphaTab, and a click in the score is the library's.
+        key(handles[1]!, 'ArrowRight')
+        expect(chip!.getAttribute('aria-label')).toBe('Loop: bars 5 to 6')
+        expect(seeks()).toEqual([])
+        expect(api.settings.player['enableSeekToClick']).toBe(false)
+        expect(api.settings.player['enablePlaybackRangeSelection']).toBe(false)
+        state(true) // The count-in ends: the range, the music where it was.
+        expect(seeks()).toEqual([
+            `range ${4 * BAR}-${6 * BAR}`,
+            `tickPosition ${4 * BAR}`,
+            `tickPosition ${4 * BAR + 100}`
+        ])
+        expect(api.settings.player['enableSeekToClick']).toBe(true)
+        expect(api.settings.player['enablePlaybackRangeSelection']).toBe(true)
+        // Loop off, then the clear button, in one count-in: one change at its end.
+        state(false)
+        await countIn()
+        loop.click()
+        chip!.querySelector<HTMLButtonElement>('.mn-tab-clear')!.click()
+        expect(seeks()).toEqual([])
+        state(true)
+        expect(seeks()).toEqual(['range null'])
+        // Loop pressed with no range in a count-in: the bar, given at its end.
+        state(false)
+        await countIn()
+        loop.click()
+        expect(chip!.getAttribute('aria-label')).toBe('Loop: bar 5')
+        expect(seeks()).toEqual([])
+        state(true)
+        expect(seeks()).toEqual([
+            `range ${4 * BAR}-${5 * BAR}`,
+            `tickPosition ${4 * BAR}`,
+            `tickPosition ${4 * BAR + 100}`
+        ])
+        result.destroy()
+    })
+
+    it("during a count-in, a click in the score waits for its end, with the Count-in switch off (a part's name) (#228)", async () => {
+        const page = await drawn(PARTS)
+        const { api, loop, click, beat, said } = page
+        const names = () => [
+            ...page.h.querySelectorAll<HTMLButtonElement>('.mn-tab-part-names button')
+        ]
+        const state = (playing: boolean) => api.playerStateChanged.fire({ state: playing ? 1 : 0 })
+        await page.play()
+        state(true)
+        state(false)
+        /** A name from a stop: its count-in starts. */
+        const countIn = async (i = 1) => {
+            names()[i]!.click()
+            await tick()
+            state(true)
+            api.calls.length = 0
+        }
+        // No range: a click on bar 10 goes there at the end of the count-in, the beat clicked.
+        await countIn()
+        expect(api.settings.player['enableSeekToClick']).toBe(false)
+        click(10, 2)
+        expect(api.calls).toEqual([])
+        state(true)
+        expect(api.calls).toEqual([`tickPosition ${9 * BAR + 2 * 960}`])
+        expect(api.settings.player['enableSeekToClick']).toBe(true)
+        // A drag over beats: a range, no seek to the beat it ends on.
+        state(false)
+        await countIn()
+        api.beatMouseDown.fire(beat(10))
+        api.beatMouseMove.fire(beat(11, 3))
+        api.beatMouseUp.fire(beat(11, 3))
+        expect(api.calls).toEqual([])
+        state(true)
+        // A selection (Loop off): alphaTab gets no range, and nothing seeks.
+        expect(api.calls).toEqual(['range null'])
+        // A loop on bar 5; a click outside it during a count-in: said at once, the loop off and the
+        // seek at its end.
+        page.h.querySelector<HTMLButtonElement>('.mn-tab-chip .mn-tab-clear')!.click()
+        state(false)
+        click(5)
+        loop.click()
+        await countIn()
+        click(14)
+        expect(said()).toBe('Loop off: bar 14 is outside bar 5')
+        expect(api.calls.filter((c) => !c.startsWith('isLooping'))).toEqual([])
+        state(true)
+        expect(api.calls.filter((c) => !c.startsWith('isLooping'))).toEqual([
+            'range null',
+            `tickPosition ${13 * BAR}`
+        ])
+        page.result.destroy()
+    })
+
     it('if wiring the range throws, nothing of it is left: no chip, no handles, alphaTab draws its own selection', async () => {
         let made = 0
         const { h, api, result, loop, beat, q } = await drawn(bars(64), (fake) => {
             const real = fake.beatMouseUp.on
-            // The second listener (the range's; the first is the start mark's) can't be added.
+            // The third listener (the range's; the start mark's and the bar's first) can't be
+            // added.
             fake.beatMouseUp.on = (fn) => {
-                if (++made === 2) throw new TypeError('not a function')
+                if (++made === 3) throw new TypeError('not a function')
                 return real(fn)
             }
         })
-        expect(made).toBe(2)
+        expect(made).toBe(3)
         expect(q('.mn-tab-position')).not.toBeNull()
         expect(q('.mn-tab-chip')).toBeNull()
         expect(h.querySelectorAll('.mn-tab-handle')).toHaveLength(0)
