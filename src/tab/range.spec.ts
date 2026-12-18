@@ -485,10 +485,16 @@ describe('the loop range of a tab (#98)', () => {
             `tickPosition ${4 * BAR}`,
             `tickPosition ${inside}`
         ])
+        // The end moved back before the music (bar 8): it plays from the start.
+        api.at = 7 * BAR + 100
+        api.calls.length = 0
+        key(handles[1]!, 'ArrowLeft')
+        expect(ranges()).toEqual([`range ${4 * BAR}-${7 * BAR}`, `tickPosition ${4 * BAR}`])
         // The start moved past the music: it plays from the new start.
+        api.at = inside
         api.calls.length = 0
         key(handles[0]!, 'End')
-        expect(ranges()).toEqual([`range ${7 * BAR}-${8 * BAR}`, `tickPosition ${7 * BAR}`])
+        expect(ranges()).toEqual([`range ${6 * BAR}-${7 * BAR}`, `tickPosition ${6 * BAR}`])
         result.destroy()
     })
 
