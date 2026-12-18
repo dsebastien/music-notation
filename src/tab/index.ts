@@ -1076,7 +1076,8 @@ function playerBar(
     const seekTo = (tick: number) => {
         if (counting) counting.to = tick
         else if (settling && settling.to !== null) settling.to = tick
-        else api.tickPosition = inRange(api, tick)
+        // A point outside a loop switches it off first (`PositionBar.seeking`): never past its end.
+        else api.tickPosition = tick
     }
     // A click on a beat during a count-in (#228): alphaTab doesn't seek (`hold`), the music goes
     // there at its end, as for a point of the position bar. A drag makes a range: no seek.
