@@ -23,6 +23,7 @@ import { followVolume } from '../playback/live-volume.js'
 import { loadingLabels, loadingState } from '../playback/loading.js'
 import type { PlayEffects } from '../playback/effects.js'
 import { throughRoom } from './room.js'
+import { appClicks, CLICK_LEAD, outputClock, type OutputClock } from './output-clock.js'
 import { fullScreenControl, type FullScreen } from '../playback/full-screen.js'
 import { settingsPanel, type SettingsPanel } from '../playback/settings-panel.js'
 import { followScroll } from './follow-scroll.js'
@@ -1568,14 +1569,35 @@ const SOUNDFONT_TAIL = 0.5
  */
 export function soundfontPlayer(
     alphaTab: AlphaTabModule,
-    api: () => AT.AlphaTabApi | null
+    api: () => AT.AlphaTabApi | null,
+    clock?: OutputClock
 ): NotePlayer {
+    /** The library's clicks are silent (#212): an app's click played in their place. */
+    let muted = false
     return {
         reportsStart: true,
-        play(events: NoteEvent[], { sound, volume, onEnd, onStart, guitar }) {
+        play(
+            events: NoteEvent[],
+            { sound, volume, onEnd, onStart, onScheduled, guitar, clickSound }
+        ) {
             const current = api()
             const player = current?.player
             if (!current || !player) throw new Error('The soundfont player is not ready')
+            // The app's click (#212): only where the start can be known on the page's clock.
+            const appClick = clock && clickSound ? clickSound : null
+            const hasClicks = events.some((e) => e.kind === 'click')
+            // The notes come a little later, so the start is known before the first click; every
+            // pass of the play, clicks or not, so the passes stay a loop's length apart.
+            const lead = appClick ? CLICK_LEAD : 0
+            const quiet = (silent: boolean) => {
+                if (muted === silent) return
+                muted = silent
+                try {
+                    player.setChannelVolume(CLICK.channel, silent ? 0 : 1)
+                } catch {
+                    // The clicks keep the volume they had.
+                }
+            }
             const midi = new alphaTab.midi.MidiFile()
             const handler = new alphaTab.midi.AlphaSynthMidiFileHandler(midi, true)
             // At 60 beats a minute, a quarter note (division ticks) lasts a second.
@@ -1604,7 +1626,7 @@ export function soundfontPlayer(
                           : 0
                 handler.addNote(
                     0,
-                    ticks(e.time),
+                    ticks(e.time + lead),
                     Math.max(1, ticks(e.duration)),
                     e.kind === 'click' ? CLICK.key : e.midi,
                     velocity,
@@ -1615,29 +1637,55 @@ export function soundfontPlayer(
             // The song ends after the release: a pedal-up that changes nothing.
             handler.addControlChange(
                 0,
-                ticks(end + SOUNDFONT_TAIL),
+                ticks(end + lead + SOUNDFONT_TAIL),
                 0,
                 alphaTab.midi.ControllerType.HoldPedal,
                 0
             )
             current.playbackSpeed = 1
-            player.playOneTimeMidiFile(midi)
+            quiet(Boolean(appClick))
             let stopped = false
-            // The synthesizer starts the song right away: its notes sound from now.
-            queueMicrotask(() => {
-                if (!stopped) onStart?.()
-            })
-            const timer = setTimeout(() => onEnd?.(), (end + 0.2) * 1000)
+            let heard: ReturnType<typeof setTimeout> | undefined
+            const clicks =
+                appClick && clock && hasClicks
+                    ? appClicks(clock, events, appClick, lead, level)
+                    : null
+            // Back to the library's clicks in the song when no report comes: they sound in the
+            // song itself, from the next notes the synthesizer makes.
+            if (clicks) clicks.failed = () => quiet(false)
+            player.playOneTimeMidiFile(midi)
+            onScheduled?.()
+            if (clicks)
+                // The first note is heard once the song's start is known, after the lead.
+                clicks.heard = (delay) => {
+                    heard = setTimeout(() => {
+                        if (!stopped) onStart?.()
+                    }, delay * 1000)
+                }
+            // The synthesizer starts the song right away: its notes sound from now (after the
+            // lead, in a play with the app's click).
+            else if (lead)
+                heard = setTimeout(() => {
+                    if (!stopped) onStart?.()
+                }, lead * 1000)
+            else
+                queueMicrotask(() => {
+                    if (!stopped) onStart?.()
+                })
+            const timer = setTimeout(() => onEnd?.(), (end + lead + 0.2) * 1000)
             return {
                 stop() {
                     stopped = true
                     clearTimeout(timer)
+                    clearTimeout(heard)
+                    clicks?.stop()
                     player.stop()
                 },
                 setVolume(next) {
                     // A stopped play leaves the synthesizer to whatever plays now.
                     if (stopped || !Number.isFinite(next)) return
                     current.masterVolume = Math.min(1, Math.max(0, next))
+                    clicks?.setVolume(current.masterVolume)
                 }
             }
         }
@@ -1728,7 +1776,11 @@ export function createSoundfontPlayer(
             room = throughRoom(
                 current,
                 (state) => Number(state) === Number(alphaTab.synth.PlayerState.Playing),
-                { effects: () => asked.effects, guitar: () => asked.guitar },
+                {
+                    effects: () => asked.effects,
+                    guitar: () => asked.guitar,
+                    connected: (entry) => clock.connected(entry)
+                },
                 view
             )
         // Ready once the soundfont is in and the player has its song (alphaTab loads the presets
@@ -1819,7 +1871,8 @@ export function createSoundfontPlayer(
         }
         return more
     }
-    const inner = soundfontPlayer(alphaTab, () => api)
+    const clock = outputClock(() => api?.player)
+    const inner = soundfontPlayer(alphaTab, () => api, clock)
     /** The hook that sends this player's sound through the room (#103), once it has started. */
     let room: { look: () => void; stop: () => void } | null = null
     /** What the play in progress asked for, read when alphaTab starts its output (#103). */
@@ -1858,7 +1911,10 @@ export function createSoundfontPlayer(
                 }
                 handle = fallback.play(events, { ...options, volume })
                 // A fallback that doesn't say when it starts starts now.
-                if (!fallback.reportsStart) options.onStart?.()
+                if (!fallback.reportsStart) {
+                    options.onScheduled?.()
+                    options.onStart?.()
+                }
             })
             return {
                 stop() {

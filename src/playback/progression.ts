@@ -28,6 +28,7 @@ import {
     type PlayHandle,
     type Sound
 } from './player.js'
+import { withClickSound, type ClickSound } from './click.js'
 import { startsReported, START_WAIT } from './follow.js'
 
 /** How each bar's chord is played. */
@@ -188,7 +189,9 @@ const clickAt = (time: number, beat: number, perPulse: number, loud: boolean): N
         time,
         duration: CLICK.duration,
         velocity: loud ? { first: 115, beat: 95, other: 75 }[level] : CLICK_VELOCITY[level],
-        kind: 'click'
+        kind: 'click',
+        // The count-in's clicks are the loud ones (#212).
+        ...(loud ? { countIn: true } : {})
     }
 }
 
@@ -329,6 +332,11 @@ export interface PlayProgressionOptions {
     voicings?: VoicingLookup
     /** The light synthesizer of `window` by default. */
     player?: NotePlayer
+    /**
+     * The app's click (#212), in place of the library's tick for the count-in and the clicks:
+     * see `PlayOptions.clickSound`.
+     */
+    clickSound?: ClickSound
     /** The window to play in (popouts have their own); the global one by default. */
     window?: Window
     /** Guitar by default; piano plays piano voicings of chord symbols, as blocks. */
@@ -485,7 +493,8 @@ export function playProgression(
             ? parseStrum(options.pattern)
             : (options.pattern ?? null)
     const win = options.window ?? (typeof window === 'undefined' ? undefined : window)
-    const player = options.player ?? (win ? lightPlayer(win) : null)
+    const chosen = options.player ?? (win ? lightPlayer(win) : null)
+    const player = chosen && withClickSound(chosen, options.clickSound)
     if (!player) throw new Error('playProgression needs a player or a window')
     const compound = pattern
         ? pattern.compound

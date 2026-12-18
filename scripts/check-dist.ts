@@ -116,8 +116,11 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // The named tunings (#188) add 4,272 bytes gzip to dist/tab/index.js (102,698 to 106,970 with
 // the neck; 4,169 on main alone): its limit went from 104 to 108 KB, the table's weight, no more.
 // The browser bundle stays under its limit with them (82,615 to 85,171).
+// The app's click (#212: the click feeder, alphaTab's start read from its reports) adds 1,693
+// bytes gzip to the browser bundle (85,179 to 86,872 over main at 6f992d9): its limit went from
+// 84 to 85 KB, no more. dist/tab/index.js gets 2,602 (106,691 to 109,293), under its 108 KB.
 const GZIP_LIMITS: Record<string, number> = {
-    'dist/music-notation.tab.min.js': 84 * 1024,
+    'dist/music-notation.tab.min.js': 85 * 1024,
     'dist/tab/index.js': 108 * 1024
 }
 for (const [file, limit] of Object.entries(GZIP_LIMITS)) {

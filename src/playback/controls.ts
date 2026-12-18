@@ -26,6 +26,7 @@ import { DEFAULT_STRUM, lightPlayer, type NotePlayer, type PlayKind, type Sound 
 import { chooseEngine, engineOf, engineWish, type Engine } from './engine.js'
 import { guitarChoice, guitarToneOf, guitarWish, type GuitarTone } from './guitar-tone.js'
 import { roomSeconds, type AmpOptions, type PlayEffects } from './effects.js'
+import type { ClickSound } from './click.js'
 import { strumBarFor } from './strum-bar.js'
 import { progressionBarFor } from './progression-bar.js'
 import { pickingBarFor } from './picking-bar.js'
@@ -88,6 +89,13 @@ export interface PlayOptions {
      * once.
      */
     volume?: number | (() => number)
+    /**
+     * The app's click (#212): called for each click and count-in of the bars in time (strumming
+     * and picking patterns, progressions, charts) in place of the library's tick, with its time
+     * on the clock the notes play on and the node they go through. None by default: the
+     * library's tick. Tabs and scores keep alphaTab's metronome.
+     */
+    clickSound?: ClickSound
     /** Scales: notes per minute, 90 by default; also strum patterns' tempo when they have none. */
     bpm?: number
     /**
