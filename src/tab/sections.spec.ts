@@ -522,12 +522,16 @@ describe("a part's loop (#99, #98, slice 4)", () => {
                 new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
             )
         const at = () => [...names, ...strip].indexOf(document.activeElement as HTMLButtonElement)
-        const stops = () => [...names, ...strip].filter((b) => b.tabIndex === 0)
+        // By name: a failed match of DOM nodes prints them whole.
+        const stops = () =>
+            [...names, ...strip]
+                .filter((b) => b.tabIndex === 0)
+                .map((b) => b.getAttribute('aria-label'))
         names[1]!.focus()
         key('ArrowRight')
         // From the Verse's name to the Chorus's: its own icon is hidden.
         expect(at()).toBe(2)
-        expect(stops()).toEqual([names[2]!])
+        expect(stops()).toEqual(['[C] Chorus, bars 9 to 12'])
         key('ArrowLeft')
         expect(at()).toBe(1)
         // End: the last button shown, the Solo's name (its icon hidden too).
@@ -540,11 +544,11 @@ describe("a part's loop (#99, #98, slice 4)", () => {
         key('Home')
         key('ArrowRight')
         expect(document.activeElement === strip[0]).toBe(true)
-        expect(stops()).toEqual([strip[0]!])
+        expect(stops()).toEqual(['Loop Intro'])
         const outside = document.createElement('button')
         document.body.appendChild(outside)
         outside.focus()
-        expect(stops()).toEqual([names[0]!])
+        expect(stops()).toEqual(['Intro, bars 1 to 4'])
         outside.remove()
         page.parts!.destroy()
     })
