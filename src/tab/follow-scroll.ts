@@ -61,6 +61,12 @@ export function scrollerOf(el: Element): HTMLElement | null {
 /** Keys that scroll by hand. */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown'])
 
+/** Whether an event targets the position bar's row (#99): its keys and its drag move the music. */
+const onPosition = (event: Event): boolean => {
+    const target = event.target as Element | null
+    return typeof target?.closest === 'function' && target.closest('.mn-tab-position') !== null
+}
+
 export interface Follow {
     /** Whether the reader asked for it. */
     on(): boolean
@@ -94,7 +100,8 @@ export interface FollowOptions {
 /**
  * The follow state of the score `el`, and its scrolling. A wheel or a touch move on the score or
  * on what holds it (its pane, the page), or a scroll key, pauses it: the reader's hand wins. A
- * scroll somewhere else (another pane) doesn't.
+ * scroll somewhere else (another pane) doesn't, nor a key or a touch drag on the position bar's
+ * row (they move the music; a wheel there scrolls the page, so it pauses).
  */
 export function followScroll(el: Element, options: FollowOptions = {}): Follow {
     const doc = el.ownerDocument
@@ -116,10 +123,13 @@ export function followScroll(el: Element, options: FollowOptions = {}): Follow {
         if (target.contains(el) || el.contains(target)) pause()
     }
     const key = (event: KeyboardEvent) => {
-        if (SCROLL_KEYS.has(event.key)) byHand(event)
+        if (SCROLL_KEYS.has(event.key) && !onPosition(event)) byHand(event)
+    }
+    const touch = (event: Event) => {
+        if (!onPosition(event)) byHand(event)
     }
     doc.addEventListener('wheel', byHand, { passive: true, capture: true })
-    doc.addEventListener('touchmove', byHand, { passive: true, capture: true })
+    doc.addEventListener('touchmove', touch, { passive: true, capture: true })
     doc.addEventListener('keydown', key, true)
     return {
         on: () => on,
@@ -164,7 +174,7 @@ export function followScroll(el: Element, options: FollowOptions = {}): Follow {
         },
         destroy() {
             doc.removeEventListener('wheel', byHand, true)
-            doc.removeEventListener('touchmove', byHand, true)
+            doc.removeEventListener('touchmove', touch, true)
             doc.removeEventListener('keydown', key, true)
         }
     }

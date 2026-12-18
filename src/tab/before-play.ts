@@ -80,6 +80,26 @@ export function timeOfTick(times: SongTimes, apiTick: number): number {
     return time + (tick - from) * (60000 / (bpm * times.division))
 }
 
+/**
+ * The tick (the API's, as `timeOfTick` takes it) at a time in milliseconds at 100 %: the inverse
+ * of `timeOfTick`, for a point of the position bar (#99). Never before the first tick.
+ */
+export function tickOfTime(times: SongTimes, time: number): number {
+    let at = 0
+    let bpm = 120
+    let from = 0
+    for (const change of times.changes) {
+        if (time < change.time) break
+        at = change.time
+        bpm = change.bpm
+        from = change.tick
+    }
+    return Math.max(
+        0,
+        Math.round(from + (time - at) * ((bpm * times.division) / 60000)) - times.tickShift
+    )
+}
+
 interface Box {
     x: number
     y: number
@@ -171,6 +191,18 @@ export interface FirstPlay {
     times(): { start: number; length: number } | null
     /** The tick where the first Play starts (alphaTab's ticks): the beat marked, else 0. */
     tick(): number
+    /**
+     * The song's tempo changes and length (from alphaTab's MIDI), also after the first Play: the
+     * position bar maps its points to ticks with them (#99). Null until the MIDI is made.
+     */
+    song(): SongTimes | null
+    /**
+     * Marks the start at a tick (a point of the position bar, #99): the beat there is drawn as a
+     * click on it is, and the first Play starts at the tick itself (the second time through a
+     * repeat too, where a beat would start at its first time). The latest mark wins, a click on a
+     * beat or this. Nothing when no beat is there, or after the first Play: false then.
+     */
+    markAt(tick: number): boolean
     /** Called when the start or the length changes. */
     changed: () => void
     /**
@@ -205,7 +237,8 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
     // The events may be missing from a stand-in.
     const events = api as Partial<AT.AlphaTabApi>
     let song: SongTimes | null = null
-    let mark: { from: AT.model.Beat; to: AT.model.Beat | null } | null = null
+    /** `tick`: marked at a tick of the position bar (#99), not by a click on `from`. */
+    let mark: { from: AT.model.Beat; to: AT.model.Beat | null; tick?: number } | null = null
     let pressed: AT.model.Beat | null = null
     /** Before the first Play; then alphaTab's own cursor and selection take over. */
     let before = true
@@ -234,12 +267,15 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
         }
     }
     /** The marked beats, the earlier first. */
-    const ordered = (): [AT.model.Beat, AT.model.Beat | null] | null => {
-        if (!mark) return null
-        const { from, to } = mark
+    const ordered = (held = mark): [AT.model.Beat, AT.model.Beat | null] | null => {
+        if (!held) return null
+        const { from, to } = held
         if (!to) return [from, null]
         return tickOf(to) < tickOf(from) ? [to, from] : [from, to]
     }
+    /** Where a mark starts: the tick marked on the position bar, else its earlier beat's. */
+    const startOf = (held: NonNullable<typeof mark>): number =>
+        held.tick ?? tickOf(ordered(held)![0])
     const draw = () => {
         layer?.remove()
         layer = null
@@ -259,19 +295,24 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
      * marked on the beat of a drawn track at its time: the mark stays, and the start (its tick)
      * doesn't change.
      */
-    const drawnBeat = (lookup: AT.rendering.BoundsLookup, beat: AT.model.Beat) => {
+    const drawnBeat = (lookup: AT.rendering.BoundsLookup, beat: AT.model.Beat, tick?: number) => {
         const own = lookup.findBeat(beat)
         if (own) return own
-        const drawn = new Set((events.tracks ?? []).map((track) => track.index))
-        const other = api.tickCache?.findBeat(drawn, tickOf(beat))?.beat
+        const other = api.tickCache?.findBeat(drawnTracks(), tick ?? tickOf(beat))?.beat
         return other ? lookup.findBeat(other) : null
+    }
+    /** The tracks drawn (the mixer's Show, #96); every track when alphaTab doesn't say. */
+    const drawnTracks = () => {
+        const drawn = new Set((events.tracks ?? []).map((track) => track.index))
+        if (!drawn.size) for (const track of api.score?.tracks ?? []) drawn.add(track.index)
+        return drawn
     }
     /** The marks of the start, not yet on the page; null without a mark. */
     function marks(): HTMLElement | null {
         const beats = ordered()
         const lookup = events.renderer?.boundsLookup
         if (!before || theirs || !beats || !lookup) return null
-        const start = drawnBeat(lookup, beats[0])
+        const start = drawnBeat(lookup, beats[0], mark?.tick)
         const end = beats[1] ? drawnBeat(lookup, beats[1]) : null
         if (!start || (beats[1] && !end)) return null
         const doc = surface.ownerDocument
@@ -290,16 +331,29 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
     const result: FirstPlay = {
         times() {
             if (!before || !song) return null
-            const beats = ordered()
-            const start = beats ? timeOfTick(song, tickOf(beats[0])) : 0
+            const start = mark ? timeOfTick(song, startOf(mark)) : 0
             // A time alphaTab's MIDI doesn't give (NaN): the bar keeps alphaTab's own.
             if (!Number.isFinite(start) || !Number.isFinite(song.endTime)) return null
             return { start, length: song.endTime }
         },
         tick() {
-            const beats = ordered()
-            const tick = beats ? tickOf(beats[0]) : 0
+            const tick = mark ? startOf(mark) : 0
             return Number.isFinite(tick) ? tick : 0
+        },
+        song: () => song,
+        markAt(at) {
+            if (!before) return false
+            let beat: AT.model.Beat | undefined
+            try {
+                beat = api.tickCache?.findBeat(drawnTracks(), at)?.beat
+            } catch {
+                // Another alphaTab: no mark, the start stays.
+            }
+            if (!beat) return false
+            pressed = null
+            mark = { from: beat, to: null, tick: at }
+            changed()
+            return true
         },
         changed: () => {},
         starting() {
@@ -312,14 +366,14 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
         },
         play() {
             if (handing) return handing
-            const beats = before ? ordered() : null
-            if (!beats || !kept) {
+            const held = before ? mark : null
+            if (!held || !kept) {
                 before = false
-                handOver(beats)
+                handOver(held)
                 draw()
                 return Promise.resolve()
             }
-            const target = tickOf(beats[0])
+            const target = startOf(held)
             const win = surface.ownerDocument.defaultView ?? globalThis
             handing = new Promise<void>((resolve) => {
                 let off = () => {}
@@ -337,7 +391,7 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
                     } catch {
                         // Another alphaTab: no cursor, the music plays.
                     }
-                    handOver(beats)
+                    handOver(held)
                     draw()
                     resolve()
                 }
@@ -351,16 +405,24 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
                     return finish()
                 }
                 // Its player answers this seek once it ran all it was sent before.
-                if (!Number.isFinite(target) || !handOver(beats)) return finish()
+                if (!Number.isFinite(target) || !handOver(held)) return finish()
                 if (before) timer = win.setTimeout(finish, SEEK_WAIT)
             })
             return handing
         }
     }
-    /** alphaTab takes the beat or the range: its player seeks there. False when it can't. */
-    function handOver(beats: [AT.model.Beat, AT.model.Beat | null] | null): boolean {
-        if (!beats) return false
+    /**
+     * alphaTab takes the beat or the range: its player seeks there (to the tick itself for a mark
+     * of the position bar). False when it can't.
+     */
+    function handOver(held: typeof mark): boolean {
+        const beats = ordered(held)
+        if (!held || !beats) return false
         try {
+            if (held.tick !== undefined) {
+                api.tickPosition = held.tick
+                return true
+            }
             api.highlightPlaybackRange(beats[0], beats[1] ?? beats[0])
             api.applyPlaybackRangeFromHighlight()
             return true

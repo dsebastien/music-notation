@@ -530,7 +530,7 @@ describe('the hand cursor (#81)', () => {
         for (const [selector] of pointers)
             for (const one of selector!.split(','))
                 expect(one.trim()).toMatch(
-                    /^(\.mn-block )?\.mn-(playable|play)\b|^\.mn-(svg|block) \.mn-pick\[role='button'\]$/
+                    /^(\.mn-block )?\.mn-(playable|play)\b|^\.mn-(svg|block) \.mn-pick\[role='button'\]$|^\.mn-block \.mn-tab-position \.mn-tab-lane$/
                 )
     })
 

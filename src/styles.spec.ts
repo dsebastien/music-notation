@@ -487,6 +487,48 @@ describe('the container of the tab bar (#185)', () => {
     })
 })
 
+describe('the position bar (#99)', () => {
+    const ROW = '.mn-tab .mn-tab-position'
+    const LANE = '.mn-tab-position .mn-tab-lane'
+
+    it('takes the presses the area lets through, and gives no width of its own', () => {
+        expect(valueOf(ROW, 'pointer-events')).toBe('auto')
+        expect(valueOf(ROW, 'width')).toBeNull()
+        expect(valueOf(ROW, 'min-width')).toBeNull()
+    })
+
+    it('has a touch area 24 px high with a mouse and 44 px with touch, where a drag never scrolls', () => {
+        expect(valueOf(LANE, 'height')).toBe('24px')
+        expect(valueOf(LANE, 'height', 'pointer: coarse')).toBe('44px')
+        expect(valueOf(LANE, 'touch-action')).toBe('none')
+    })
+
+    it('moves the played part and the thumb by transforms the code sets, never by their place or width', () => {
+        expect(valueOf('.mn-tab-position .mn-tab-played', 'transform')).toBe('scaleX(0)')
+        expect(valueOf('.mn-tab-position .mn-tab-played', 'transform-origin')).toBe('left center')
+        // The thumb's box lies left of the lane: moved right, it never makes the page scroll.
+        expect(valueOf('.mn-tab-position .mn-tab-thumb', 'left')).toBe('-100%')
+        expect(valueOf('.mn-tab-position .mn-tab-thumb', 'right')).toBe('100%')
+        for (const selector of [
+            '.mn-tab-position .mn-tab-played',
+            '.mn-tab-position .mn-tab-thumb'
+        ])
+            expect(valueOf(selector, 'transition')).toBeNull()
+    })
+
+    it('fills the played part and the thumb as Play is filled: 3:1 against the bar with any accent', () => {
+        // The same three steps as the bars' fill, so the checks of #184 hold for it.
+        const steps = (selector: string) =>
+            [
+                undefined,
+                'color: color-mix(in srgb, red 50%, blue)',
+                'color: oklch(from red l c h)'
+            ].map((media) => valueOf(selector, '--mn-play-fill', media))
+        expect(steps(ROW)).toEqual(steps('.mn-play'))
+        expect(valueOf('.mn-tab-position .mn-tab-played', 'background')).toBe('var(--mn-play-fill)')
+    })
+})
+
 describe('the neck that follows the music (#100): lit notes in any accent', () => {
     const RELATIVE = 'color: oklch(from red l c h)'
     const NECK = '.mn-tab .mn-neck'

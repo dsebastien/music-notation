@@ -983,7 +983,7 @@ describe('the tab and score bar looks and works like the other bars (#82)', () =
         result.destroy()
     })
 
-    it("sits alone in a full-width area of the block, the container its narrow rules read (#185): the block's width still comes from the score", async () => {
+    it("sits in a full-width area of the block, the container its narrow rules read (#185), after the neck and the position bar: the block's width still comes from the score", async () => {
         const h = host()
         const result = renderTab('tab', ':4 3.3', h, { alphaTab: fakeAlphaTab(), assets })
         await result.ready
@@ -991,7 +991,10 @@ describe('the tab and score bar looks and works like the other bars (#82)', () =
         const area = bar.parentElement!
         expect(area.classList.contains('mn-tab-bar-area')).toBe(true)
         expect(area.parentElement).toBe(result.el)
-        // The fretboard that follows the music (#100) goes above the bar, hidden until shown.
+        // The fretboard that follows the music (#100) goes above the bar, hidden until shown. The
+        // position bar (#99) goes between them (see position-bar.spec.ts): none for a short riff,
+        // nor for an alphaTab that makes no tick lookup, as this stand-in.
+        expect(area.querySelector('.mn-tab-position')).toBeNull()
         const neck = area.querySelector<HTMLElement>('.mn-neck')!
         expect([...area.children].map((c) => c === bar || c === neck)).toEqual([true, true])
         expect(area.firstElementChild === neck && neck.hidden).toBe(true)

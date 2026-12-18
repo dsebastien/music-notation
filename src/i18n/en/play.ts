@@ -97,6 +97,10 @@ export const enPlay = {
     'tab.followPaused': 'Follow the music (paused while you scroll: Play or click to follow again)',
     'tab.followPausedNote': 'paused',
 
+    // tab/position-bar.ts: the position bar (#99)
+    'tab.position.label': 'Position in the song',
+    'tab.position.bar': 'Bar {n} of {count}',
+
     // tab/index.ts: the view switch
     'tab.view.group': 'View',
     'tab.view.tab': 'Tab',

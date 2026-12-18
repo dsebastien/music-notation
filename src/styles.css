@@ -609,9 +609,149 @@
     fill: transparent;
 }
 
-.mn-tab-time {
+.mn-tab-time,
+.mn-tab-position .mn-tab-elapsed,
+.mn-tab-position .mn-tab-total {
     font-variant-numeric: tabular-nums;
     opacity: 0.8;
+}
+
+/* The position bar (#99), above the bar: the track is a slider in a lane 24 px high (44 px with
+   touch) where a drag never scrolls; the played part and the thumb move by transforms the code
+   sets. The parts (slice 2) and the range (slice 3) are layers of the lane. */
+.mn-tab .mn-tab-position {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    margin: 0 0 4px;
+    padding: 0 6px;
+    font-size: 11px;
+    line-height: 1;
+    color: var(--mn-fg);
+    background: color-mix(in srgb, var(--mn-bg) 85%, transparent);
+    border: 1px solid var(--mn-faint);
+    border-radius: 6px;
+    pointer-events: auto;
+    user-select: none;
+    -webkit-user-select: none;
+    --mn-play-fill: var(--mn-accent);
+}
+
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+    .mn-tab .mn-tab-position {
+        --mn-play-fill: color-mix(in srgb, var(--mn-accent) 88%, #000);
+    }
+}
+
+@supports (color: oklch(from red l c h)) {
+    .mn-tab .mn-tab-position {
+        --mn-play-fill: oklch(from var(--mn-accent) clamp(0.53, l, 0.57) min(c, 0.12) h);
+    }
+}
+
+.mn-tab-position .mn-tab-lane {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 24px;
+    /* Room for the dot at either end, off the times. */
+    margin-inline: 4px;
+    touch-action: none;
+    isolation: isolate;
+}
+
+/* The hand on the track (#81), under .mn-block to outrank host rules. */
+.mn-block .mn-tab-position .mn-tab-lane {
+    cursor: pointer;
+}
+
+.mn-tab-position .mn-tab-track,
+.mn-tab-position .mn-tab-parts,
+.mn-tab-position .mn-tab-range,
+.mn-tab-position .mn-tab-thumb {
+    position: absolute;
+    inset: 0;
+}
+
+.mn-tab-position .mn-tab-parts,
+.mn-tab-position .mn-tab-range,
+.mn-tab-position .mn-tab-thumb {
+    pointer-events: none;
+}
+
+.mn-tab-position .mn-tab-track {
+    border-radius: 4px;
+    outline: none;
+}
+
+/* The thumb's box lies left of the lane, its dot at its right end: moved right by the position, it
+   never passes the lane's right edge (a box as wide as the lane, moved, made the page scroll). */
+.mn-tab-position .mn-tab-thumb {
+    left: -100%;
+    right: 100%;
+}
+
+.mn-tab-position .mn-tab-track::before,
+.mn-tab-position .mn-tab-played {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 4px;
+    margin-top: -2px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--mn-fg) 20%, transparent);
+}
+
+.mn-tab-position .mn-tab-played {
+    background: var(--mn-play-fill);
+    transform-origin: left center;
+    transform: scaleX(0);
+}
+
+.mn-tab-position .mn-tab-thumb::after {
+    content: '';
+    position: absolute;
+    right: -5px;
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    margin-top: -5px;
+    border-radius: 50%;
+    background: var(--mn-play-fill);
+    box-shadow: 0 0 0 2px var(--mn-bg);
+}
+
+.mn-tab-position .mn-tab-track:focus-visible {
+    outline: 2px solid var(--mn-fg);
+    outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+    .mn-tab-position .mn-tab-lane {
+        height: 44px;
+        margin-inline: 6px;
+    }
+
+    .mn-tab-position .mn-tab-thumb::after {
+        right: -8px;
+        width: 16px;
+        height: 16px;
+        margin-top: -8px;
+    }
+}
+
+@media (forced-colors: active) {
+    .mn-tab-position .mn-tab-played,
+    .mn-tab-position .mn-tab-thumb::after {
+        background: Highlight;
+    }
+
+    .mn-tab-position .mn-tab-track::before {
+        background: CanvasText;
+    }
 }
 
 /* The view control (Tab, Score, Both): one segmented group, the view drawn in the accent color. */
