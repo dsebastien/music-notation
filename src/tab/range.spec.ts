@@ -518,6 +518,16 @@ describe('the loop range of a tab (#98)', () => {
         result.destroy()
     })
 
+    it('a short riff whose only section has no name is a short riff too: Loop loops it whole (decision 5)', async () => {
+        // `\section ""` starts no part (`partName`), as on the position bar.
+        const tex = 'layout: line\n\\tempo 120 .\n\\section "" ' + bars(4).split('\n')[1]
+        const { result, loop, chip } = await drawn(tex)
+        loop.click()
+        expect(loop.getAttribute('aria-pressed')).toBe('true')
+        expect(chip!.hidden).toBe(true)
+        result.destroy()
+    })
+
     it('a click in the score outside a loop switches it off and says so; inside, the loop stays', async () => {
         const { api, result, loop, chip, handles, key, click, play, said } = await drawn()
         click(5)
