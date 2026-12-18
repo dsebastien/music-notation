@@ -960,11 +960,17 @@
         line-height: 44px;
     }
 
+    /* 32 px wide and 44 high in the strip (WCAG 2.5.8 asks 24): the names of short parts keep room
+       on a tablet. 44 px in the list, which has room. */
     .mn-tab-position button.mn-tab-part-loop {
+        width: 32px;
+    }
+
+    .mn-tab-position .mn-tab-parts-row button.mn-tab-part-loop {
         width: 44px;
     }
 
-    @container (max-width: 59px) {
+    @container (max-width: 47px) {
         .mn-tab-position button.mn-tab-part-loop:not(:focus) {
             display: none;
         }
@@ -995,8 +1001,10 @@
         outline: 2px solid Highlight;
     }
 
+    /* An outline inside, as the active part's name: a border would widen it and move the name. */
     .mn-tab-position button.mn-tab-part-loop.mn-on {
-        border: 2px solid Highlight;
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
     }
 }
 
