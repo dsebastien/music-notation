@@ -1381,7 +1381,9 @@ describe('the loop range of a tab (#98)', () => {
         expect(chip.getAttribute('aria-label')).toBe('Loop: bars 13 to 14')
         expect(api.held).toEqual({ startTick: 12 * BAR, endTick: 14 * BAR })
         expect(api.calls.at(-1)).toBe(`tickPosition ${12 * BAR}`)
-        // A click (no drag) pressed in a count-in, released after: there, as alphaTab's click.
+        // A click (no drag) pressed in a count-in, released after: there, as alphaTab's click (a
+        // host that keeps alphaTab's seek on a click: see the next case for one that turned it off).
+        player['enableSeekToClick'] = true
         state(false)
         api.at = 12 * BAR
         await countIn()
@@ -1403,6 +1405,7 @@ describe('the loop range of a tab (#98)', () => {
             expect(Number(call.split(' ')[1])).toBeLessThan(14 * BAR)
         expect(api.calls.at(-1)).toBe(`tickPosition ${15 * BAR}`)
         loop.click()
+        player['enableSeekToClick'] = false
         // A press held from one count-in into the next (Pause, then Play with its count-in): the
         // values given back are still the host's.
         state(false)
@@ -1424,6 +1427,109 @@ describe('the loop range of a tab (#98)', () => {
         await countIn()
         state(true)
         expect(settings()).toEqual([false, true])
+        page.result.destroy()
+    })
+
+    /** The four-part song played once, the Count-in switch on: `countIn()` starts one with Play. */
+    async function counted(shape?: (api: FakeApi) => void) {
+        const page = await drawn(PARTS, shape)
+        const { api } = page
+        const player = api.settings.player
+        const state = (playing: boolean) => api.playerStateChanged.fire({ state: playing ? 1 : 0 })
+        const playButton = page.h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!
+        await page.play()
+        state(true)
+        state(false)
+        page.h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        const countIn = async () => {
+            playButton.click()
+            await tick()
+            state(true)
+            api.calls.length = 0
+        }
+        const settings = () => [player['enableSeekToClick'], player['enablePlaybackRangeSelection']]
+        const seeks = () => api.calls.filter((c) => c.startsWith('tickPosition'))
+        return { ...page, player, state, playButton, countIn, settings, seeks }
+    }
+
+    it('a host that turned seek-to-click off: a click in a count-in gets no seek from the library, released in it or after its end', async () => {
+        const page = await counted()
+        const { api, player, state, countIn, settings, seeks, beat, click } = page
+        player['enableSeekToClick'] = false
+        api.at = 0
+        // Pressed in the count-in, released after its end: alphaTab would not have moved.
+        await countIn()
+        api.beatMouseDown.fire(beat(14, 2))
+        state(true)
+        api.beatMouseUp.fire(beat(14, 2))
+        expect(seeks()).toEqual([])
+        expect(settings()).toEqual([false, true])
+        // Pressed and released in the count-in: nothing at its end either.
+        state(false)
+        await countIn()
+        click(10, 2)
+        state(true)
+        expect(seeks()).toEqual([])
+        expect(settings()).toEqual([false, true])
+        page.result.destroy()
+    })
+
+    it("a click released while a count-in's Pause settles: it pauses on the beat clicked, not where the count-in began", async () => {
+        const page = await counted((fake) => {
+            // alphaTab's pause: its Paused state comes later (`state(false)`).
+            Object.assign(fake, { pause: () => fake.calls.push('pause') })
+        })
+        const { api, state, playButton, countIn, settings, seeks, beat } = page
+        api.at = 0
+        await countIn()
+        api.beatMouseDown.fire(beat(10, 2))
+        playButton.click() // Pause, in the count-in.
+        state(true) // Its end: alphaTab is asked to pause.
+        expect(api.calls).toContain('pause')
+        api.calls.length = 0
+        api.beatMouseUp.fire(beat(10, 2))
+        expect(seeks()).toEqual([])
+        state(false) // Paused: there.
+        expect(seeks()).toEqual([`tickPosition ${9 * BAR + 2 * 960}`])
+        expect(settings()).toEqual([true, true])
+        page.result.destroy()
+    })
+
+    it('an alphaTab with no beatMouseUp: a press in a count-in never keeps the settings off', async () => {
+        const page = await counted((fake) => {
+            Object.assign(fake, { beatMouseUp: undefined })
+        })
+        const { api, state, countIn, settings, beat } = page
+        await countIn()
+        expect(settings()).toEqual([false, false])
+        api.beatMouseDown.fire(beat(10))
+        state(true) // Its end: no release will come to give them back.
+        expect(settings()).toEqual([true, true])
+        page.result.destroy()
+    })
+
+    it('after a count-in, a click or a drag with no count-in sends no seek from the library: alphaTab seeks itself', async () => {
+        const page = await counted()
+        const { api, state, countIn, settings, seeks, beat, click, loop } = page
+        // A press held across a count-in's end: the library seeks once, then lets go.
+        await countIn()
+        api.beatMouseDown.fire(beat(10))
+        state(true)
+        api.beatMouseUp.fire(beat(10))
+        expect(seeks()).toEqual([`tickPosition ${9 * BAR}`])
+        expect(settings()).toEqual([true, true])
+        // Playing, no count-in: a click, then a drag, Loop off, then on (in the loop: a click
+        // outside it is the click rule's, which seeks).
+        for (const looped of [false, true]) {
+            if (looped) loop.click()
+            api.calls.length = 0
+            click(13, 1)
+            api.beatMouseDown.fire(beat(13))
+            api.beatMouseMove.fire(beat(14, 3))
+            api.beatMouseUp.fire(beat(14, 3))
+            // With a loop, alphaTab's range setter seeks to its start (as the fake's does): only that.
+            expect(seeks()).toEqual(looped ? [`tickPosition ${12 * BAR}`] : [])
+        }
         page.result.destroy()
     })
 
