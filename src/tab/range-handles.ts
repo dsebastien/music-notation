@@ -171,10 +171,11 @@ export function rangeGrips(surface: HTMLElement, hooks: GripHooks): Grips {
         grip.addEventListener('pointercancel', cancel)
         grip.addEventListener('lostpointercapture', cancel)
         // An editor must not take a press as a click on the block (`playBar`); a finger held
-        // still opens no menu; a touch drag here is no scroll by hand (Follow goes on).
+        // still opens no menu (a right click keeps it); a touch drag here is no scroll by hand
+        // (Follow goes on).
         grip.addEventListener('mousedown', stop)
         grip.addEventListener('touchmove', stop, { passive: true })
-        grip.addEventListener('contextmenu', (event) => event.preventDefault())
+        grip.addEventListener('contextmenu', (event) => drag?.touch && event.preventDefault())
         return grip
     })
     surface.append(...grips)
