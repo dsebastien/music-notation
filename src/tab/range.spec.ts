@@ -1710,9 +1710,16 @@ describe('the loop range of a tab (#98)', () => {
                 // Its own scroll again, as the reader set it (Follow goes on).
                 expect(scrolls.customScrollHandler).toBeUndefined()
             }
+            // A handler of the host's comes back after the press.
+            const own = { forceScrollTo() {}, onBeatCursorUpdating() {}, [Symbol.dispose]() {} }
+            scrolls.customScrollHandler = own
+            at(0, 'pointerdown', 360, 30)
+            expect(scrolls.customScrollHandler).not.toBe(own)
+            at(0, 'pointerup', 360, 30)
+            expect(scrolls.customScrollHandler).toBe(own)
             at(1, 'pointerdown', 400, 30)
             result.destroy()
-            expect(scrolls.customScrollHandler).toBeUndefined()
+            expect(scrolls.customScrollHandler).toBe(own)
         })
 
         it('after a drag, set or cancelled, the time on the left is the music’s again, not the dragged end’s', async () => {
