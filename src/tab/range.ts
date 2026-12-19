@@ -169,13 +169,15 @@ export function loopRange(
     const within = (tick: number, r = range) => r !== null && tick >= r.start && tick < r.end
     /** A beat's ticks, the first time it plays (as alphaTab seeks to it on a click), and in its bar. */
     const ticksOf = (beat: AT.model.Beat) => beatTicks(api.tickCache!, beat)
-    /** Where a beat plays inside the range (the second time through a repeat too); none outside. */
-    const hit = (beat: AT.model.Beat) => {
+    /** Where a beat plays: once for each time its bar is played. */
+    const passes = (beat: AT.model.Beat) => {
         const into = ticksOf(beat)[2]
         return bars
-            .map((played) => (played.index === beat.voice.bar.index ? played.start + into : -1))
-            .find((tick) => within(tick))
+            .filter((played) => played.index === beat.voice.bar.index)
+            .map((played) => played.start + into)
     }
+    /** Where a beat plays inside the range (the second time through a repeat too); none outside. */
+    const hit = (beat: AT.model.Beat) => passes(beat).find((tick) => within(tick))
 
     /**
      * alphaTab gets the loop (none for a selection). Its setter seeks to the range's start
@@ -347,12 +349,8 @@ export function loopRange(
                 Math.min(Math.max(px, line.x), line.x + line.w - 1),
                 Math.min(Math.max(py, line.y), line.y + line.h)
             )!
-            const into = ticksOf(beat)[2]
             const near = end ? range!.end : range!.start
-            return bars
-                .filter((played) => played.index === beat.voice.bar.index)
-                .map((played) => played.start + into)
-                .reduce((a, b) => (Math.abs(b - near) < Math.abs(a - near) ? b : a))
+            return passes(beat).reduce((a, b) => (Math.abs(b - near) < Math.abs(a - near) ? b : a))
         } catch {
             return null
         }

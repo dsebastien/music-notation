@@ -1,26 +1,18 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { listeners } from '../playback/listeners.fixture.js'
 import { followScroll } from './follow-scroll.js'
-import {
-    EDGE,
-    EDGE_SPEED,
-    LONG_PRESS,
-    edgeSpeed,
-    rangeGrips,
-    snapAt,
-    type GripHooks
-} from './range-handles.js'
+import { EDGE, LONG_PRESS, edgeSpeed, rangeGrips, snapAt, type GripHooks } from './range-handles.js'
 
 describe('the edge scroll of a drag (#98, slice 5)', () => {
     it('none in the middle; faster the deeper into the band at either edge; the fastest past it', () => {
         expect(edgeSpeed(300, 0, 600)).toBe(0)
         expect(edgeSpeed(EDGE, 0, 600)).toBe(0)
         expect(edgeSpeed(600 - EDGE, 0, 600)).toBe(0)
-        expect(edgeSpeed(EDGE / 2, 0, 600)).toBeCloseTo(-EDGE_SPEED / 2, 9)
-        expect(edgeSpeed(600 - EDGE / 4, 0, 600)).toBeCloseTo((EDGE_SPEED * 3) / 4, 9)
-        expect(edgeSpeed(0, 0, 600)).toBe(-EDGE_SPEED)
-        expect(edgeSpeed(-200, 0, 600)).toBe(-EDGE_SPEED)
-        expect(edgeSpeed(900, 0, 600)).toBe(EDGE_SPEED)
+        expect(edgeSpeed(EDGE / 2, 0, 600)).toBeCloseTo(-1 / 2, 9)
+        expect(edgeSpeed(600 - EDGE / 4, 0, 600)).toBeCloseTo(3 / 4, 9)
+        expect(edgeSpeed(0, 0, 600)).toBe(-1)
+        expect(edgeSpeed(-200, 0, 600)).toBe(-1)
+        expect(edgeSpeed(900, 0, 600)).toBe(1)
         // A view too small for two bands never scrolls.
         expect(edgeSpeed(0, 0, 2 * EDGE)).toBe(0)
     })

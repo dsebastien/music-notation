@@ -8,26 +8,22 @@
  * a tick. The keyboard has the position bar's two handles; the grips are for the pointer only.
  */
 import { html } from '../render/dom.js'
-import { scrollerOf } from './follow-scroll.js'
+import { scrollerOf, scrolls } from './follow-scroll.js'
+import { MOVED } from './position-bar.js'
 
-/** How far (px) a pointer goes before a press is a drag (a finger wobbles more), as on the lane. */
-const MOVED = { mouse: 3, touch: 8 }
 /** How long (ms) a finger holds still on a grip before its drag snaps to beats. */
 export const LONG_PRESS = 450
 /** The band (px) at each edge of the score's view where a drag scrolls it. */
 export const EDGE = 48
-/** The fastest edge scroll (px a ms), at the edge and past it. */
-export const EDGE_SPEED = 1
-
 /**
  * How fast a drag at `at` scrolls a view from `from` to `to` (px a ms, toward the end positive):
- * faster the deeper it goes into the band at either edge, the fastest at the edge and past it;
- * none in the middle, nor in a view too small for two bands.
+ * faster the deeper it goes into the band at either edge, the fastest (1 px a ms) at the edge and
+ * past it; none in the middle, nor in a view too small for two bands.
  */
 export function edgeSpeed(at: number, from: number, to: number, band = EDGE): number {
     if (to - from <= 2 * band) return 0
     const into = at < from + band ? at - from - band : at > to - band ? at - to + band : 0
-    return (EDGE_SPEED * Math.max(-band, Math.min(band, into))) / band
+    return Math.max(-band, Math.min(band, into)) / band
 }
 
 /**
@@ -66,11 +62,6 @@ export interface Grips {
     place(at: [start: GripPlace, end: GripPlace] | null): void
     destroy(): void
 }
-
-/** Whether an element scrolls along an axis and has more than it shows. */
-const scrolls = (el: HTMLElement, win: Window, x: boolean) =>
-    /auto|scroll|overlay/.test(win.getComputedStyle(el)[x ? 'overflowX' : 'overflowY']) &&
-    (x ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight) > 1
 
 /**
  * The two grips of a range in `surface` (the score's area, where the range is drawn). A press
@@ -197,7 +188,7 @@ export function rangeGrips(surface: HTMLElement, hooks: GripHooks): Grips {
             Math.sign(speed) * Math.max(1, Math.round(Math.abs(speed) * ms))
         const side = scrolls(surface, win, true) ? edgeSpeed(x, box.left, box.right) : 0
         if (side && ms) surface.scrollLeft += by(side)
-        const own = scrolls(surface, win, false)
+        const own = scrolls(surface, win)
         const scroller = own ? surface : scrollerOf(surface)
         const view = scroller?.getBoundingClientRect()
         const top = Math.max(0, view?.top ?? 0)

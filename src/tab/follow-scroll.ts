@@ -38,6 +38,11 @@ export function spanToShow(system: Span, view: Span, margin = 0): Span {
 
 const SCROLLS = new Set(['auto', 'scroll', 'overlay'])
 
+/** Whether an element scrolls up and down (sideways with `x`) and has more than it shows. */
+export const scrolls = (el: HTMLElement, win: Window, x = false): boolean =>
+    SCROLLS.has(win.getComputedStyle(el)[x ? 'overflowX' : 'overflowY']) &&
+    (x ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight) > 1
+
 /**
  * The nearest element around `el` (itself included) that scrolls up and down and has more than
  * it shows; null when that is the page.
@@ -48,12 +53,7 @@ export function scrollerOf(el: Element): HTMLElement | null {
     const root = el.ownerDocument.scrollingElement ?? el.ownerDocument.documentElement
     for (let node: Element | null = el; node; node = node.parentElement) {
         if (node === root || node === el.ownerDocument.body) return null
-        if (!(node instanceof win.HTMLElement)) continue
-        if (
-            SCROLLS.has(win.getComputedStyle(node).overflowY) &&
-            node.scrollHeight > node.clientHeight + 1
-        )
-            return node
+        if (node instanceof win.HTMLElement && scrolls(node, win)) return node
     }
     return null
 }
