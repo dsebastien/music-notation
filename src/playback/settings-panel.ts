@@ -154,8 +154,18 @@ export function barPanel(
                 el.closest('[hidden]') === null
         )
 
-    /** Above the bar, or below it when there is more room there; within the block's width. */
+    /**
+     * Places it again and keeps its scroll: without its height limit for a moment, a panel that
+     * scrolled would go back to its top at each click inside it (#98), and the next tap would
+     * land on another row.
+     */
     const place = () => {
+        const top = panel.scrollTop
+        fit()
+        panel.scrollTop = top
+    }
+    /** Above the bar, or below it when there is more room there; within the block's width. */
+    const fit = () => {
         const bar = panel.offsetParent ?? panel.parentElement
         const block = panel.closest<HTMLElement>('.mn-block') ?? bar
         for (const property of ['left', 'right', 'top', 'bottom', 'max-width', 'max-height'])

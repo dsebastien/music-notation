@@ -406,4 +406,36 @@ describe('settingsPanel (#185)', () => {
         rows.el.click()
         expect(panel.panel.style.maxHeight).not.toBe('')
     })
+
+    it('keeps its scroll when a click inside places it again: the next tap lands on the same row (#98)', () => {
+        const { el, panel } = bar()
+        const rect = (top: number, height: number) =>
+            ({ left: 0, right: 300, top, bottom: top + height, width: 300, height }) as DOMRect
+        // The bar 300 px down the window, the panel 700 px tall: cut off, it scrolls.
+        el.getBoundingClientRect = () => rect(300, 40)
+        panel.panel.getBoundingClientRect = () => rect(0, 0)
+        const p = panel.panel
+        // As a browser does it: a layout of a panel that is not cut off takes its scroll to 0.
+        let top = 0
+        Object.defineProperty(p, 'scrollHeight', {
+            get: () => {
+                if (!p.style.maxHeight) top = 0
+                return 700
+            },
+            configurable: true
+        })
+        Object.defineProperty(p, 'scrollTop', {
+            get: () => top,
+            set: (v: number) => (top = v),
+            configurable: true
+        })
+        const rows = switchOf(panel, 'Speed trainer')
+        panel.open()
+        const cut = p.style.maxHeight
+        expect(cut).not.toBe('')
+        p.scrollTop = 259
+        rows.el.click()
+        expect(p.style.maxHeight).toBe(cut)
+        expect(p.scrollTop).toBe(259)
+    })
 })
