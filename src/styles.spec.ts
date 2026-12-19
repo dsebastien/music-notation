@@ -524,7 +524,9 @@ describe('the position bar (#99)', () => {
                 'color: color-mix(in srgb, red 50%, blue)',
                 'color: oklch(from red l c h)'
             ].map((media) => valueOf(selector, '--mn-play-fill', media))
-        expect(steps(ROW)).toEqual(steps('.mn-play'))
+        // Set once on the block, for the row and the ends of the range in the score (slice 5).
+        expect(steps('.mn-tab')).toEqual(steps('.mn-play'))
+        expect(valueOf(ROW, '--mn-play-fill')).toBeNull()
         expect(valueOf('.mn-tab-position .mn-tab-played', 'background')).toBe('var(--mn-play-fill)')
     })
 })
@@ -632,8 +634,9 @@ describe('the loop range (#98)', () => {
         // As tall as its line; wider while it snaps to beats.
         expect(valueOf(GRIP, 'background-size')).toBe('4px 100%')
         expect(valueOf(`${GRIP}.mn-on`, 'background-size')).toBe('8px 100%')
-        // Its fill is the position bar's, given to the score's area (the bar's is not inherited there).
-        expect(valueOf('.mn-tab .mn-tab-surface', '--mn-play-fill')).toBe('var(--mn-accent)')
+        // Its fill is the position bar's, set on the block (the bar's is not inherited there).
+        expect(valueOf('.mn-tab', '--mn-play-fill')).toBe('var(--mn-accent)')
+        expect(valueOf('.mn-tab .mn-tab-surface', '--mn-play-fill')).toBeNull()
         expect(valueOf(GRIP, 'forced-color-adjust', forced)).toBe('none')
         expect(valueOf(GRIP, '--mn-play-fill', forced)).toBe('Highlight')
     })

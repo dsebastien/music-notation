@@ -537,6 +537,9 @@
    shown; it also stays at the bottom of the screen while a long score scrolls. */
 .mn-tab {
     position: relative;
+    /* The fill of the position bar (#99) and of the ends of the range in the score (slice 5), in
+       three steps as Play's: the bar sets its own. */
+    --mn-play-fill: var(--mn-accent);
 }
 
 /* A block scrolls sideways when a row of diagrams is wider than it (`.mn-block`), which makes it
@@ -567,8 +570,6 @@
    score's area, so the bar and its settings panel (#185) stay over the music. */
 .mn-tab .mn-tab-surface {
     isolation: isolate;
-    /* The ends of the loop range in the score (slice 5) take the position bar's fill. */
-    --mn-play-fill: var(--mn-accent);
 }
 
 /* alphaTab's cursor (the bar that plays, the beat line) and the notes of the beat that sounds, in
@@ -637,19 +638,16 @@
     pointer-events: auto;
     user-select: none;
     -webkit-user-select: none;
-    --mn-play-fill: var(--mn-accent);
 }
 
 @supports (color: color-mix(in srgb, red 50%, blue)) {
-    .mn-tab .mn-tab-position,
-    .mn-tab .mn-tab-surface {
+    .mn-tab {
         --mn-play-fill: color-mix(in srgb, var(--mn-accent) 88%, #000);
     }
 }
 
 @supports (color: oklch(from red l c h)) {
-    .mn-tab .mn-tab-position,
-    .mn-tab .mn-tab-surface {
+    .mn-tab {
         --mn-play-fill: oklch(from var(--mn-accent) clamp(0.53, l, 0.57) min(c, 0.12) h);
     }
 }
