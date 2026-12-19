@@ -1117,7 +1117,8 @@ function playerBar(
             // A host that turned alphaTab's seek on a click off gets none from the library either.
             if (skipped && kept![0] && beat && !dragged) {
                 const tick = beatTicks(api.tickCache!, beat)[0]
-                if (counting) seekTo(tick)
+                // While a count-in's Pause settles: where it pauses.
+                if (counting || settling) seekTo(tick)
                 else seek(tick)
             }
         } catch {
