@@ -809,6 +809,28 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
         result.destroy()
     })
 
+    it('Pause keeps the run, Stop takes it back to its start speed and pass 1 (owner, 2026-12-19)', async () => {
+        const { api, trainer, row, percent, down, pass, play, playButton, state, q, result } =
+            await drawn()
+        percent()
+        for (let i = 0; i < 10; i++) down()
+        trainer!.click()
+        row('Passes per step').less.click()
+        await play()
+        state(true)
+        api.playerFinished!.fire()
+        api.playerFinished!.fire()
+        playButton.click()
+        state(false)
+        expect(api.speed).toBe(0.6)
+        expect(pass()!.textContent).toBe(' · 3')
+        q<HTMLButtonElement>('.mn-tab-bar .mn-tab-stop')!.click()
+        expect(api.speed).toBe(0.5)
+        expect(pass()!.textContent).toBe(' · 1')
+        expect(row('Start').value()).toBe('50 %')
+        result.destroy()
+    })
+
     it('turned on with Loop already on, it starts at the speed now', async () => {
         const { loop, trainer, row, percent, down, pass, result } = await drawn()
         loop.click()
