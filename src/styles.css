@@ -2651,6 +2651,11 @@
         .mn-play .mn-tempo button {
             min-width: 28px;
         }
+
+        /* Not the speed trainer's − and + in the settings panel (#98): they have the room. */
+        .mn-play .mn-settings-panel .mn-tempo button {
+            min-width: 44px;
+        }
     }
 }
 
