@@ -388,4 +388,22 @@ describe('settingsPanel (#185)', () => {
             live.stop()
         }
     })
+
+    it("places itself again when a change in it makes it taller while open (the speed trainer's rows, #98)", () => {
+        const { el, panel } = bar()
+        const rect = (top: number, height: number) =>
+            ({ left: 0, right: 300, top, bottom: top + height, width: 300, height }) as DOMRect
+        // The bar 500 px down the window; the panel 300 px tall when it opens: it fits above.
+        el.getBoundingClientRect = () => rect(500, 40)
+        panel.panel.getBoundingClientRect = () => rect(0, 0)
+        let tall = 300
+        Object.defineProperty(panel.panel, 'scrollHeight', { get: () => tall, configurable: true })
+        const rows = switchOf(panel, 'Speed trainer')
+        panel.open()
+        expect(panel.panel.style.maxHeight).toBe('')
+        // A switch shows four more rows: 700 px, more than the room above the bar.
+        tall = 700
+        rows.el.click()
+        expect(panel.panel.style.maxHeight).not.toBe('')
+    })
 })

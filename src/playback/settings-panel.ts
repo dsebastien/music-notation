@@ -68,8 +68,11 @@ export interface PanelRow {
 export interface PanelSection {
     toggle(options: SwitchOptions): PanelRow
     choice<T extends string>(options: ChoiceOptions<T>): PanelRow
-    /** Any control, after its label (the control is named by it unless it has a name). */
-    row(label: string, control: HTMLElement, hooks: RowHooks): PanelRow
+    /**
+     * Any control, after its label (the control is named by it unless it has a name); `show`
+     * writes its state again when the panel opens.
+     */
+    row(label: string, control: HTMLElement, hooks: RowHooks & { show?: () => void }): PanelRow
 }
 
 export interface SettingsPanel extends PanelSection {
@@ -118,6 +121,8 @@ export interface BarPanel {
     close: (focusBack?: boolean) => void
     /** The panel's controls that take the focus, in order. */
     focusables: () => HTMLElement[]
+    /** Places it again (its height changed while open). */
+    place: () => void
 }
 
 /**
@@ -242,7 +247,7 @@ export function barPanel(
         },
         true
     )
-    return { isOpen: () => opened, open, close, focusables }
+    return { isOpen: () => opened, open, close, focusables, place }
 }
 
 /**
@@ -272,8 +277,10 @@ export function settingsPanel(doc: Document, tr: Translator, cls?: string): Sett
         button.title = name
         button.setAttribute('aria-label', name)
         reset.disabled = !changed
+        // A row shown or hidden while open (the speed trainer's, #98): the panel fits again.
+        if (isOpen()) place()
     }
-    const { isOpen, open, close, focusables } = barPanel(doc, button, panel, label, refresh)
+    const { isOpen, open, close, focusables, place } = barPanel(doc, button, panel, label, refresh)
 
     // A control of the caller's own (the view of a tab) changed something: the mark follows.
     panel.addEventListener('click', () => refresh())
@@ -362,7 +369,12 @@ export function settingsPanel(doc: Document, tr: Translator, cls?: string): Sett
             if (!control.hasAttribute('aria-label') && !control.hasAttribute('aria-labelledby'))
                 control.setAttribute('aria-labelledby', name.id)
             el.appendChild(control)
-            return add(into, { el, show: () => {}, changed: hooks.changed, reset: hooks.reset })
+            return add(into, {
+                el,
+                show: hooks.show ?? (() => {}),
+                changed: hooks.changed,
+                reset: hooks.reset
+            })
         }
     })
 
