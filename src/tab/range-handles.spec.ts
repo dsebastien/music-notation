@@ -222,6 +222,86 @@ describe('the grips of a range in the score (#98, slice 5)', () => {
         expect(presses).toEqual([true, false, true, false, true, false])
     })
 
+    it('a right button is no press; a press takes the pointer: no text selection, no focus moved', () => {
+        const { end, log, presses, at } = made()
+        at(end, 'pointerdown', 100, 100, { button: 2 })
+        at(end, 'pointermove', 200, 100)
+        at(end, 'pointerup', 200, 100)
+        expect(log).toEqual([])
+        expect(presses).toEqual([])
+        expect(end.classList.contains('mn-pressed')).toBe(false)
+        // The browser's default for the press is stopped (`dispatchEvent` false).
+        expect(at(end, 'pointerdown', 100, 100)).toBe(false)
+        at(end, 'pointerup', 100, 100)
+    })
+
+    it('the pointer taken away (lost capture) ends the drag as a cancel; later moves change nothing', () => {
+        const { end, log, at } = made()
+        at(end, 'pointerdown', 100, 100)
+        at(end, 'pointermove', 200, 100)
+        at(end, 'lostpointercapture', 200, 100)
+        at(end, 'pointermove', 300, 100)
+        at(end, 'pointerup', 300, 100)
+        expect(log).toEqual(['move end 200,100', 'done false'])
+    })
+
+    it('a finger that moves before the long press keeps bars when the timer comes', () => {
+        const { end, log, at, runTimers } = made()
+        const touch = { pointerType: 'touch' }
+        at(end, 'pointerdown', 100, 100, touch)
+        at(end, 'pointermove', 120, 100, touch)
+        runTimers()
+        expect(end.classList.contains('mn-on')).toBe(false)
+        at(end, 'pointermove', 140, 100, touch)
+        at(end, 'pointerup', 140, 100, touch)
+        expect(log).toEqual(['move end 120,100', 'move end 140,100', 'done true'])
+    })
+
+    it('an edge scroll moves by the time of a frame, at most 50 ms of it; a new one starts afresh', () => {
+        const { end, at, frames, runFrame } = made(700)
+        const moved: number[] = []
+        win['innerHeight'] = 800
+        win['scrollBy'] = (_x: number, y: number) => void moved.push(y)
+        at(end, 'pointerdown', 100, 600)
+        // Past the bar's top: the fastest, 1 px a ms.
+        at(end, 'pointermove', 100, 720)
+        runFrame(1000)
+        // A frame late by 2 s (a tab in the background): 50 ms of it, not 2,000.
+        runFrame(3000)
+        expect(moved).toEqual([16, 50])
+        // Out of the band: the scroll stops; back in it, its first frame is a frame (16 ms).
+        at(end, 'pointermove', 100, 300)
+        runFrame(3016)
+        expect(frames.size).toBe(0)
+        at(end, 'pointermove', 100, 720)
+        runFrame(9000)
+        expect(moved).toEqual([16, 50, 16])
+        at(end, 'pointerup', 100, 720)
+    })
+
+    it('in an area whose top lies above the screen, the band at the top of the screen scrolls it up', () => {
+        const { surface, end, at, runFrame } = made()
+        const view = document.createElement('div')
+        view.style.overflowY = 'auto'
+        Object.defineProperties(view, {
+            scrollHeight: { value: 5000 },
+            clientHeight: { value: 1100 }
+        })
+        view.getBoundingClientRect = () => ({ top: -500, bottom: 600 }) as DOMRect
+        let top = 2000
+        Object.defineProperty(view, 'scrollTop', {
+            get: () => top,
+            set: (v: number) => void (top = v)
+        })
+        document.body.appendChild(view).appendChild(surface)
+        win['innerHeight'] = 800
+        at(end, 'pointerdown', 100, 300)
+        at(end, 'pointermove', 100, 5)
+        runFrame(1000)
+        expect(top).toBeLessThan(2000)
+        at(end, 'pointerup', 100, 5)
+    })
+
     it('a finger held still snaps to beats; held then let go without a move does nothing', () => {
         const { end, log, at, runTimers, timers } = made()
         const touch = { pointerType: 'touch' }

@@ -1715,6 +1715,67 @@ describe('the loop range of a tab (#98)', () => {
             expect(scrolls.customScrollHandler).toBeUndefined()
         })
 
+        it('after a drag, set or cancelled, the time on the left is the music’s again, not the dragged end’s', async () => {
+            const { result, at, q } = await gripped()
+            const elapsed = () => q('.mn-tab-elapsed')!.textContent
+            const before = elapsed()
+            for (const up of ['pointerup', 'pointercancel']) {
+                at(1, 'pointerdown', 400, 30)
+                at(1, 'pointermove', 85, 130)
+                expect(elapsed()).toBe('0:38')
+                at(1, up, 85, 130)
+                expect(elapsed()).toBe(before)
+            }
+            result.destroy()
+        })
+
+        it('near the bar at the bottom of the screen a drag scrolls the page: the band lies above the bar, not under it', async () => {
+            const { h, result, at } = await gripped()
+            const win = window as unknown as Record<string, unknown>
+            const saved = ['requestAnimationFrame', 'cancelAnimationFrame', 'scrollBy'].map(
+                (name) => [name, win[name]] as const
+            )
+            const height = window.innerHeight
+            const frames: ((t: number) => void)[] = []
+            const moved: number[] = []
+            win['requestAnimationFrame'] = (fn: (t: number) => void) => frames.push(fn)
+            win['cancelAnimationFrame'] = () => {}
+            win['scrollBy'] = (_x: number, y: number) => void moved.push(y)
+            try {
+                const rect = (top: number, bottom: number) => () =>
+                    ({
+                        top,
+                        bottom,
+                        left: 0,
+                        right: 640,
+                        width: 640,
+                        height: bottom - top
+                    }) as DOMRect
+                // The score runs past the bottom of an 800 px view; the bar's area covers it from 500.
+                h.querySelector<HTMLElement>('.mn-tab-surface')!.getBoundingClientRect = rect(
+                    0,
+                    2000
+                )
+                h.querySelector<HTMLElement>('.mn-tab-bar-area')!.getBoundingClientRect = rect(
+                    500,
+                    600
+                )
+                window.innerHeight = 800
+                at(1, 'pointerdown', 400, 30)
+                // Just above the bar: in the band at the bottom of what shows the music.
+                at(1, 'pointermove', 400, 480)
+                expect(frames).toHaveLength(1)
+                frames.shift()!(1000)
+                expect(moved.length).toBe(1)
+                expect(moved[0]).toBeGreaterThan(0)
+                at(1, 'pointerup', 400, 480)
+            } finally {
+                for (const [name, fn] of saved) win[name] = fn
+                window.innerHeight = height
+            }
+            result.destroy()
+        })
+
         it('a cancel changes nothing; a press on one grip while the other drags is no drag', async () => {
             const { result, at, label } = await gripped()
             at(1, 'pointerdown', 400, 30)
