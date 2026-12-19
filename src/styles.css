@@ -1003,6 +1003,12 @@
     .mn-tab-position button.mn-tab-part-loop.mn-on {
         border: 2px solid Highlight;
     }
+
+    /* The focus ring can take the same color: inside the border, not on it. */
+    .mn-tab-position button[aria-current='true']:focus-visible,
+    .mn-tab-position button.mn-tab-part-loop.mn-on:focus-visible {
+        outline-offset: -4px;
+    }
 }
 
 /* The loop range (#98): a handle's hit area lies outside the range, so two never overlap. */
