@@ -61,10 +61,16 @@ export function scrollerOf(el: Element): HTMLElement | null {
 /** Keys that scroll by hand. */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown'])
 
-/** Whether an event targets the position bar's row (#99): its keys and its drag move the music. */
+/**
+ * Whether an event targets the position bar's row (#99), whose keys and drag move the music, or an
+ * end of the loop range in the score (#98, slice 5), whose drag moves the range.
+ */
 const onPosition = (event: Event): boolean => {
     const target = event.target as Element | null
-    return typeof target?.closest === 'function' && target.closest('.mn-tab-position') !== null
+    return (
+        typeof target?.closest === 'function' &&
+        target.closest('.mn-tab-position, .mn-tab-grip') !== null
+    )
 }
 
 export interface Follow {

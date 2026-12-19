@@ -169,6 +169,19 @@ describe('followScroll', () => {
         follow.destroy()
     })
 
+    it('a touch drag of an end of the loop range in the score moves the range, not the page: no pause (#98, slice 5)', () => {
+        const { score } = scene()
+        const grip = score.appendChild(document.createElement('div'))
+        grip.className = 'mn-tab-grip'
+        const follow = followScroll(score, { on: true })
+        grip.dispatchEvent(new Event('touchmove', { bubbles: true }))
+        expect(follow.active()).toBe(true)
+        // A touch move on the music beside it is a scroll by hand.
+        score.dispatchEvent(new Event('touchmove', { bubbles: true }))
+        expect(follow.active()).toBe(false)
+        follow.destroy()
+    })
+
     it('a scroll somewhere else (another pane) does not pause it', () => {
         const { score } = scene()
         const other = document.body.appendChild(document.createElement('div'))
