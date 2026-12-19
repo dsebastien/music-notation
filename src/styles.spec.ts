@@ -777,6 +777,12 @@ describe("a part's loop icon (#99, #98, slice 4)", () => {
                         clash: false
                     })
             }
+        // In forced colors the focus ring may take the border's color (`Highlight`): on a marked
+        // button it lies inside the border, never on it, so the two stay apart.
+        for (const mark of [`${LOOP}.mn-on`, ".mn-tab-position button[aria-current='true']"])
+            expect(
+                valueOf(`${mark}:focus-visible`, 'outline-offset', 'forced-colors: active')
+            ).toBe('-4px')
     })
 
     it("gives way in a name's item too narrow for both: the name keeps its click; a focused icon stays until the focus leaves", () => {
