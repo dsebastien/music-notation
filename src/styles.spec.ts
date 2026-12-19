@@ -734,17 +734,48 @@ describe("a part's loop icon (#99, #98, slice 4)", () => {
         expect(valueOf(LOOP, 'flex')).toBe('none')
     })
 
-    it("is pressed as the bar's buttons are (#184): tinted and ringed; in forced colors an outline inside, as the active part's name, so its width stays", () => {
+    it("is pressed as the bar's buttons are (#184): tinted and ringed; in forced colors a border inside its width, as the active part's name", () => {
         expect(valueOf(`${LOOP}.mn-on`, 'box-shadow')).toBe('inset 0 0 0 2px var(--mn-play-fill)')
         expect(valueOf(`${LOOP}.mn-on`, 'background')).toBe(
             valueOf('.mn-play button.mn-on', 'background')
         )
-        expect(valueOf(`${LOOP}.mn-on`, 'outline', 'forced-colors: active')).toBe(
-            '2px solid Highlight'
-        )
-        expect(valueOf(`${LOOP}.mn-on`, 'outline-offset', 'forced-colors: active')).toBe('-2px')
-        // A border would add 4 px to a reset (content-box) button: the name would move.
-        expect(valueOf(`${LOOP}.mn-on`, 'border', 'forced-colors: active')).toBeNull()
+        const forced = 'forced-colors: active'
+        expect(valueOf(`${LOOP}.mn-on`, 'border', forced)).toBe('2px solid Highlight')
+        // In its width (24, 32 or 44 px): the name next to it does not move.
+        expect(valueOf(LOOP, 'box-sizing')).toBe('border-box')
+        const CURRENT = ".mn-tab-position button[aria-current='true']"
+        expect(valueOf(CURRENT, 'border', forced)).toBe('2px solid Highlight')
+        expect(valueOf('.mn-tab-position button.mn-tab-part-name', 'box-sizing')).toBe('border-box')
+    })
+
+    it('keeps the keyboard focus seen on a pressed icon and on the active name: their marks and the focus never set the same property, forced colors or not', () => {
+        /** The properties a selector's rules set (their family: `outline-offset` is `outline`). */
+        const families = (selector: string, media: string | null) => {
+            const found = new Set<string>()
+            for (const rule of rulesOf(STYLES)) {
+                if (!rule.selectors.includes(selector) || rule.media !== media) continue
+                for (const declaration of rule.body.split(';')) {
+                    const colon = declaration.indexOf(':')
+                    if (colon > 0) found.add(declaration.slice(0, colon).trim().split('-')[0]!)
+                }
+            }
+            return found
+        }
+        const FOCUS = '.mn-tab-position button:focus-visible'
+        const focus = families(FOCUS, null)
+        expect(focus.has('outline')).toBe(true)
+        for (const media of [null, '@media (forced-colors: active)'])
+            for (const mark of [`${LOOP}.mn-on`, ".mn-tab-position button[aria-current='true']"]) {
+                const set = families(mark, media)
+                // The same specificity or more, later in the sheet: it would win over the focus.
+                for (const family of [...focus, ...families(FOCUS, media)])
+                    expect({ mark, media, family, clash: set.has(family) }).toEqual({
+                        mark,
+                        media,
+                        family,
+                        clash: false
+                    })
+            }
     })
 
     it("gives way in a name's item too narrow for both: the name keeps its click; a focused icon stays until the focus leaves", () => {
