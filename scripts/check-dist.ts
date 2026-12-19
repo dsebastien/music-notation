@@ -138,10 +138,13 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // limit is that size plus the margin the minified stylesheet left (855 and 1,410), no more. Loop a
 // part (#99, #98, slice 4: the parts' loop icons, the jump rule) adds 348 and 400 (to 87,838 and
 // 112,510), the fixes of its review (the toolbar's keys, the part named, a press across a
-// count-in's end) 243 and 358 (to 88,081 and 112,868), inside these limits.
+// count-in's end) 243 and 358 (to 88,081 and 112,868), inside these limits. The ends of the loop
+// range in the score (#98, slice 5: the grips, their drag, long press and edge scroll, their
+// styles) add 1,469 and 1,905 over main at 496d5d6 (88,123 to 89,592 and 112,917 to 114,822): each
+// limit goes up by that, no more.
 const GZIP_LIMITS: Record<string, number> = {
-    'dist/music-notation.tab.min.js': 87_490 + 855,
-    'dist/tab/index.js': 112_110 + 1_410
+    'dist/music-notation.tab.min.js': 87_490 + 855 + 1_469,
+    'dist/tab/index.js': 112_110 + 1_410 + 1_905
 }
 for (const [file, limit] of Object.entries(GZIP_LIMITS)) {
     const size = gzipSync(await readFile(file), { level: 9 }).length

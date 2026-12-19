@@ -615,6 +615,29 @@ describe('the loop range (#98)', () => {
         }
     })
 
+    it('gives the ends of the range in the score the handles’ hit areas, over alphaTab’s cursor, for a finger too (slice 5)', () => {
+        const GRIP = '.mn-tab-grip'
+        for (const media of [undefined, 'pointer: coarse'] as const) {
+            expect(valueOf(GRIP, 'width', media)).toBe(valueOf(HANDLE, 'width', media))
+            expect(valueOf(GRIP, 'margin-left', media)).toBe(valueOf(HANDLE, 'margin-left', media))
+            expect(valueOf(`${GRIP} + ${GRIP}`, 'margin-left', media)).toBe(
+                valueOf(END, 'margin-left', media)
+            )
+        }
+        // No pan, no text selected and no menu while a finger holds it; above alphaTab's cursor.
+        expect(valueOf(GRIP, 'touch-action')).toBe('none')
+        expect(valueOf(GRIP, 'user-select')).toBe('none')
+        expect(valueOf(GRIP, '-webkit-touch-callout')).toBe('none')
+        expect(Number(valueOf(GRIP, 'z-index'))).toBeGreaterThan(1000)
+        // As tall as its line; wider while it snaps to beats.
+        expect(valueOf(GRIP, 'background-size')).toBe('4px 100%')
+        expect(valueOf(`${GRIP}.mn-on`, 'background-size')).toBe('8px 100%')
+        // Its fill is the position bar's, given to the score's area (the bar's is not inherited there).
+        expect(valueOf('.mn-tab .mn-tab-surface', '--mn-play-fill')).toBe('var(--mn-accent)')
+        expect(valueOf(GRIP, 'forced-color-adjust', forced)).toBe('none')
+        expect(valueOf(GRIP, '--mn-play-fill', forced)).toBe('Highlight')
+    })
+
     it("resets the clear button as the position row's buttons: a host's button rule doesn't reach it", () => {
         // A button and two classes (0,2,1) outrank a host's `button:not(.clickable-icon)` (0,1,1).
         expect(valueOf(CLEAR, 'all')).toBe('unset')
