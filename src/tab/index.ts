@@ -1114,7 +1114,8 @@ function playerBar(
         // After alphaTab's own handling of the release, which read the settings.
         skipped = kept !== null
         try {
-            if (skipped && beat && !dragged) {
+            // A host that turned alphaTab's seek on a click off gets none from the library either.
+            if (skipped && kept![0] && beat && !dragged) {
                 const tick = beatTicks(api.tickCache!, beat)[0]
                 if (counting) seekTo(tick)
                 else seek(tick)
