@@ -424,16 +424,32 @@ describe('the grips of a range in the score (#98, slice 5)', () => {
         }
     })
 
-    it('a press is the grip’s: no editor opens the block’s source, no menu, no scroll by hand', () => {
+    it('a press is the grip’s: no editor opens the block’s source, no scroll by hand', () => {
         const { end } = made()
         const outside: string[] = []
         for (const type of ['mousedown', 'touchmove'])
             document.body.addEventListener(type, () => outside.push(type))
         end.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
         end.dispatchEvent(new Event('touchmove', { bubbles: true }))
-        const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
-        end.dispatchEvent(menu)
         expect(outside).toEqual([])
-        expect(menu.defaultPrevented).toBe(true)
+    })
+
+    it('a finger held on a grip opens no menu; a right click with a mouse keeps its menu', () => {
+        const { end, at } = made()
+        const menu = () => {
+            const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+            end.dispatchEvent(event)
+            return event.defaultPrevented
+        }
+        at(end, 'pointerdown', 100, 100, { pointerType: 'touch' })
+        expect(menu()).toBe(true)
+        at(end, 'pointerup', 100, 100, { pointerType: 'touch' })
+        at(end, 'pointerdown', 100, 100, { pointerType: 'pen' })
+        expect(menu()).toBe(true)
+        at(end, 'pointerup', 100, 100, { pointerType: 'pen' })
+        at(end, 'pointerdown', 100, 100, { button: 2 })
+        expect(menu()).toBe(false)
+        at(end, 'pointerup', 100, 100, { button: 2 })
+        expect(menu()).toBe(false)
     })
 })
