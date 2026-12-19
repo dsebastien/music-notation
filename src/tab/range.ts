@@ -451,7 +451,16 @@ export function loopRange(
     bar.el.append(chip)
     // The ends in the score (slice 5): dragged as the handles of the position bar are, from the
     // beat under the pointer; a tap is a click on the music there, kept inside a loop.
+    let kept: AT.IScrollHandler | undefined
     grips = rangeGrips(surface, {
+        // alphaTab's own scroll (full screen, one line) waits: the music stays under the pointer.
+        // A handler that scrolls nothing for the press, then the one there was (alphaTab's).
+        pressed(on) {
+            if (on) kept = api.customScrollHandler
+            api.customScrollHandler = on
+                ? { forceScrollTo() {}, onBeatCursorUpdating() {}, [Symbol.dispose]() {} }
+                : kept
+        },
         move(end, x, y, beats) {
             const tick = pointed(end, x, y)
             if (tick === null) return

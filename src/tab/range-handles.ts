@@ -49,6 +49,8 @@ export interface GripPlace {
 }
 
 export interface GripHooks {
+    /** A press begins (true) or ends (false): nothing may scroll the music under it. */
+    pressed(on: boolean): void
     /** An end moves to a point of the screen (client px); `beats`: it snaps to beats. */
     move(end: boolean, x: number, y: number, beats: boolean): void
     /** A drag ends: `taken` false when the browser took the pointer (nothing changes). */
@@ -107,6 +109,9 @@ export function rangeGrips(surface: HTMLElement, hooks: GripHooks): Grips {
             if (drag || event.button > 0) return
             // No text selection, no focus moved, and no mouse events for alphaTab or an editor.
             event.preventDefault()
+            // Follow scrolls nothing while it lasts (`followScroll`'s `show`), nor alphaTab.
+            grip.classList.add('mn-pressed')
+            hooks.pressed(true)
             const touch = event.pointerType !== 'mouse'
             const { clientX: x, clientY: y } = event
             drag = {
@@ -225,8 +230,9 @@ export function rangeGrips(surface: HTMLElement, hooks: GripHooks): Grips {
         if (!drag) return
         win.clearTimeout(drag.timer)
         win.cancelAnimationFrame(drag.frame)
-        drag.grip.classList.remove('mn-on')
+        drag.grip.classList.remove('mn-on', 'mn-pressed')
         drag = null
+        hooks.pressed(false)
     }
     return {
         place(at) {

@@ -160,7 +160,8 @@ export function followScroll(el: Element, options: FollowOptions = {}): Follow {
             tell()
         },
         show(system, covered = 0) {
-            if (!on || paused || !win) return
+            // An end of the loop range pressed (#98, slice 5): the music stays under the pointer.
+            if (!on || paused || !win || el.querySelector('.mn-tab-grip.mn-pressed')) return
             if (system.bottom <= system.top) return
             const scroller = scrollerOf(el)
             const box = scroller?.getBoundingClientRect()
