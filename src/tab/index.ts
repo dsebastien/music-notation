@@ -1051,6 +1051,9 @@ function playerBar(
         : null
     events.playerFinished?.on(() => {
         if (!state.loop) return
+        // The next pass plays from the range's start: its tempo, for the step said in BPM and
+        // the tempo control (a tempo change inside the range).
+        tempoTo(api.playbackRange?.startTick ?? 0)
         // At once: the next pass sounds about 85 ms later (prototype 2).
         trainer?.passed()
         again = state.count === 'pass'

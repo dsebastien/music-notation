@@ -671,6 +671,40 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
         ])
         result.destroy()
     })
+
+    // The fix round of the review (#98).
+
+    it("a step said in BPM uses the tempo at the range's start, where the next pass plays, not at its end", async () => {
+        // 120 BPM, then 200 BPM from bar 5; a loop on bars 4 and 5.
+        const bar = ':4 0.6 0.6 0.6 0.6'
+        const list = Array.from({ length: 32 }, (_, i) => (i === 4 ? `\\tempo 200 ${bar}` : bar))
+        const source = `\\tempo 120 .\n${list.join(' | ')}`
+        const d = await drawn(source)
+        const { api, trainer, row, percent, down, tempo, play, said, beat, result } = d
+        percent()
+        for (let i = 0; i < 8; i++) down()
+        percent()
+        expect(tempo()).toBe('72')
+        trainer!.click()
+        row('Passes per step').less.click()
+        api.beatMouseDown.fire(beat(4))
+        api.beatMouseMove.fire(beat(5))
+        api.beatMouseUp.fire(beat(5))
+        expect(d.q('.mn-tab-chip')!.textContent).toBe('Bars 4-5 · 1×')
+        await play()
+        // The music in bar 5 (200 BPM) as the pass ends.
+        api.playerPositionChanged.fire({
+            currentTime: 0,
+            endTime: 0,
+            currentTick: 4 * BAR + 960,
+            isSeek: false
+        })
+        expect(tempo()).toBe('120')
+        api.playerFinished!.fire()
+        expect(said()).toBe('Speed 78 BPM')
+        expect(tempo()).toBe('78')
+        result.destroy()
+    })
 })
 
 describe('the alphaTab the count-in of each pass relies on (#98)', () => {
