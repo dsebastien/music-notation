@@ -127,6 +127,20 @@ export const enPlay = {
     // The jump rule (slice 4): a part's name, as the list shows it ("Chorus (2)").
     'tab.range.offPart': 'Loop off: {name} is outside {bars}',
 
+    // tab/trainer.ts and the count-in row: the speed trainer of a loop (#98)
+    'tab.trainer': 'Speed trainer',
+    'tab.trainer.start': 'Start',
+    'tab.trainer.step': 'Step',
+    'tab.trainer.every': 'Passes per step',
+    'tab.trainer.target': 'Up to',
+    'tab.trainer.less': 'Less',
+    'tab.trainer.more': 'More',
+    'tab.trainer.pass': 'Pass {n}',
+    'tab.trainer.speed': 'Speed {value}',
+    'tab.count.off': 'Off',
+    'tab.count.start': 'At the start',
+    'tab.count.pass': 'Every pass',
+
     // tab/index.ts: the view switch
     'tab.view.group': 'View',
     'tab.view.tab': 'Tab',

@@ -94,6 +94,10 @@ export interface TempoControl {
     speed(): number
     /** The tempo where the music is changed (a tempo change in the score): written again. */
     refresh(): void
+    /** The unit shown (percent when the tempo isn't known). */
+    unit: () => TempoUnit
+    /** Shows a speed set from outside (the speed trainer, #98); `set` is not called. */
+    to(speed: number): void
 }
 
 export interface TempoOptions {
@@ -205,5 +209,14 @@ export function tempoControl(doc: Document, options: TempoOptions): TempoControl
     })
     field.append(down, input, unitButton, up, other)
     show()
-    return { field, speed: () => speed, refresh: show }
+    return {
+        field,
+        speed: () => speed,
+        refresh: show,
+        unit: shownUnit,
+        to(next) {
+            speed = clamp(next)
+            show()
+        }
+    }
 }

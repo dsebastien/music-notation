@@ -68,8 +68,11 @@ export interface PanelRow {
 export interface PanelSection {
     toggle(options: SwitchOptions): PanelRow
     choice<T extends string>(options: ChoiceOptions<T>): PanelRow
-    /** Any control, after its label (the control is named by it unless it has a name). */
-    row(label: string, control: HTMLElement, hooks: RowHooks): PanelRow
+    /**
+     * Any control, after its label (the control is named by it unless it has a name); `show`
+     * writes its state again when the panel opens.
+     */
+    row(label: string, control: HTMLElement, hooks: RowHooks & { show?: () => void }): PanelRow
 }
 
 export interface SettingsPanel extends PanelSection {
@@ -362,7 +365,12 @@ export function settingsPanel(doc: Document, tr: Translator, cls?: string): Sett
             if (!control.hasAttribute('aria-label') && !control.hasAttribute('aria-labelledby'))
                 control.setAttribute('aria-labelledby', name.id)
             el.appendChild(control)
-            return add(into, { el, show: () => {}, changed: hooks.changed, reset: hooks.reset })
+            return add(into, {
+                el,
+                show: hooks.show ?? (() => {}),
+                changed: hooks.changed,
+                reset: hooks.reset
+            })
         }
     })
 
