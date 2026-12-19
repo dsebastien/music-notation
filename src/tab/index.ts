@@ -1104,7 +1104,8 @@ function playerBar(
     let dragged = false
     let skipped = false
     events.beatMouseDown?.on((beat) => {
-        down = beat
+        // Only when a release will clear it: else the settings would stay off for good.
+        if (events.beatMouseUp) down = beat
         dragged = false
     })
     events.beatMouseMove?.on((beat) => {
