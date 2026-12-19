@@ -182,6 +182,21 @@ describe('followScroll', () => {
         follow.destroy()
     })
 
+    it('scrolls nothing while an end of the loop range in the score is pressed, and goes on after it (#98, slice 5)', () => {
+        const { score, moves } = scene()
+        const grip = score.appendChild(document.createElement('div'))
+        grip.className = 'mn-tab-grip mn-pressed'
+        const follow = followScroll(score, { on: true, margin: 0 })
+        // The music would move under the pointer: the end would jump to another bar.
+        follow.show({ top: 450, bottom: 550 })
+        expect(moves).toEqual([])
+        expect(follow.active()).toBe(true)
+        grip.classList.remove('mn-pressed')
+        follow.show({ top: 450, bottom: 550 })
+        expect(moves).toEqual([50])
+        follow.destroy()
+    })
+
     it('a scroll somewhere else (another pane) does not pause it', () => {
         const { score } = scene()
         const other = document.body.appendChild(document.createElement('div'))

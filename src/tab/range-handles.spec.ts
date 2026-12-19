@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { listeners } from '../playback/listeners.fixture.js'
+import { followScroll } from './follow-scroll.js'
 import {
     EDGE,
     EDGE_SPEED,
@@ -57,7 +58,10 @@ describe('the grips of a range in the score (#98, slice 5)', () => {
         surface.getBoundingClientRect = () =>
             ({ left: 0, right: 600, top: -1000, bottom: 2000, width: 600, height: 3000 }) as DOMRect
         const log: string[] = []
+        /** The presses: true at the press, false at its end. */
+        const presses: boolean[] = []
         const hooks: GripHooks = {
+            pressed: (on) => void presses.push(on),
             move: (end, x, y, beats) =>
                 log.push(`move ${end ? 'end' : 'start'} ${x},${y}${beats ? ' beats' : ''}`),
             done: (taken) => log.push(`done ${taken}`),
@@ -107,6 +111,7 @@ describe('the grips of a range in the score (#98, slice 5)', () => {
             start: start!,
             end: end!,
             log,
+            presses,
             at,
             timers,
             frames,
@@ -166,6 +171,55 @@ describe('the grips of a range in the score (#98, slice 5)', () => {
         at(end, 'pointercancel', 200, 100)
         at(end, 'lostpointercapture', 200, 100)
         expect(log).toEqual(['move end 200,100', 'done false'])
+    })
+
+    it('while a grip is pressed Follow scrolls nothing: the music stays under the pointer (#98, slice 5)', () => {
+        const { surface, end, at } = made()
+        const view = document.createElement('div')
+        view.style.overflowY = 'auto'
+        Object.defineProperties(view, {
+            scrollHeight: { value: 3000 },
+            clientHeight: { value: 600 }
+        })
+        view.getBoundingClientRect = () => ({ top: 0, bottom: 600 }) as DOMRect
+        const moves: number[] = []
+        view.scrollBy = ((options: ScrollToOptions) =>
+            void moves.push(options.top ?? 0)) as typeof view.scrollBy
+        document.body.appendChild(view).appendChild(surface)
+        const follow = followScroll(surface, { on: true, margin: 0 })
+        for (const [up, more] of [
+            ['pointerup', {}],
+            ['pointercancel', {}],
+            ['pointerup', { pointerType: 'touch' }]
+        ] as const) {
+            at(end, 'pointerdown', 100, 100, more)
+            at(end, 'pointermove', 100, 140, more)
+            follow.show({ top: 450, bottom: 550 })
+            expect(moves).toEqual([])
+            at(end, up, 100, 140, more)
+            // Released (or cancelled): Follow goes on, unpaused.
+            expect(follow.active()).toBe(true)
+        }
+        follow.show({ top: 450, bottom: 550 })
+        expect(moves).toEqual([50])
+        follow.destroy()
+    })
+
+    it('tells a press and its end: at the release, a cancel or a destroy; once for each', () => {
+        const { grips, end, start, at, presses } = made()
+        at(end, 'pointerdown', 100, 100)
+        expect(presses).toEqual([true])
+        at(end, 'pointermove', 200, 100)
+        at(start, 'pointerdown', 300, 100, { pointerId: 9 })
+        at(end, 'pointerup', 200, 100)
+        at(end, 'lostpointercapture', 200, 100)
+        expect(presses).toEqual([true, false])
+        at(end, 'pointerdown', 100, 100, { pointerType: 'touch' })
+        at(end, 'pointercancel', 100, 100, { pointerType: 'touch' })
+        at(start, 'pointerdown', 100, 100)
+        grips.destroy()
+        grips.destroy()
+        expect(presses).toEqual([true, false, true, false, true, false])
     })
 
     it('a finger held still snaps to beats; held then let go without a move does nothing', () => {

@@ -1696,6 +1696,25 @@ describe('the loop range of a tab (#98)', () => {
             result.destroy()
         })
 
+        it('while a grip is pressed alphaTab scrolls nothing (full screen, one line): the music stays under the pointer', async () => {
+            const { api, result, at } = await gripped()
+            const scrolls = api as unknown as { customScrollHandler?: alphaTab.IScrollHandler }
+            expect(scrolls.customScrollHandler).toBeUndefined()
+            for (const up of ['pointerup', 'pointercancel']) {
+                at(1, 'pointerdown', 400, 30)
+                const still = scrolls.customScrollHandler!
+                expect(Object.keys(still).sort()).toEqual(['forceScrollTo', 'onBeatCursorUpdating'])
+                expect(still.forceScrollTo({} as never)).toBeUndefined()
+                at(1, 'pointermove', 85, 130)
+                at(1, up, 85, 130)
+                // Its own scroll again, as the reader set it (Follow goes on).
+                expect(scrolls.customScrollHandler).toBeUndefined()
+            }
+            at(1, 'pointerdown', 400, 30)
+            result.destroy()
+            expect(scrolls.customScrollHandler).toBeUndefined()
+        })
+
         it('a cancel changes nothing; a press on one grip while the other drags is no drag', async () => {
             const { result, at, label } = await gripped()
             at(1, 'pointerdown', 400, 30)
