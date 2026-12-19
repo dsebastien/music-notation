@@ -315,9 +315,6 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
         expect(row('Départ').more.getAttribute('aria-label')).toBe('Plus')
         const names = [...h.querySelectorAll('.mn-tab-count button')].map((b) => b.textContent)
         expect(names).toEqual(['Non', 'Au départ', 'À chaque passage'])
-        expect(h.querySelector('.mn-tab-chip .mn-tab-pass')!.getAttribute('title')).toBe(
-            'Passage 1'
-        )
         result.destroy()
     })
 
@@ -331,7 +328,6 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
         expect(pass()!.hidden).toBe(false)
         expect(q('.mn-tab-chip')!.textContent).toBe('Bar 1 · 1×')
         expect(pass()!.getAttribute('aria-hidden')).toBe('true')
-        expect(pass()!.title).toBe('Pass 1')
         // Off again: Loop stays as it is, the pass goes.
         trainer!.click()
         expect(loop.getAttribute('aria-pressed')).toBe('true')
@@ -703,6 +699,210 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
         api.playerFinished!.fire()
         expect(said()).toBe('Speed 78 BPM')
         expect(tempo()).toBe('78')
+        result.destroy()
+    })
+
+    /** `n` bars at `bpm`. */
+    const at = (bpm: number, n = 64) => bars(n).replace('120', String(bpm))
+    const dot = (h: HTMLElement) =>
+        h.querySelector('.mn-settings-button')!.classList.contains('mn-settings-changed')
+
+    it('Step keeps its size when the unit changes, and says it as it is: 11 BPM at 200 BPM is 5.5 %', async () => {
+        const { api, trainer, row, percent, down, play, said, result } = await drawn(at(200))
+        trainer!.click()
+        expect(row('Step').value()).toBe('10 BPM')
+        row('Step').more.click()
+        expect(row('Step').value()).toBe('11 BPM')
+        percent()
+        // Written again as the panel opens; a click in it does the same.
+        row('Passes per step').less.click()
+        expect(row('Step').value()).toBe('5.5 %')
+        for (let i = 0; i < 8; i++) down()
+        await play()
+        api.playerFinished!.fire()
+        expect(api.speed).toBe(0.655)
+        expect(said()).toBe('Speed 66 %')
+        api.playerFinished!.fire()
+        expect(api.speed).toBe(0.71)
+        percent()
+        row('Passes per step').more.click()
+        expect(row('Step').value()).toBe('11 BPM')
+        result.destroy()
+    })
+
+    it('Step: + then − gives back the same value, so no mark is left on Settings (90, 73 and 44 BPM)', async () => {
+        for (const [bpm, shown] of [
+            [90, '4.5 BPM'],
+            [73, '3.7 BPM'],
+            // 0.05 + 1/44 − 1/44 is 0.049999999999999996 without rounding.
+            [44, '2.2 BPM']
+        ] as const) {
+            const { h, trainer, row, result } = await drawn(at(bpm))
+            trainer!.click()
+            trainer!.click()
+            expect(dot(h)).toBe(false)
+            trainer!.click()
+            expect(row('Step').value()).toBe(shown)
+            row('Step').more.click()
+            expect(dot(h)).toBe(true)
+            row('Step').less.click()
+            expect(row('Step').value()).toBe(shown)
+            trainer!.click()
+            expect(dot(h)).toBe(false)
+            result.destroy()
+        }
+    })
+
+    it('says a step that is not a whole number with the decimal sign of its language', async () => {
+        const { trainer, row, percent, result } = await drawn(at(90), () => {}, 'fr')
+        trainer!.click()
+        expect(row('Palier').value()).toBe('4,5 BPM')
+        percent()
+        row('Palier').more.click()
+        expect(row('Palier').value()).toBe('6 %')
+        result.destroy()
+    })
+
+    it('writes its rows again in the unit of the bar when the panel opens', async () => {
+        const { h, trainer, row, percent, result } = await drawn()
+        const button = h.querySelector<HTMLButtonElement>('.mn-settings-button')!
+        button.click()
+        trainer!.click()
+        expect(row('Start').value()).toBe('120 BPM')
+        button.click()
+        percent()
+        button.click()
+        expect(row('Start').value()).toBe('100 %')
+        expect(row('Step').value()).toBe('5 %')
+        expect(row('Up to').value()).toBe('100 %')
+        result.destroy()
+    })
+
+    it('each row stays within its limits, with its − or + off there and named in a title, as the tempo control', async () => {
+        const { trainer, row, percent, result } = await drawn()
+        percent()
+        trainer!.click()
+        const limits = (label: string) => [row(label).less.disabled, row(label).more.disabled]
+        for (const label of ['Start', 'Step', 'Passes per step', 'Up to']) {
+            expect(row(label).less.title).toBe('Less')
+            expect(row(label).more.title).toBe('More')
+            expect(limits(label)).toEqual([false, false])
+        }
+        for (let i = 0; i < 40; i++) row('Start').less.click()
+        expect(row('Start').value()).toBe('25 %')
+        expect(limits('Start')).toEqual([true, false])
+        for (let i = 0; i < 40; i++) row('Up to').more.click()
+        expect(row('Up to').value()).toBe('150 %')
+        expect(limits('Up to')).toEqual([false, true])
+        for (let i = 0; i < 60; i++) row('Step').more.click()
+        expect(row('Step').value()).toBe('50 %')
+        expect(limits('Step')).toEqual([false, true])
+        for (let i = 0; i < 60; i++) row('Step').less.click()
+        expect(row('Step').value()).toBe('1 %')
+        expect(limits('Step')).toEqual([true, false])
+        for (let i = 0; i < 40; i++) row('Passes per step').more.click()
+        expect(row('Passes per step').value()).toBe('32')
+        expect(limits('Passes per step')).toEqual([false, true])
+        for (let i = 0; i < 40; i++) row('Passes per step').less.click()
+        expect(row('Passes per step').value()).toBe('1')
+        expect(limits('Passes per step')).toEqual([true, false])
+        result.destroy()
+    })
+
+    it('turned on with Loop already on, it starts at the speed now', async () => {
+        const { loop, trainer, row, percent, down, pass, result } = await drawn()
+        loop.click()
+        percent()
+        for (let i = 0; i < 10; i++) down()
+        trainer!.click()
+        expect(row('Start').value()).toBe('50 %')
+        expect(pass()!.textContent).toBe(' · 1')
+        result.destroy()
+    })
+
+    it('Step goes no lower than one unit: 4.5 BPM at 90 BPM, then 3.5, 2.5, 1.5 and 1', async () => {
+        const { trainer, row, result } = await drawn(at(90))
+        trainer!.click()
+        const shown: string[] = []
+        for (let i = 0; i < 4; i++) {
+            row('Step').less.click()
+            shown.push(row('Step').value())
+        }
+        expect(shown).toEqual(['3.5 BPM', '2.5 BPM', '1.5 BPM', '1 BPM'])
+        expect(row('Step').less.disabled).toBe(true)
+        result.destroy()
+    })
+
+    it('with the trainer off, a pass of a loop changes nothing: the speed stays and nothing is said', async () => {
+        const { api, loop, percent, down, pass, play, said, result } = await drawn()
+        percent()
+        for (let i = 0; i < 8; i++) down()
+        loop.click()
+        await play()
+        for (let n = 0; n < 4; n++) api.playerFinished!.fire()
+        expect(api.speed).toBe(0.6)
+        expect(api.calls.filter((c) => c.startsWith('speed'))).toEqual(['speed 0.6'])
+        expect(said()).toBe('')
+        expect(pass()!.hidden).toBe(true)
+        result.destroy()
+    })
+
+    it('a change of Up to restarts the run at pass 1 from the speed now', async () => {
+        const { api, trainer, row, percent, down, pass, play, result } = await drawn()
+        percent()
+        for (let i = 0; i < 10; i++) down()
+        trainer!.click()
+        row('Passes per step').less.click()
+        await play()
+        api.playerFinished!.fire()
+        api.playerFinished!.fire()
+        expect(api.speed).toBe(0.6)
+        expect(pass()!.textContent).toBe(' · 3')
+        row('Up to').less.click()
+        expect(pass()!.textContent).toBe(' · 1')
+        expect(row('Start').value()).toBe('60 %')
+        api.playerFinished!.fire()
+        expect(api.speed).toBe(0.65)
+        result.destroy()
+    })
+
+    it('the pass shows only on a loop: not on the dashed selection left when Loop goes off', async () => {
+        const { loop, trainer, pass, q, result } = await drawn()
+        trainer!.click()
+        expect(pass()!.hidden).toBe(false)
+        loop.click()
+        expect(q('.mn-tab-chip')!.hidden).toBe(false)
+        expect(q('.mn-tab-chip.mn-tab-selection')).not.toBeNull()
+        expect(pass()!.hidden).toBe(true)
+        loop.click()
+        expect(pass()!.hidden).toBe(false)
+        result.destroy()
+    })
+
+    it('a new loop range while the trainer runs restarts the run at pass 1 from the speed now (owner, 2026-12-19)', async () => {
+        const { api, trainer, row, percent, down, pass, play, beat, q, result } = await drawn()
+        percent()
+        for (let i = 0; i < 10; i++) down()
+        trainer!.click()
+        row('Passes per step').less.click()
+        await play()
+        api.playerFinished!.fire()
+        api.playerFinished!.fire()
+        expect(api.speed).toBe(0.6)
+        expect(pass()!.textContent).toBe(' · 3')
+        api.beatMouseDown.fire(beat(9))
+        api.beatMouseMove.fire(beat(12))
+        api.beatMouseUp.fire(beat(12))
+        expect(q('.mn-tab-chip')!.textContent).toBe('Bars 9-12 · 1×')
+        expect(row('Start').value()).toBe('60 %')
+        expect(api.speed).toBe(0.6)
+        api.playerFinished!.fire()
+        expect(api.speed).toBe(0.65)
+        // Loop off and on again with the same range: the run goes on.
+        api.playerFinished!.fire()
+        q<HTMLButtonElement>('.mn-tab-bar .mn-tab-loop')!.click()
+        q<HTMLButtonElement>('.mn-tab-bar .mn-tab-loop')!.click()
+        expect(pass()!.textContent).toBe(' · 3')
         result.destroy()
     })
 })

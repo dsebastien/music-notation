@@ -135,7 +135,6 @@ export const enPlay = {
     'tab.trainer.target': 'Up to',
     'tab.trainer.less': 'Less',
     'tab.trainer.more': 'More',
-    'tab.trainer.pass': 'Pass {n}',
     'tab.trainer.speed': 'Speed {value}',
     'tab.count.off': 'Off',
     'tab.count.start': 'At the start',

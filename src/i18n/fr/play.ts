@@ -134,7 +134,6 @@ export const frPlay = {
     'tab.trainer.target': "Jusqu'à",
     'tab.trainer.less': 'Moins',
     'tab.trainer.more': 'Plus',
-    'tab.trainer.pass': 'Passage {n}',
     'tab.trainer.speed': 'Vitesse {value}',
     'tab.count.off': 'Non',
     'tab.count.start': 'Au départ',

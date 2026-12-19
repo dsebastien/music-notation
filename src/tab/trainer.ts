@@ -9,10 +9,10 @@
  * target. A speed set by hand restarts it from there; Stop takes it back to its start. The chip
  * shows the pass that plays ("Bars 5-8 · 3"); a step is said in the live region ("Speed 75 %").
  */
-import type { Translator } from '../i18n/translate.js'
+import { currentLanguage, type Translator } from '../i18n/translate.js'
 import type { PanelSection } from '../playback/settings-panel.js'
 import { html } from '../render/dom.js'
-import { stepped, written, type TempoUnit } from './tempo.js'
+import { SPEED_MAX, SPEED_MIN, stepped, tempoButton, written, type TempoUnit } from './tempo.js'
 
 /** Its start values (decision 7): plus 5 % every 2 passes, up to 100 %; Start is the speed now. */
 export const TRAINER = { step: 0.05, every: 2, target: 1 }
@@ -29,8 +29,11 @@ export function trainerSteps(
     passes: number
 ): number {
     if (start >= target) return start
-    return Math.round(Math.min(target, start + step * Math.floor(passes / every)) * 1e6) / 1e6
+    return round(Math.min(target, start + step * Math.floor(passes / every)))
 }
+
+/** A factor without float leftovers (0.5 + 4 × 0.05 is 0.7, not 0.7000000000000001). */
+const round = (n: number) => Math.round(n * 1e6) / 1e6
 
 /** What the trainer needs from the bar. */
 export interface TrainerHooks {
@@ -56,33 +59,51 @@ export interface Trainer {
     hand(speed: number): void
     /** Stop: the run goes back to its start. */
     stop(): void
+    /**
+     * The loop range changed, or Loop (`looping`: Loop on with a range). A new range restarts the
+     * run from the speed now; the pass shows only on a loop, not on a dashed selection.
+     */
+    range(range: string | null, looping: boolean): void
     /** Its switch and rows, in the settings panel's Loop group. */
     rows(section: PanelSection): void
 }
 
+/** A row of the trainer: its value, how − and + change it, its limits and its own value. */
+interface Row {
+    label: string
+    get: () => number
+    set: (value: number) => void
+    next: (value: number, direction: 1 | -1) => number
+    min: () => number
+    max: number
+    text: (value: number) => string
+    /** The start value, for the Settings mark and Reset (Start has none: it is the speed now). */
+    own?: number
+}
+
 export function speedTrainer(doc: Document, tr: Translator, hooks: TrainerHooks): Trainer {
+    const language = currentLanguage()
     let on = false
+    let looping = false
+    let range: string | null = null
     let start = 1
     let { step, every, target } = TRAINER
     let passes = 0
     const pass = html(doc, 'span', 'mn-tab-pass')
     pass.setAttribute('aria-hidden', 'true')
-    /** The rows and their values, written again at each change and when the panel opens. */
-    const rows: [HTMLElement, HTMLElement, () => number][] = []
-    /** A speed (or a step) as the bar shows it: "75 %", "66 BPM". */
+    /** Writes each row again, at each change and when the panel opens. */
+    const rows: (() => void)[] = []
+    /** A speed as the bar shows it: "75 %", "66 BPM". */
     const text = (speed: number) => {
         const w = written(speed, hooks.unit(), hooks.tempo())
         return `${w.value} ${w.unit}`
     }
-    const count = () => every
+    /** The tempo when the bar shows BPM, else 0 (percent). */
+    const bpm = () => (hooks.unit() === 'bpm' && hooks.tempo()) || 0
     const show = () => {
-        pass.hidden = !on
+        pass.hidden = !on || !looping
         pass.textContent = ` · ${passes + 1}`
-        pass.title = tr('tab.trainer.pass', { n: passes + 1 })
-        for (const [row, out, value] of rows) {
-            row.hidden = !on
-            out.textContent = value === count ? String(every) : text(value())
-        }
+        for (const row of rows) row()
     }
     /** A new run from `from`, at the pass that plays now. */
     const restart = (from: number) => {
@@ -95,11 +116,8 @@ export function speedTrainer(doc: Document, tr: Translator, hooks: TrainerHooks)
         restart(from)
         hooks.set(from)
     }
-    /** One step of the unit shown: 1 BPM, or 1 %. */
-    const unit = () => {
-        const tempo = hooks.tempo()
-        return hooks.unit() === 'bpm' && tempo ? 1 / tempo : 0.01
-    }
+    /** A new run from the speed now. */
+    const again = () => restart(hooks.speed())
     const trainer: Trainer = {
         pass,
         say: () => {},
@@ -115,6 +133,12 @@ export function speedTrainer(doc: Document, tr: Translator, hooks: TrainerHooks)
         },
         hand: (speed) => on && restart(speed),
         stop: () => on && go(start),
+        range(to, loop) {
+            looping = loop
+            if (to !== range && on) again()
+            range = to
+            show()
+        },
         rows(section) {
             section.toggle({
                 cls: 'mn-tab-trainer',
@@ -123,7 +147,7 @@ export function speedTrainer(doc: Document, tr: Translator, hooks: TrainerHooks)
                 press() {
                     on = !on
                     if (on) {
-                        restart(hooks.speed())
+                        again()
                         hooks.loop()
                     } else show()
                 },
@@ -133,70 +157,85 @@ export function speedTrainer(doc: Document, tr: Translator, hooks: TrainerHooks)
                     show()
                 }
             })
-            /** A row: − value +, named by its label; `by` changes the value one step. */
-            const row = (
-                label: string,
-                value: () => number,
-                by: (direction: 1 | -1) => void,
-                changed: () => boolean = () => false,
-                reset: () => void = () => {}
-            ) => {
+            const list: Row[] = [
+                {
+                    label: tr('tab.trainer.start'),
+                    get: () => start,
+                    set: go,
+                    next: (v, d) => stepped(v, d, hooks.unit(), hooks.tempo()),
+                    min: () => SPEED_MIN,
+                    max: SPEED_MAX,
+                    text
+                },
+                {
+                    // Kept as a factor: its size stays when the unit changes, and + then −
+                    // gives it back. One unit at least (1 BPM or 1 %), said with a decimal.
+                    label: tr('tab.trainer.step'),
+                    get: () => step,
+                    set: (v) => (step = v),
+                    next: (v, d) => round(v + d / (bpm() || 100)),
+                    min: () => 1 / (bpm() || 100),
+                    max: 0.5,
+                    text: (v) =>
+                        `${(Math.round(v * (bpm() || 100) * 10) / 10).toLocaleString(language)} ${bpm() ? 'BPM' : '%'}`,
+                    own: TRAINER.step
+                },
+                {
+                    label: tr('tab.trainer.every'),
+                    get: () => every,
+                    set: (v) => (every = v),
+                    next: (v, d) => v + d,
+                    min: () => 1,
+                    max: 32,
+                    text: String,
+                    own: TRAINER.every
+                },
+                {
+                    label: tr('tab.trainer.target'),
+                    get: () => target,
+                    set: (v) => (target = v),
+                    next: (v, d) => stepped(v, d, hooks.unit(), hooks.tempo()),
+                    min: () => SPEED_MIN,
+                    max: SPEED_MAX,
+                    text,
+                    own: TRAINER.target
+                }
+            ]
+            for (const row of list) {
+                // − value +, named by its label; off at its limits, as the tempo control.
                 const group = html(doc, 'span', 'mn-tempo')
                 group.setAttribute('role', 'group')
                 const out = html(doc, 'span', 'mn-trainer-value')
                 out.setAttribute('aria-live', 'polite')
-                const button = (direction: 1 | -1) => {
-                    const b = html(doc, 'button', '', direction > 0 ? '+' : '−')
-                    b.type = 'button'
-                    b.setAttribute(
-                        'aria-label',
-                        tr(direction > 0 ? 'tab.trainer.more' : 'tab.trainer.less')
+                const [less, more] = ([-1, 1] as const).map((d) => {
+                    const b = tempoButton(
+                        doc,
+                        '',
+                        d > 0 ? '+' : '−',
+                        tr(d > 0 ? 'tab.trainer.more' : 'tab.trainer.less')
                     )
                     b.addEventListener('click', () => {
-                        by(direction)
+                        row.set(Math.min(row.max, Math.max(row.min(), row.next(row.get(), d))))
+                        // Start moves the bar there; the others restart at the speed now.
+                        if (row.own !== undefined) again()
                         show()
                     })
                     return b
-                }
-                group.append(button(-1), out, button(1))
-                rows.push([section.row(label, group, { changed, reset, show }).el, out, value])
+                })
+                group.append(less!, out, more!)
+                const { el } = section.row(row.label, group, {
+                    changed: () => row.own !== undefined && row.get() !== row.own,
+                    reset: () => row.own !== undefined && row.set(row.own),
+                    show
+                })
+                rows.push(() => {
+                    const value = row.get()
+                    el.hidden = !on
+                    out.textContent = row.text(value)
+                    less!.disabled = value <= row.min()
+                    more!.disabled = value >= row.max
+                })
             }
-            row(
-                tr('tab.trainer.start'),
-                () => start,
-                (d) => go(stepped(start, d, hooks.unit(), hooks.tempo()))
-            )
-            row(
-                tr('tab.trainer.step'),
-                () => step,
-                (d) => {
-                    const u = unit()
-                    step = Math.min(0.5, Math.max(u, (Math.round(step / u) + d) * u))
-                    restart(hooks.speed())
-                },
-                () => step !== TRAINER.step,
-                () => (step = TRAINER.step)
-            )
-            row(
-                tr('tab.trainer.every'),
-                count,
-                (d) => {
-                    every = Math.min(32, Math.max(1, every + d))
-                    restart(hooks.speed())
-                },
-                () => every !== TRAINER.every,
-                () => (every = TRAINER.every)
-            )
-            row(
-                tr('tab.trainer.target'),
-                () => target,
-                (d) => {
-                    target = stepped(target, d, hooks.unit(), hooks.tempo())
-                    restart(hooks.speed())
-                },
-                () => target !== TRAINER.target,
-                () => (target = TRAINER.target)
-            )
             show()
         }
     }

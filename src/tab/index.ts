@@ -1557,6 +1557,12 @@ export function renderTab(
                                 if (trainer) {
                                     made.el.querySelector('.mn-tab-clear')?.before(trainer.pass)
                                     trainer.say = (text) => made.say(text)
+                                    // A new range restarts the run (owner, 2026-12-19).
+                                    const loop = ranged
+                                    loop.listen(() => {
+                                        const r = loop.range()
+                                        trainer.range(r && `${r.start}-${r.end}`, loop.looping())
+                                    })
                                 }
                             } catch {
                                 // Another alphaTab: Loop loops the whole song, as before.
