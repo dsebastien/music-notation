@@ -574,11 +574,12 @@ describe('the parts on the position bar (#99)', () => {
         ).toBe('block')
     })
 
-    it('outlines the active part in forced colors, where its tint is gone', () => {
+    it('rings the active part in forced colors, where its tint is gone', () => {
+        // A border, not an outline: the outline is the keyboard focus's.
         expect(
             valueOf(
                 ".mn-tab-position button[aria-current='true']",
-                'outline',
+                'border',
                 'forced-colors: active'
             )
         ).toBe('2px solid Highlight')

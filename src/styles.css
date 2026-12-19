@@ -839,6 +839,7 @@
    hidden there loses it, and the toolbar's tab stop moves to its name only when the focus leaves. */
 .mn-tab-position button.mn-tab-part-loop {
     all: unset;
+    box-sizing: border-box;
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -997,14 +998,10 @@
         background: Highlight;
     }
 
-    .mn-tab-position button[aria-current='true'] {
-        outline: 2px solid Highlight;
-    }
-
-    /* An outline inside, as the active part's name: a border would widen it and move the name. */
+    /* A border inside their width (border-box): the outline stays the keyboard focus's. */
+    .mn-tab-position button[aria-current='true'],
     .mn-tab-position button.mn-tab-part-loop.mn-on {
-        outline: 2px solid Highlight;
-        outline-offset: -2px;
+        border: 2px solid Highlight;
     }
 }
 
