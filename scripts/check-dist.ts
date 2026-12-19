@@ -135,7 +135,10 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // slices (a tap on a handle, a point and a speed during a count-in) add 99 and 163 (to 87,186 and
 // 111,728), the fixes of the join's review (the loop's end never sought, a click in the score and
 // a range change during a count-in, its clicks kept) 304 and 382 (to 87,490 and 112,110). Each
-// limit is that size plus the margin the minified stylesheet left (855 and 1,410), no more.
+// limit is that size plus the margin the minified stylesheet left (855 and 1,410), no more. Loop a
+// part (#99, #98, slice 4: the parts' loop icons, the jump rule) adds 348 and 400 (to 87,838 and
+// 112,510), the fixes of its review (the toolbar's keys, the part named, a press across a
+// count-in's end) 243 and 358 (to 88,081 and 112,868), inside these limits.
 const GZIP_LIMITS: Record<string, number> = {
     'dist/music-notation.tab.min.js': 87_490 + 855,
     'dist/tab/index.js': 112_110 + 1_410

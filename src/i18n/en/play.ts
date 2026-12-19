@@ -109,6 +109,8 @@ export const enPlay = {
     'tab.parts.from': '{name}, from bar {n}',
     'tab.parts.gap':
         'The parts do not cover the song: "{name}" starts at bar {n}. Add a \\section at bar 1.',
+    // A part's loop icon (slice 4); a pass of a part played twice: "Loop Verse (2)".
+    'tab.parts.loop': 'Loop {name}',
 
     // tab/range.ts: the loop range (#98)
     'tab.range.bars': 'Bars {from}-{to}',
@@ -122,6 +124,8 @@ export const enPlay = {
     'tab.range.end': 'Loop end',
     'tab.range.at': 'Bar {n}, beat {beat}',
     'tab.range.off': 'Loop off: bar {n} is outside {bars}',
+    // The jump rule (slice 4): a part's name, as the list shows it ("Chorus (2)").
+    'tab.range.offPart': 'Loop off: {name} is outside {bars}',
 
     // tab/index.ts: the view switch
     'tab.view.group': 'View',

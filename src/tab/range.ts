@@ -105,6 +105,8 @@ export interface LoopRange {
      * pressed, once its player runs.
      */
     set(range: Range | null, loop?: boolean): void
+    /** Calls `fn` after each change of the range or of Loop (a part's loop icon, slice 4). */
+    listen(fn: () => void): void
     destroy(): void
 }
 
@@ -124,8 +126,11 @@ export function loopRange(
         bar: HTMLElement
         /** Goes to a tick; during a count-in, at its end (#228). */
         seekTo: (tick: number) => void
-        /** A count-in plays: a change of the range waits for its end (#228). */
-        held?: { now: () => boolean; after: (fn: () => void) => void }
+        /**
+         * A count-in plays: a change of the range waits for its end (#228); `skipped`: alphaTab
+         * took no part of the last press (it seeks to a dragged range's start otherwise).
+         */
+        held?: { now: () => boolean; after: (fn: () => void) => void; skipped: () => boolean }
     }
 ): LoopRange {
     // The events may be missing from a stand-in or another alphaTab.
@@ -151,6 +156,8 @@ export function loopRange(
     let layer: HTMLElement | null = null
     /** Takes back what this listens to (alphaTab's events, the Loop button). */
     const offs: (() => void)[] = []
+    /** Told after each change (`listen`). */
+    const heard: (() => void)[] = []
 
     // The bar's Loop (`playerBar`): its click sets alphaTab's `isLooping` first, then this hears it.
     const loop = player.bar.querySelector<HTMLButtonElement>('.mn-tab-loop')!
@@ -199,10 +206,14 @@ export function loopRange(
         const [from, to] = barsOf(bars, r)
         return to ? tr('tab.range.many', { from: from!, to }) : tr('tab.range.one', { n: from! })
     }
-    /** Loop off by a point outside it (bar `n` as printed), said in the live region. */
-    function off(n: number) {
+    /**
+     * Loop off by a point outside it, said in the live region: bar `n` as printed, or the part
+     * whose name was pressed (as the list shows it: its pass for a part played twice).
+     */
+    function off(n: number, name?: string) {
         set(range, false)
-        bar.say(tr('tab.range.off', { n, bars: words(range!) }))
+        const bars = words(range!)
+        bar.say(name ? tr('tab.range.offPart', { name, bars }) : tr('tab.range.off', { n, bars }))
     }
 
     // On the position bar: the range and a handle at each end.
@@ -237,6 +248,7 @@ export function loopRange(
         const selection = !on()
         bar.range.hidden = chip.hidden = !r
         for (const el of [bar.range, chip]) el.classList.toggle('mn-tab-selection', selection)
+        for (const fn of heard) fn()
         draw()
         if (!r) return
         const left = bar.at(r.start) * 100
@@ -357,9 +369,12 @@ export function loopRange(
             pressed = moving = null
             if (!beat) return
             if (r) {
-                // A drag: the new range, played from its start (alphaTab seeked there).
+                // A drag: the new range, played from its start (alphaTab seeked there, unless a
+                // count-in held the press: then the music goes there, at its end if it still runs).
                 if (!given) first.markAt(r.start)
-                return set(r)
+                set(r)
+                if (given && player.held?.skipped()) player.seekTo(r.start)
+                return
             }
             if (!range) return
             const at = hit(beat)
@@ -423,8 +438,8 @@ export function loopRange(
               }
             : null
     }
-    bar.seeking = (tick) => {
-        if (looping() && !within(tick)) off(barAt(bars, tick).index + 1)
+    bar.seeking = (tick, name) => {
+        if (looping() && !within(tick)) off(barAt(bars, tick).index + 1, name)
     }
     // A tap on a handle while it loops (a press before a drag, common on a phone): the nearest
     // point inside the loop, its start, or from past its end the start of its last beat (alphaTab
@@ -445,6 +460,7 @@ export function loopRange(
         range: () => range,
         looping,
         set,
+        listen: (fn) => void heard.push(fn),
         destroy() {
             for (const off of offs) off()
             moving = null

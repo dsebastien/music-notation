@@ -158,8 +158,11 @@ export interface PositionBar {
     barChanged: (index: number) => void
     /** Says a change the reader did not ask for, in a polite live region (slice 3). */
     say(text: string): void
-    /** Called before a point chosen on the bar is sought (the loop range, #98: outside a loop). */
-    seeking: (tick: number) => void
+    /**
+     * Called before a point chosen on the bar is sought, and before a part's name plays, with that
+     * name as shown (the loop range, #98: a loop the point is outside of goes off, said).
+     */
+    seeking: (tick: number, name?: string) => void
     /** What a press on the `range` layer drags (slice 3's handles); null: not the bar's press. */
     grab: (target: EventTarget | null) => Grab | null
     /** Where a handle pressed and released in place goes (inside a loop); the tick by default. */

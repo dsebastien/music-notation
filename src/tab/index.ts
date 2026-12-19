@@ -696,9 +696,10 @@ function playerBar(
     seekTo: (tick: number) => void
     /**
      * A count-in plays (#228): what changes alphaTab's range waits (`now`), and is given at its
-     * end (`after`, called before the music goes where a point asked).
+     * end (`after`, called before the music goes where a point asked). `skipped`: alphaTab took no
+     * part of the last press on the score (a count-in held it): the library seeks for it.
      */
-    held: { now: () => boolean; after: (fn: () => void) => void }
+    held: { now: () => boolean; after: (fn: () => void) => void; skipped: () => boolean }
     destroy: () => void
 } {
     // Kept: the Play button's title changes with the player's state, after the draw.
@@ -826,11 +827,22 @@ function playerBar(
     const ends: (() => void)[] = []
     /**
      * During a count-in a click in the score is the library's (#228): alphaTab would seek at once
-     * (it reads both settings at each click, `_onBeatMouseUp`).
+     * (it reads both settings at each click, `_onBeatMouseUp`). Off until a press that began in it
+     * ends, even after its end: alphaTab set no start of a selection then, and its release would
+     * throw. Given back as they were (a host's own values).
      */
+    let kept: [boolean, boolean] | null = null
+    /** A press on the score that lasts (alphaTab's beat mouse events). */
+    let down: AT.model.Beat | null = null
     const hold = (on: boolean) => {
         const player = api.settings.player
-        player.enableSeekToClick = player.enablePlaybackRangeSelection = !on
+        if (on) {
+            kept ??= [player.enableSeekToClick, player.enablePlaybackRangeSelection]
+            player.enableSeekToClick = player.enablePlaybackRangeSelection = false
+        } else if (kept && !down) {
+            ;[player.enableSeekToClick, player.enablePlaybackRangeSelection] = kept
+            kept = null
+        }
     }
     const muted = () => (counting !== null && counting.then !== 'play') || settling !== null
     /** Play (`'play'`), Stop (`'stop'`) or a part's name (its tick) during a count-in. */
@@ -929,7 +941,13 @@ function playerBar(
                 }
                 // alphaTab reads the count-in as it starts: this Play only.
                 if (once) api.countInVolume = 1
-                api.playPause()
+                try {
+                    api.playPause()
+                } catch {
+                    // Another alphaTab: no count-in waits, the settings come back, Play plays again.
+                    counting = null
+                    hold(false)
+                }
                 if (once) api.countInVolume = state.countIn ? 1 : 0
             },
             // A start that throws: said on Play, as when alphaTab can't play.
@@ -1080,31 +1098,46 @@ function playerBar(
         else api.tickPosition = tick
     }
     // A click on a beat during a count-in (#228): alphaTab doesn't seek (`hold`), the music goes
-    // there at its end, as for a point of the position bar. A drag makes a range: no seek.
+    // there at its end, as for a point of the position bar; pressed in one and released after
+    // it, there at once. A drag makes a range (`loopRange` sends the music to its start).
     const events = api as Partial<AT.AlphaTabApi>
-    let down: AT.model.Beat | null = null
     let dragged = false
+    let skipped = false
     events.beatMouseDown?.on((beat) => {
-        down = beat
+        // Only when a release will clear it: else the settings would stay off for good.
+        if (events.beatMouseUp) down = beat
         dragged = false
     })
     events.beatMouseMove?.on((beat) => {
         if (down && beat !== down) dragged = true
     })
     events.beatMouseUp?.on((beat) => {
+        // After alphaTab's own handling of the release, which read the settings.
+        skipped = kept !== null
         try {
-            if (counting && beat && !dragged) seekTo(beatTicks(api.tickCache!, beat)[0])
+            // A host that turned alphaTab's seek on a click off gets none from the library either.
+            if (skipped && kept![0] && beat && !dragged) {
+                const tick = beatTicks(api.tickCache!, beat)[0]
+                // While a count-in's Pause settles: where it pauses.
+                if (counting || settling) seekTo(tick)
+                else seek(tick)
+            }
         } catch {
             // Another alphaTab: the click stays where the count-in ends.
         }
         down = null
+        if (!counting) hold(false)
     })
     return {
         bar,
         speed: () => state.speed,
         playFrom,
         seekTo,
-        held: { now: () => counting !== null, after: (fn) => ends.push(fn) },
+        held: {
+            now: () => counting !== null,
+            after: (fn) => ends.push(fn),
+            skipped: () => skipped
+        },
         countIn,
         time: {
             to: (next) => {
@@ -1458,6 +1491,8 @@ export function renderTab(
                             played.time.to((...at) => made.show(...at))
                             try {
                                 ranged = loopRange(current, tr, first, made, surface, played)
+                                // A part's loop icon (slice 4).
+                                partsOf?.loops(ranged)
                             } catch {
                                 // Another alphaTab: Loop loops the whole song, as before.
                             }

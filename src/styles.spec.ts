@@ -574,11 +574,12 @@ describe('the parts on the position bar (#99)', () => {
         ).toBe('block')
     })
 
-    it('outlines the active part in forced colors, where its tint is gone', () => {
+    it('rings the active part in forced colors, where its tint is gone', () => {
+        // A border, not an outline: the outline is the keyboard focus's.
         expect(
             valueOf(
                 ".mn-tab-position button[aria-current='true']",
-                'outline',
+                'border',
                 'forced-colors: active'
             )
         ).toBe('2px solid Highlight')
@@ -702,6 +703,96 @@ describe('the parts and the loop range on one position bar (#99, #98)', () => {
         expect(valueOf('.mn-tab-position .mn-tab-chip', 'margin', NARROW_TOUCH)).toBe('4px 0 0')
         // A wide block keeps the chip after the total, with and without parts.
         expect(valueOf('.mn-tab .mn-tab-position', 'display')).toBe('flex')
+    })
+})
+
+describe("a part's loop icon (#99, #98, slice 4)", () => {
+    const LOOP = '.mn-tab-position button.mn-tab-part-loop'
+    const indexOf = (selector: string) =>
+        rulesOf(STYLES).findIndex(
+            (rule) => rule.media === null && rule.selectors.includes(selector)
+        )
+
+    it("is reset as the row's buttons, before their hover, hand and focus: 24 px with a mouse; with touch 32 px wide in the strip, 44 in the list", () => {
+        expect(valueOf(LOOP, 'all')).toBe('unset')
+        const reset = indexOf(LOOP)
+        expect(reset).toBeGreaterThanOrEqual(0)
+        expect(indexOf('.mn-tab-position button:hover')).toBeGreaterThan(reset)
+        expect(indexOf('.mn-block .mn-tab-position button')).toBeGreaterThan(reset)
+        expect(indexOf('.mn-tab-position button:focus-visible')).toBeGreaterThan(reset)
+        expect(valueOf(LOOP, 'width')).toBe('24px')
+        // With touch: 32 px wide and 44 high in the strip (WCAG 2.5.8 asks 24), so the names of
+        // short parts keep room on a tablet; 44 x 44 in the list, which has room.
+        expect(valueOf(LOOP, 'width', 'pointer: coarse')).toBe('32px')
+        expect(
+            valueOf(
+                '.mn-tab-position .mn-tab-parts-row button.mn-tab-part-loop',
+                'width',
+                'pointer: coarse'
+            )
+        ).toBe('44px')
+        // It never shrinks: the name gives way first.
+        expect(valueOf(LOOP, 'flex')).toBe('none')
+    })
+
+    it("is pressed as the bar's buttons are (#184): tinted and ringed; in forced colors a border inside its width, as the active part's name", () => {
+        expect(valueOf(`${LOOP}.mn-on`, 'box-shadow')).toBe('inset 0 0 0 2px var(--mn-play-fill)')
+        expect(valueOf(`${LOOP}.mn-on`, 'background')).toBe(
+            valueOf('.mn-play button.mn-on', 'background')
+        )
+        const forced = 'forced-colors: active'
+        expect(valueOf(`${LOOP}.mn-on`, 'border', forced)).toBe('2px solid Highlight')
+        // In its width (24, 32 or 44 px): the name next to it does not move.
+        expect(valueOf(LOOP, 'box-sizing')).toBe('border-box')
+        const CURRENT = ".mn-tab-position button[aria-current='true']"
+        expect(valueOf(CURRENT, 'border', forced)).toBe('2px solid Highlight')
+        expect(valueOf('.mn-tab-position button.mn-tab-part-name', 'box-sizing')).toBe('border-box')
+    })
+
+    it('keeps the keyboard focus seen on a pressed icon and on the active name: their marks and the focus never set the same property, forced colors or not', () => {
+        /** The properties a selector's rules set (their family: `outline-offset` is `outline`). */
+        const families = (selector: string, media: string | null) => {
+            const found = new Set<string>()
+            for (const rule of rulesOf(STYLES)) {
+                if (!rule.selectors.includes(selector) || rule.media !== media) continue
+                for (const declaration of rule.body.split(';')) {
+                    const colon = declaration.indexOf(':')
+                    if (colon > 0) found.add(declaration.slice(0, colon).trim().split('-')[0]!)
+                }
+            }
+            return found
+        }
+        const FOCUS = '.mn-tab-position button:focus-visible'
+        const focus = families(FOCUS, null)
+        expect(focus.has('outline')).toBe(true)
+        for (const media of [null, '@media (forced-colors: active)'])
+            for (const mark of [`${LOOP}.mn-on`, ".mn-tab-position button[aria-current='true']"]) {
+                const set = families(mark, media)
+                // The same specificity or more, later in the sheet: it would win over the focus.
+                for (const family of [...focus, ...families(FOCUS, media)])
+                    expect({ mark, media, family, clash: set.has(family) }).toEqual({
+                        mark,
+                        media,
+                        family,
+                        clash: false
+                    })
+            }
+        // In forced colors the focus ring may take the border's color (`Highlight`): on a marked
+        // button it lies inside the border, never on it, so the two stay apart.
+        for (const mark of [`${LOOP}.mn-on`, ".mn-tab-position button[aria-current='true']"])
+            expect(
+                valueOf(`${mark}:focus-visible`, 'outline-offset', 'forced-colors: active')
+            ).toBe('-4px')
+    })
+
+    it("gives way in a name's item too narrow for both: the name keeps its click; a focused icon stays until the focus leaves", () => {
+        expect(valueOf('.mn-tab-position .mn-tab-part-item', 'container-type')).toBe('inline-size')
+        // Never hidden under the focus: a hidden focused button loses the focus with no event.
+        const SHOWN = `${LOOP}:not(:focus)`
+        expect(valueOf(SHOWN, 'display', '@container (max-width: 39px)')).toBe('none')
+        expect(
+            valueOf(SHOWN, 'display', '@media (pointer: coarse) @container (max-width: 47px)')
+        ).toBe('none')
     })
 })
 

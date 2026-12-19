@@ -12,13 +12,17 @@
  * a Parts button and its list (decision 6). The position bar says the part after the bar, Page Up
  * and Page Down go from part to part, and the active part is marked as the music plays.
  *
- * Slice 4 (a part's loop) puts its icon after the name: in the name's item of the strip
- * (`.mn-tab-part-item`) and in its row of the list (`.mn-tab-parts-row`).
+ * A part's loop (slice 4): an icon after its name, in the strip and in the list, loops the part
+ * (the pass it is on, for a part played twice); the same icon again turns that loop off. A name
+ * with a loop on (the jump rule): inside the loop it keeps it; outside it switches the loop off and
+ * says so, before it plays (the position bar's `seeking`, as a point of the bar).
  */
 import type { Translator } from '../i18n/translate.js'
+import { iconButton, showPressed } from '../playback/bar-parts.js'
 import { barPanel } from '../playback/settings-panel.js'
 import { html } from '../render/dom.js'
 import type { PlayedBar, PositionBar } from './position-bar.js'
+import type { LoopRange } from './range.js'
 
 /** What a part's name is read from: alphaTab's `Section`. */
 export interface SectionView {
@@ -74,6 +78,11 @@ export function partAt(parts: readonly Part[], bar: number): number {
 export interface TabParts {
     /** Closes the list of parts (the focus back to its button unless `focusBack` is false). */
     close(focusBack?: boolean): void
+    /**
+     * A loop icon after each name (slice 4): one click loops the part through `range`, the same
+     * icon again releases Loop (the range stays, a selection); pressed while its part loops.
+     */
+    loops(range: LoopRange): void
     destroy(): void
 }
 
@@ -134,6 +143,17 @@ export function tabParts(
         b.setAttribute('aria-label', label)
         return b
     }
+    /**
+     * A name plays its part. The jump rule first (slice 4): a loop the part is outside of goes off,
+     * said with the part's name as shown (its pass too), before any branch of Play (a count-in, a
+     * pause that settles, the start mark).
+     */
+    const go = (part: Part, shown: string) => {
+        position.seeking(part.start, shown)
+        play(part.start)
+    }
+    /** Each named part, its name as shown, and where its loop icon goes (the strip, the list). */
+    const named: [Part, string, HTMLElement, HTMLElement][] = []
     const partOf = new Map<PlayedBar, Part>()
     for (const part of parts) {
         for (let i = part.first; i < part.end; i++) partOf.set(bars[i]!, part)
@@ -152,22 +172,24 @@ export function tabParts(
         place(item, part)
         const inStrip = name(part.name, shown, label)
         inStrip.tabIndex = strip.childElementCount ? -1 : 0
-        inStrip.addEventListener('click', () => play(part.start))
+        inStrip.addEventListener('click', () => go(part, shown))
         item.appendChild(inStrip)
         strip.appendChild(item)
         const listRow = html(doc, 'div', 'mn-tab-parts-row')
         const inList = name(shown, shown, label)
         inList.addEventListener('click', () => {
             panel.close()
-            play(part.start)
+            go(part, shown)
         })
         listRow.appendChild(inList)
         list.appendChild(listRow)
         own.push(inStrip, inList)
+        named.push([part, shown, item, listRow])
     }
-    // One tab stop: Left and Right (Home, End) move between the buttons, a loop icon's too.
+    // One tab stop: Left and Right (Home, End) move between the buttons shown, a loop icon's too
+    // (a part too narrow for its icon hides it: a key press reads the layout, nothing else does).
     strip.addEventListener('keydown', (event) => {
-        const all = [...strip.querySelectorAll('button')]
+        const all = [...strip.querySelectorAll('button')].filter((b) => b.getClientRects().length)
         const at = all.indexOf(event.target as HTMLButtonElement)
         const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: all.length - 1 }[
             event.key
@@ -177,6 +199,14 @@ export function tabParts(
         const next = all[Math.max(0, Math.min(all.length - 1, to))]!
         for (const b of all) b.tabIndex = b === next ? 0 : -1
         next.focus()
+    })
+    // The focus gone, the tab stop goes from an icon to its name, which never hides: an icon can
+    // hide while the focus is away (a narrower block), and Tab would skip the toolbar.
+    strip.addEventListener('focusout', (event) => {
+        const icon = strip.querySelector<HTMLElement>('.mn-tab-part-loop[tabindex="0"]')
+        if (!icon || strip.contains(event.relatedTarget as Node)) return
+        icon.tabIndex = -1
+        ;(icon.previousElementSibling as HTMLElement).tabIndex = 0
     })
     // The parts don't cover the song (the first starts late): said under the track.
     const late = parts[0]!.name ? null : parts[1]!
@@ -204,11 +234,44 @@ export function tabParts(
     position.refresh()
     return {
         close: (focusBack) => panel.close(focusBack),
+        loops(range) {
+            const icons: [HTMLButtonElement, Part][] = []
+            for (const [part, shown, ...places] of named)
+                for (const place of places) {
+                    const b = iconButton(
+                        doc,
+                        'mn-tab-part-loop',
+                        tr('tab.parts.loop', { name: shown }),
+                        'loop'
+                    )
+                    // In the strip, the toolbar's arrows reach it: one tab stop.
+                    if (place.parentElement === strip) b.tabIndex = -1
+                    // One loop at a time: this part's replaces any other; again, it ends.
+                    b.addEventListener('click', () =>
+                        range.set(
+                            { start: part.start, end: part.until },
+                            !(range.looping() && is(range.range(), part))
+                        )
+                    )
+                    place.appendChild(b)
+                    icons.push([b, part])
+                }
+            const pressed = () => {
+                const r = range.looping() ? range.range() : null
+                for (const [b, part] of icons) showPressed(b, is(r, part))
+            }
+            range.listen(pressed)
+            pressed()
+        },
         destroy() {
             panel.close(false)
         }
     }
 }
+
+/** Whether a range is exactly a part's. */
+const is = (r: { start: number; end: number } | null, part: Part) =>
+    r?.start === part.start && r.end === part.until
 
 /** The active part: `aria-current` on its names, `mn-on` on its segment. */
 function mark(el: HTMLElement, on: boolean) {

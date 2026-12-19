@@ -834,6 +834,30 @@
     border-radius: 4px;
 }
 
+/* A part's loop icon (slice 4), after its name; pressed while its part loops. In a name's item too
+   narrow for both, the icon gives way: the name keeps its click. Never under the focus: a button
+   hidden there loses it, and the toolbar's tab stop moves to its name only when the focus leaves. */
+.mn-tab-position button.mn-tab-part-loop {
+    all: unset;
+    box-sizing: border-box;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    border-radius: 4px;
+}
+
+.mn-tab-position .mn-tab-part-item {
+    container-type: inline-size;
+}
+
+@container (max-width: 39px) {
+    .mn-tab-position button.mn-tab-part-loop:not(:focus) {
+        display: none;
+    }
+}
+
 /* The hand (#81), under .mn-block, after the resets above. */
 .mn-block .mn-tab-position button {
     cursor: pointer;
@@ -852,6 +876,12 @@
 .mn-tab-position button[aria-current='true'] {
     font-weight: 600;
     background: color-mix(in srgb, var(--mn-play-fill) 16%, transparent);
+}
+
+/* Pressed as the bar's buttons are (#184): tinted and ringed, never filled. */
+.mn-tab-position button.mn-tab-part-loop.mn-on {
+    background: color-mix(in srgb, var(--mn-play-fill) 16%, transparent);
+    box-shadow: inset 0 0 0 2px var(--mn-play-fill);
 }
 
 .mn-tab-position button:focus-visible {
@@ -931,6 +961,22 @@
         line-height: 44px;
     }
 
+    /* 32 px wide and 44 high in the strip (WCAG 2.5.8 asks 24): the names of short parts keep room
+       on a tablet. 44 px in the list, which has room. */
+    .mn-tab-position button.mn-tab-part-loop {
+        width: 32px;
+    }
+
+    .mn-tab-position .mn-tab-parts-row button.mn-tab-part-loop {
+        width: 44px;
+    }
+
+    @container (max-width: 47px) {
+        .mn-tab-position button.mn-tab-part-loop:not(:focus) {
+            display: none;
+        }
+    }
+
     @container mn-tab (max-width: 520px) {
         .mn-tab-position .mn-tab-part-names {
             display: none;
@@ -952,8 +998,16 @@
         background: Highlight;
     }
 
-    .mn-tab-position button[aria-current='true'] {
-        outline: 2px solid Highlight;
+    /* A border inside their width (border-box): the outline stays the keyboard focus's. */
+    .mn-tab-position button[aria-current='true'],
+    .mn-tab-position button.mn-tab-part-loop.mn-on {
+        border: 2px solid Highlight;
+    }
+
+    /* The focus ring can take the same color: inside the border, not on it. */
+    .mn-tab-position button[aria-current='true']:focus-visible,
+    .mn-tab-position button.mn-tab-part-loop.mn-on:focus-visible {
+        outline-offset: -4px;
     }
 }
 
