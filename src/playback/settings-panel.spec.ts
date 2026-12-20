@@ -407,6 +407,46 @@ describe('settingsPanel (#185)', () => {
         expect(panel.panel.style.maxHeight).not.toBe('')
     })
 
+    it("measures its room in the host's scroll area, not the window: a header over the note hides nothing of it", () => {
+        const rect = (top: number, height: number) =>
+            ({ left: 0, right: 300, top, bottom: top + height, width: 300, height }) as DOMRect
+        // A host's scroll area 78 px down the window (a tab bar and a view header above it).
+        const scroller = document.createElement('div')
+        scroller.style.overflowY = 'auto'
+        let area = rect(78, 768 - 78)
+        scroller.getBoundingClientRect = () => area
+        const block = document.createElement('div')
+        block.className = 'mn-block'
+        block.getBoundingClientRect = () => rect(200, 200)
+        scroller.appendChild(block)
+        document.body.appendChild(scroller)
+        try {
+            const { el, panel } = bar()
+            block.appendChild(el)
+            // The bar 283 px down the window, the panel 267 px tall: 275 px above the bar in the
+            // window, 197 in the scroll area: it opens below, where it fits.
+            el.getBoundingClientRect = () => rect(283, 40)
+            panel.panel.getBoundingClientRect = () => rect(0, 0)
+            Object.defineProperty(panel.panel, 'scrollHeight', { get: () => 267 })
+            const p = panel.panel
+            panel.open()
+            expect([p.style.top, p.style.maxHeight]).toEqual(['calc(100% + 4px)', ''])
+            panel.close()
+            // A scroll area that ends 500 px down (a split pane): more room above, cut off there.
+            area = rect(78, 500 - 78)
+            panel.open()
+            expect([p.style.top, p.style.maxHeight]).toEqual(['', '197px'])
+            panel.close()
+            // A block in full screen (fixed over the window): the window is its room.
+            block.style.position = 'fixed'
+            panel.open()
+            expect([p.style.top, p.style.maxHeight]).toEqual(['', ''])
+            panel.close()
+        } finally {
+            scroller.remove()
+        }
+    })
+
     it('keeps its scroll when a click inside places it again: the next tap lands on the same row (#98)', () => {
         const { el, panel } = bar()
         const rect = (top: number, height: number) =>

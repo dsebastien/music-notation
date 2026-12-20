@@ -39,7 +39,7 @@ import { clock, playedBars, tabPosition, type PositionBar } from './position-bar
 import { songParts, tabParts, type TabParts } from './sections.js'
 import { loopRange, type LoopRange, type Range } from './range.js'
 import { speedTrainer, type Trainer } from './trainer.js'
-import { keepLoop, lineRange, lineValue, loopLine, type LoopLine } from './loop-line.js'
+import { barsTyped, keepLoop, lineRange, lineValue, loopLine, type LoopLine } from './loop-line.js'
 import { mixerProblems, trackMixer, type MixerState, type TrackMixer } from './mixer.js'
 import { tabNeck, type NeckState, type TabNeck } from './neck.js'
 import type { Hand } from '../render/layout.js'
@@ -416,10 +416,10 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
             else out.notes.push(t('tab.source.hand', { value }))
         } else if (key === 'loop') {
             // The range drawn with Loop on (#98): a wrong value is said, the music drawn. A text
-            // tab has no parts: a name or nothing there is a label (`Loop: x4`, `Loop:`; #238), bars
-            // typed wrong (`8-5`) keep their message.
+            // tab has no parts: any value but bars there is a label (`Loop: x4`, `Loop: ×4`,
+            // `Loop:`; #238), bars typed wrong (`8-5`) keep their message.
             const loop = loopLine(value)
-            if ((loop ? !loop.bars : !value) && label()) break
+            if (!loop?.bars && !barsTyped(value) && label()) break
             out.loop = loop
             if (!loop) out.notes.push(t('tab.source.loop', { value }))
         } else if (key === 'names') {
@@ -711,9 +711,10 @@ export interface TabResult {
      * Says "Loop kept" ("Boucle gardée") once, in the position bar's live region, as Keep does
      * (#238): for the new block an app draws after **Keep** (`onKeepLoop` returned `true`), once
      * `ready`. It speaks once the region is 500 ms old (a screen reader may miss the first change
-     * of a region just added), never after `destroy`. True at once when it will; false when no
-     * range is set (a wrong `loop:` line sets none), without a position bar, before it is drawn,
-     * after `destroy`, or when the block is hidden.
+     * of a region just added), never after `destroy`; a second call while it waits adds nothing.
+     * True at once when it will; false when no range is set (a wrong `loop:` line sets none),
+     * without a position bar, before it is drawn, after `destroy`, or when the block is hidden
+     * (`display: none`, `visibility: hidden`).
      */
     sayLoopKept(): boolean
     /**
@@ -1410,6 +1411,8 @@ export function renderTab(
     let position: PositionBar | null = null
     /** When it was placed (`Date.now()`): its live region's age (#238). */
     let placed = 0
+    /** The timer of a "Loop kept" that waits (#238), else 0. */
+    let saying: unknown = 0
     let gone = false
     let settled = false
     let settle: (result: { ok: boolean; error: string | null } & TabErrorPlace) => void = () => {}
@@ -2051,12 +2054,18 @@ export function renderTab(
             focus(position?.el.querySelector('.mn-tab-chip:not([hidden]) .mn-tab-clear')),
         sayLoopKept() {
             const chip = position?.el.querySelector('.mn-tab-chip:not([hidden])')
-            if (gone || !chip || chip.checkVisibility?.() === false) return false
+            // Hidden: `display: none`, a closed `<details>` and `visibility: hidden` (none is read).
+            if (gone || !chip || chip.checkVisibility?.({ visibilityProperty: true }) === false)
+                return false
             // Once its live region is 500 ms old: a screen reader may miss the first change of a
-            // region just added (decided on 2026-12-20).
-            ;(doc.defaultView ?? globalThis).setTimeout(
-                () => gone || position!.say(tr('tab.range.kept')),
-                Math.max(0, placed + 500 - Date.now())
+            // region just added (decided on 2026-12-20). A second call while it waits says nothing
+            // more. At most 500 ms: a clock set back cannot hold it.
+            saying ||= (doc.defaultView ?? globalThis).setTimeout(
+                () => {
+                    saying = 0
+                    if (!gone) position!.say(tr('tab.range.kept'))
+                },
+                Math.min(500, Math.max(0, placed + 500 - Date.now()))
             )
             return true
         },

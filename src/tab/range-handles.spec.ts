@@ -57,7 +57,7 @@ describe('the grips of a range in the score (#98, slice 5)', () => {
             move: (end, x, y, beats) =>
                 log.push(`move ${end ? 'end' : 'start'} ${x},${y}${beats ? ' beats' : ''}`),
             done: (taken) => log.push(`done ${taken}`),
-            tap: (x, y) => log.push(`tap ${x},${y}`),
+            tap: (end, x, y) => log.push(`tap ${end ? 'end' : 'start'} ${x},${y}`),
             covered: () => covered
         }
         const timers = new Map<number, () => void>()
@@ -150,11 +150,14 @@ describe('the grips of a range in the score (#98, slice 5)', () => {
     })
 
     it('a press released in place is a tap; a cancel takes nothing; a second pointer is not a drag', () => {
-        const { end, log, at } = made()
+        const { start, end, log, at } = made()
         at(end, 'pointerdown', 100, 100)
         at(end, 'pointermove', 101, 100)
         at(end, 'pointerup', 101, 100)
-        expect(log).toEqual(['tap 101,100'])
+        // Which grip: a bar played twice goes to the pass nearest that end.
+        at(start, 'pointerdown', 50, 100)
+        at(start, 'pointerup', 50, 100)
+        expect(log).toEqual(['tap end 101,100', 'tap start 50,100'])
         log.length = 0
         at(end, 'pointerdown', 100, 100)
         at(end, 'pointermove', 200, 100)

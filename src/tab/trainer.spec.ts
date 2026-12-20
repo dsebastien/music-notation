@@ -934,6 +934,30 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
         result.destroy()
     })
 
+    it('a − or + that goes off at its limit under the focus gives the focus to the other one of its row, not to the page', async () => {
+        const { trainer, row, percent, result } = await drawn()
+        percent()
+        trainer!.click()
+        // Passes per step: 2, then 1 (its limit).
+        const passes = row('Passes per step')
+        passes.less.focus()
+        passes.less.click()
+        expect(passes.less.disabled).toBe(true)
+        expect(document.activeElement).toBe(passes.more)
+        // Up to, at its top: the focus goes to its −.
+        const top = row('Up to')
+        top.more.focus()
+        for (let i = 0; i < 12; i++) top.more.click()
+        expect(top.more.disabled).toBe(true)
+        expect(document.activeElement).toBe(top.less)
+        // Off with the focus elsewhere: the focus stays where it is.
+        top.less.click()
+        passes.more.focus()
+        for (let i = 0; i < 12; i++) top.more.click()
+        expect(document.activeElement).toBe(passes.more)
+        result.destroy()
+    })
+
     it('Step goes no lower than one unit: 4.5 BPM at 90 BPM, then 3.5, 2.5, 1.5 and 1', async () => {
         const { trainer, row, result } = await drawn(at(90))
         trainer!.click()

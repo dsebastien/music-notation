@@ -33,6 +33,14 @@ export function loopLine(value: string): LoopLine | null {
 }
 
 /**
+ * Whether a `loop:` value reads as bars, right or typed wrong (`5-8`, `8-5`, `5-`, `1.5`, `5,8`,
+ * `Bars 8-5`): digits with only spaces and `-–.,` between them, a comment at its end aside. Above
+ * a text tab, any other value is a label of the tab (`Loop: x4`, `Loop: ×4`, `Loop:`; #238).
+ */
+export const barsTyped = (value: string): boolean =>
+    /^(?:bars?|mes\.)?[\s\d.,\-–]*\d[\s\d.,\-–]*$/i.test(value.replace(/\/\/.*/, '').trim())
+
+/**
  * The range a line asks for in a drawn song, or the message that says what to write. Bars as
  * printed: from the first time bar `from` plays to the end of the first time bar `to` plays after
  * it. A part: from its first bar's start to the next part's start.

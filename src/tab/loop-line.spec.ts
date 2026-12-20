@@ -3,7 +3,7 @@ import * as alphaTab from '@coderline/alphatab'
 import { translatorFor, withLanguage } from '../i18n/translate.js'
 import { parseTabSource, renderTab, type AlphaTabModule, type TabOptions } from './index.js'
 import { textTabToAlphaTex } from '../convert/text-tab.js'
-import { lineRange, lineValue, loopLine } from './loop-line.js'
+import { barsTyped, lineRange, lineValue, loopLine } from './loop-line.js'
 import { playedBars } from './position-bar.js'
 import { partNamed, shownParts, songParts } from './sections.js'
 
@@ -107,7 +107,11 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
             'LOOP: (x2)',
             'loop: Chorus',
             // Empty: a label (the owner's decision of 2026-12-20).
-            'Loop:'
+            'Loop:',
+            // Not bars: a sign other than a letter, a comment only.
+            'Loop: ×4',
+            'Loop: // note',
+            'Loop: *2'
         ]) {
             const text = [label, ...tab, ...rest].join('\n')
             const parsed = parseTabSource('tab', text)
@@ -132,13 +136,28 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
             texLine: 1
         })
         // Bars typed wrong stay a setting on a text tab, with their message (decision 8).
-        for (const value of ['8-5', '5-', '1.5']) {
+        for (const value of ['8-5', '5-', '1.5', '5,8', 'Bars 8-5', '8-5 // the hard bit']) {
             const wrong = parseTabSource('tab', [`loop: ${value}`, ...tab, ...rest].join('\n'))
             expect(wrong).toMatchObject({ loop: null, fromText: true, texLine: 1 })
             expect(wrong.notes).toEqual([
                 `loop: write bars such as 5-8, or a part name, got "${value}"`
             ])
         }
+        // What reads as bars there, right or typed wrong; any other value is a label.
+        for (const value of [
+            '5-8',
+            '8-5',
+            '5 – 8',
+            '5-',
+            '-5',
+            '1.5',
+            '5,8',
+            'Bars 8-5',
+            'mes. 3 // x'
+        ])
+            expect([value, barsTyped(value)]).toEqual([value, true])
+        for (const value of ['', 'x4', '×4', '*2', '(2)', '// 5-8', 'Bars', 'Verse 2', '2x'])
+            expect([value, barsTyped(value)]).toEqual([value, false])
         // In alphaTex, and with a file, a name stays a setting and a wrong value keeps its message.
         expect(parseTabSource('tab', 'loop: x4\n:4 3.3').loop).toEqual({ value: 'x4', bars: null })
         expect(parseTabSource('tab', 'loop: 8-5\n:4 3.3').notes).toHaveLength(1)
@@ -852,9 +871,67 @@ describe('a tab block with a `loop:` line (#98, slice 7)', () => {
         expect(await sayAged(hidden.result)).toBe(false)
         expect(kept(hidden.h)).toHaveLength(0)
         hidden.h.style.display = ''
+        // A parent with `visibility: hidden`: a screen reader does not read it either.
+        hidden.h.style.visibility = 'hidden'
+        expect(await sayAged(hidden.result)).toBe(false)
+        expect(kept(hidden.h)).toHaveLength(0)
+        hidden.h.style.visibility = ''
         expect(await sayAged(hidden.result)).toBe(true)
         expect(kept(hidden.h)).toHaveLength(1)
         hidden.result.destroy()
+    })
+
+    it('sayLoopKept() in a browser without `checkVisibility` (Safari before 17.4): the block counts as shown (#238)', async () => {
+        const { h, result, chip } = await drawn(`loop: 5-8\n${plain(64)}`)
+        let proto: object | null = chip ?? null
+        while (proto && !Object.hasOwn(proto, 'checkVisibility'))
+            proto = Object.getPrototypeOf(proto) as object | null
+        const own = Object.getOwnPropertyDescriptor(proto!, 'checkVisibility')!
+        delete (proto as { checkVisibility?: unknown }).checkVisibility
+        try {
+            expect('checkVisibility' in chip!).toBe(false)
+            h.style.display = 'none'
+            expect(await sayAged(result)).toBe(true)
+        } finally {
+            Object.defineProperty(proto!, 'checkVisibility', own)
+            h.style.display = ''
+        }
+        expect(h.querySelector('.mn-tab-position [role="status"]')!.textContent).toBe('Loop kept')
+        result.destroy()
+        expect(result.sayLoopKept()).toBe(false)
+    })
+
+    it('sayLoopKept() twice in a row says it once; a clock that goes back cannot hold it past 500 ms (#238)', async () => {
+        const { result, q } = await drawn(`loop: 5-8\n${plain(64)}`)
+        const live = q('.mn-tab-position [role="status"]')!
+        const texts = () => [...live.children].map((el) => el.textContent)
+        // Two calls while the first waits: one message.
+        expect(result.sayLoopKept()).toBe(true)
+        expect(result.sayLoopKept()).toBe(true)
+        await sleep(650)
+        expect(texts()).toEqual(['Loop kept'])
+        // Two calls in the same task once the region is old enough: one message.
+        setSystemTime(new Date(Date.now() + 500))
+        try {
+            expect(result.sayLoopKept()).toBe(true)
+            expect(result.sayLoopKept()).toBe(true)
+        } finally {
+            setSystemTime()
+        }
+        await tick()
+        expect(texts()).toEqual(['Loop kept', 'Loop kept'])
+        result.destroy()
+        // The clock set back a minute between the bar's placing and the call: said within 500 ms.
+        const back = await drawn(`loop: 5-8\n${plain(64)}`)
+        setSystemTime(new Date(Date.now() - 60_000))
+        try {
+            expect(back.result.sayLoopKept()).toBe(true)
+        } finally {
+            setSystemTime()
+        }
+        await sleep(650)
+        expect(back.q('.mn-tab-position [role="status"]')!.textContent).toBe('Loop kept')
+        back.result.destroy()
     })
 
     it('sayLoopKept() waits until the live region is 500 ms old, and is true at once; nothing once destroyed (#238)', async () => {

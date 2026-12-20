@@ -181,8 +181,23 @@ export function barPanel(
         if (own.left < area.left) panel.style.right = `${from.right - own.width - area.left}px`
         const tall = panel.scrollHeight
         if (!tall) return
-        const above = from.top - MARGIN
-        const below = win.innerHeight - from.bottom - MARGIN
+        // The room it shows in: the window, within each scroll area the block is in (a host's
+        // header over the note hides what is above its own, #98); a block in full screen is
+        // fixed over the window.
+        let top = 0
+        let bottom = win.innerHeight
+        for (let el: Element = block; win.getComputedStyle(el).position !== 'fixed';) {
+            const up = el.parentElement
+            if (!up || up === doc.body || up === doc.documentElement) break
+            el = up
+            if (win.getComputedStyle(el).overflowY !== 'visible') {
+                const box = el.getBoundingClientRect()
+                top = Math.max(top, box.top)
+                bottom = Math.min(bottom, box.bottom)
+            }
+        }
+        const above = from.top - top - MARGIN
+        const below = bottom - from.bottom - MARGIN
         if (tall > above && below > above) {
             panel.style.bottom = 'auto'
             panel.style.top = `calc(100% + 4px)`
