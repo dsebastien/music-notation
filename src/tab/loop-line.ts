@@ -7,108 +7,122 @@
  */
 import type { Translator } from '../i18n/translate.js'
 import { html } from '../render/dom.js'
-import type { PlayedBar } from './position-bar.js'
+import { firstBar, lastBar, type PlayedBar, type PositionBar } from './position-bar.js'
 import { barsOf, type LoopRange, type Range } from './range.js'
 import { partNamed, shownParts, type Part } from './sections.js'
 
-/** A `loop:` line: its value as written, and its bars as printed (null: a part's name). */
+/** A `loop:` line: its value, and its bars as printed (null: a part's name). */
 export interface LoopLine {
     value: string
     bars: [number, number] | null
 }
 
 /**
- * A `loop:` value: bars (`5-8`, `5 - 8`, `5–8`, `5`), or a part's name (any value with a letter).
- * Null when it is neither: empty, a value with no letter that is not bars, a bar 0, an end before
- * the start.
+ * A `loop:` value: bars as printed (`5-8`, `5 - 8`, `5–8`, `5`, and the chip's own text `Bars 5-8`,
+ * `Mes. 5-8`; bar 0 is a pickup bar), or a part's name (any other value with a letter). A comment
+ * at its end (`// …`) is no part of it. Null when it is neither: empty, a value with no letter
+ * that is not bars, an end before the start.
  */
 export function loopLine(value: string): LoopLine | null {
-    const v = value.trim()
-    if (/\p{L}/u.test(v)) return { value: v, bars: null }
-    const m = /^(\d+)(?:\s*[-–]\s*(\d+))?$/.exec(v)
-    const from = Number(m?.[1])
-    const to = Number(m?.[2] ?? from)
-    return from >= 1 && to >= from ? { value: v, bars: [from, to] } : null
+    const v = value.replace(/\/\/.*/, '').trim()
+    const m = /^(?:bars?|mes\.)?\s*((\d+)(?:\s*[-–]\s*(\d+))?)$/i.exec(v)
+    if (!m) return /\p{L}/u.test(v) ? { value: v, bars: null } : null
+    const from = Number(m[2])
+    const to = Number(m[3] ?? from)
+    return to >= from ? { value: m[1]!, bars: [from, to] } : null
 }
 
 /**
- * The range a line asks for in a drawn song, or the message that says what to write. Bars: from
- * the first time bar `from` plays to the end of the first time bar `to` plays after it. A part:
- * from its first bar's start to the next part's start.
+ * The range a line asks for in a drawn song, or the message that says what to write. Bars as
+ * printed: from the first time bar `from` plays to the end of the first time bar `to` plays after
+ * it. A part: from its first bar's start to the next part's start.
  */
 export function lineRange(
     line: LoopLine,
     bars: readonly PlayedBar[],
     parts: readonly Part[],
-    count: number,
     tr: Translator
 ): Range | string {
     const { value } = line
     if (!line.bars) {
-        if (!parts.length) return tr('tab.source.loopNoPart', { value })
         const part = partNamed(parts, value)
         if (part) return { start: part.start, end: part.until }
+        // Only the names a line can give: not "1" (a bar) nor "***" (no letter).
         const names = shownParts(parts)
-            .map(({ shown }) => shown)
+            .filter((s) => loopLine(s.shown)?.bars === null && partNamed(parts, s.shown) === s.part)
+            .map((s) => s.shown)
             .join(', ')
-        return tr('tab.source.loopPart', { value, names })
+        return tr('tab.source.loopPart', { value, names: names || '–' })
     }
     const [from, to] = line.bars
-    const i = bars.findIndex((bar) => bar.index === from - 1)
-    const j = i < 0 ? -1 : bars.findIndex((bar, k) => k >= i && bar.index === to - 1)
+    const i = bars.findIndex((bar) => bar.number === from)
+    const j = i < 0 ? -1 : bars.findIndex((bar, k) => k >= i && bar.number === to)
     return j < 0
-        ? tr('tab.source.loopBars', { count, value })
+        ? tr('tab.source.loopBars', { from: firstBar(bars), to: lastBar(bars), value })
         : { start: bars[i]!.start, end: bars[j]!.end }
 }
 
+/** No words: `lineValue` only asks whether a line gives a range. */
+const silent = (() => '') as Translator
+
 /**
- * The value Keep writes for a range: a part's name as the list shows it when the range is that
- * part's, else its bars as printed (`5-8`, `5`); null when no line gives it (it goes back over a
- * repeat).
+ * The value Keep writes for a range: one that loads that very range, a part's name as the list
+ * shows it first, else its bars as printed (`5-8`, `5`); null when no line gives it (a range of
+ * beats, a later pass of a repeat).
  */
 export function lineValue(
     range: Range,
     bars: readonly PlayedBar[],
     parts: readonly Part[]
 ): string | null {
-    const part = shownParts(parts).find(
-        ({ part }) => part.start === range.start && part.until === range.end
-    )
-    if (part) return part.shown
     const [from, to] = barsOf(bars, range)
-    return !to ? `${from}` : to > from! ? `${from}-${to}` : null
+    const values = shownParts(parts).map((s) => s.shown)
+    values.push(to === undefined ? `${from}` : `${from}-${to}`)
+    return (
+        values.find((value) => {
+            const line = loopLine(value)
+            const r = line && lineRange(line, bars, parts, silent)
+            return typeof r === 'object' && r?.start === range.start && r.end === range.end
+        }) ?? null
+    )
 }
 
 /**
- * Keep, in the loop's chip before its clear button: shown while a loop is on whose line is not
- * the block's (`own`); a click gives the app that line and hides it.
+ * Keep, in the loop's chip on the position bar, before its clear button: shown while a loop is on
+ * whose line is not the block's (`own`); a click gives the app that line, hides it, and says it in
+ * the bar's live region; the focus it had goes to the clear button.
  */
 export function keepLoop(
     doc: Document,
     tr: Translator,
     loop: LoopRange,
-    chip: Element,
+    bar: PositionBar,
     valueOf: (range: Range) => string | null,
     own: string | null,
     keep: (value: string) => void
 ): void {
+    const chip = bar.el.querySelector('.mn-tab-chip')
+    if (!chip) return
     const button = html(doc, 'button', 'mn-tab-keep-loop', tr('tab.range.keep'))
     button.type = 'button'
-    button.setAttribute('aria-label', tr('tab.range.keepName'))
+    const clear = chip.querySelector<HTMLElement>('.mn-tab-clear')
     let value: string | null = null
     const show = () => {
         const range = loop.looping() ? loop.range() : null
         value = range && valueOf(range)
         button.hidden = value === null || value === own
-        if (value) button.title = tr('tab.range.keepTitle', { value })
+        if (value) button.setAttribute('aria-label', tr('tab.range.keepName', { value }))
     }
     button.addEventListener('click', () => {
         if (value === null) return
+        const focused = doc.activeElement === button
         own = value
         keep(value)
         show()
+        if (focused) clear?.focus()
+        bar.say(tr('tab.range.kept'))
     })
-    chip.insertBefore(button, chip.querySelector('.mn-tab-clear'))
+    chip.insertBefore(button, clear)
     loop.listen(show)
     show()
 }

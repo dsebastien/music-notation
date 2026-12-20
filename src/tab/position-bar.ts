@@ -23,8 +23,10 @@ import { partName } from './sections.js'
 
 /** A bar as it is played (repeats played out), in time order. */
 export interface PlayedBar {
-    /** Its index in the score: its number on the score is one more. */
+    /** Its index in the score. */
     index: number
+    /** Its number as printed (`printed`): what the reader sees and writes. */
+    number: number
     /** Its ticks (alphaTab's API ticks): from its start to the next bar's start. */
     start: number
     end: number
@@ -35,12 +37,25 @@ export interface PlayedBar {
 /** alphaTab's ticks in a quarter note (`MidiUtils.QuarterTime`). */
 const QUARTER = 960
 
+/** What `printed` reads of alphaTab's `MasterBar`. */
+interface NumberView {
+    index: number
+    barNumber?: number
+}
+
+/**
+ * A bar's number as printed (decided on 2026-12-20): alphaTab 1.9's `barNumber`, which follows a
+ * custom number (`\barNumber 10`); 0 for a pickup bar, which has none printed (NaN); its index + 1
+ * from an alphaTab without it.
+ */
+export const printed = (bar: NumberView): number => (bar.barNumber ?? bar.index + 1) || 0
+
 /** What `playedBars` reads of alphaTab's tick lookup. */
 interface LookupView {
     masterBars: readonly {
         start: number
         end: number
-        masterBar: { index: number; timeSignatureDenominator: number }
+        masterBar: NumberView & { timeSignatureDenominator: number }
     }[]
 }
 
@@ -48,6 +63,7 @@ interface LookupView {
 export function playedBars(lookup: LookupView): PlayedBar[] {
     const bars = lookup.masterBars.map(({ start, end, masterBar }) => ({
         index: masterBar.index,
+        number: printed(masterBar),
         start,
         end,
         beat: (QUARTER * 4) / (masterBar.timeSignatureDenominator || 4)
@@ -56,6 +72,14 @@ export function playedBars(lookup: LookupView): PlayedBar[] {
         ? bars
         : []
 }
+
+/** The song's last bar as printed: the count the slider and a `loop:` line's message say. */
+export const lastBar = (bars: readonly PlayedBar[]): number =>
+    Math.max(...bars.map((bar) => bar.number))
+
+/** The song's first bar as printed (0 for a pickup bar). */
+export const firstBar = (bars: readonly PlayedBar[]): number =>
+    Math.min(...bars.map((bar) => bar.number))
 
 /** Played bars under which a piece without parts has no position bar (decision 2 of #99). */
 export const SHORT_PIECE = 8
@@ -274,7 +298,7 @@ export function positionBar(
     function describe() {
         const bar = bars[shown.bar]
         if (!bar) return
-        const text = tr('tab.position.bar', { n: bar.index + 1, count })
+        const text = tr('tab.position.bar', { n: bar.number, count })
         const part = result.nameOf(bar)
         track.setAttribute('aria-valuetext', part ? `${text}, ${part}` : text)
     }
@@ -431,7 +455,7 @@ export function tabPosition(
             tr,
             song,
             bars,
-            score.masterBars.length,
+            lastBar(bars),
             (tick, done) => {
                 if (first.times()) return first.markAt(tick)
                 if (!done) return true

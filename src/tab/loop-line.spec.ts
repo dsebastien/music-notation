@@ -46,7 +46,7 @@ const songOf = (tex: string) => {
     const { score, lookup } = midiOf(tex)
     const bars = playedBars(lookup)
     const parts = songParts(bars, (i) => score.masterBars[i]?.section ?? null)
-    return { bars, parts, count: score.masterBars.length }
+    return { bars, parts }
 }
 const tr = translatorFor('en')
 
@@ -66,6 +66,16 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
         expect(loop('loop: ÉTÉ')).toEqual({ value: 'ÉTÉ', bars: null })
         expect(loop('loop: B')).toEqual({ value: 'B', bars: null })
         expect(loop('loop: 1-2\nloop: Solo')).toEqual({ value: 'Solo', bars: null })
+        // The chip's own text, in both languages; a comment at the end is no part of the value.
+        expect(loop('loop: Bars 5-8')).toEqual({ value: '5-8', bars: [5, 8] })
+        expect(loop('loop: bar 5')).toEqual({ value: '5', bars: [5, 5] })
+        expect(loop('loop: Mes. 5-8')).toEqual({ value: '5-8', bars: [5, 8] })
+        expect(loop('loop: mes. 5')).toEqual({ value: '5', bars: [5, 5] })
+        expect(loop('loop: 5-8 // the hard bit')).toEqual({ value: '5-8', bars: [5, 8] })
+        expect(loop('loop: Chorus (2)  // twice')).toEqual({ value: 'Chorus (2)', bars: null })
+        expect(loop('loop: Barre')).toEqual({ value: 'Barre', bars: null })
+        // Bar 0: a pickup bar's number (it has none printed).
+        expect(loop('loop: 0-4')).toEqual({ value: '0-4', bars: [0, 4] })
         expect(parseTabSource('tab', ':4 3.3').loop).toBeNull()
         // With the other lines, a comment between them; the music is read after them.
         expect(
@@ -74,7 +84,7 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
     })
 
     it('a wrong value: a message that says what to write, the music still read (the score is kept)', () => {
-        for (const value of ['', '0', '0-4', '8-5', '5-', '-5', '5-8-9', '3.5', '5,8', '1 2']) {
+        for (const value of ['', '8-5', '5-', '-5', '5-8-9', '3.5', '5,8', '1 2', '// 5-8']) {
             const parsed = parseTabSource('tab', `loop: ${value}\n:4 3.3`)
             expect(parsed.loop).toBeNull()
             expect(parsed.tex).toBe(':4 3.3')
@@ -83,7 +93,7 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
             ])
         }
         // A wrong line after a good one: the last wins, so no loop.
-        expect(parseTabSource('tab', 'loop: 1-2\nloop: 0\n:4 3.3').loop).toBeNull()
+        expect(parseTabSource('tab', 'loop: 1-2\nloop: 0.5\n:4 3.3').loop).toBeNull()
         expect(loopLine('9-3')).toBeNull()
     })
 
@@ -98,7 +108,7 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
         const four = songOf(FOUR)
         const range = (value: string) => {
             const line = loopLine(value)!
-            return lineRange(line, four.bars, four.parts, four.count, tr)
+            return lineRange(line, four.bars, four.parts, tr)
         }
         expect(range('5-8')).toEqual({ start: 4 * BAR, end: 8 * BAR })
         expect(range('5')).toEqual({ start: 4 * BAR, end: 5 * BAR })
@@ -107,8 +117,7 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
         expect(range('17')).toBe('loop: this song has bars 1 to 16, got "17"')
         // Over a repeat (bars 1 2 3 2 3 4): bar 3 to 2 is not "3-2"; 2-3 is the first time.
         const twice = songOf(TWICE)
-        const r = (value: string) =>
-            lineRange(loopLine(value)!, twice.bars, twice.parts, twice.count, tr)
+        const r = (value: string) => lineRange(loopLine(value)!, twice.bars, twice.parts, tr)
         expect(r('2-3')).toEqual({ start: BAR, end: 3 * BAR })
         expect(r('3-4')).toEqual({ start: 2 * BAR, end: 6 * BAR })
     })
@@ -117,11 +126,12 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
         // Played 1 3 2 3: bar 3 plays before bar 2 and after it.
         const played = [0, 2, 1, 2].map((index, k) => ({
             index,
+            number: index + 1,
             start: k * BAR,
             end: (k + 1) * BAR,
             beat: 960
         }))
-        expect(lineRange(loopLine('2-3')!, played, [], 3, tr)).toEqual({
+        expect(lineRange(loopLine('2-3')!, played, [], tr)).toEqual({
             start: 2 * BAR,
             end: 4 * BAR
         })
@@ -129,30 +139,28 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
 
     it("a part's name: any case, its marker optional, its pass for a part played twice; else what to write", () => {
         const four = songOf(FOUR)
-        const range = (value: string) =>
-            lineRange(loopLine(value)!, four.bars, four.parts, four.count, tr)
+        const range = (value: string) => lineRange(loopLine(value)!, four.bars, four.parts, tr)
         expect(range('Chorus')).toEqual({ start: 8 * BAR, end: 12 * BAR })
         expect(range('[C] Chorus')).toEqual(range('Chorus'))
         expect(range('  chorus ')).toEqual(range('Chorus'))
         expect(range('verse 1')).toEqual({ start: 4 * BAR, end: 8 * BAR })
         expect(range('Verse   1')).toEqual({ start: 4 * BAR, end: 8 * BAR })
         expect(range('Bridge')).toBe(
-            'loop: no part is named "Bridge" (the parts: Intro, Verse 1, [C] Chorus, Solo); write one of them, or bars such as 5-8'
+            'loop: no part is named "Bridge" (parts: Intro, Verse 1, [C] Chorus, Solo); write bars such as 5-8, or a part name'
         )
         const twice = songOf(TWICE)
-        const r = (value: string) =>
-            lineRange(loopLine(value)!, twice.bars, twice.parts, twice.count, tr)
+        const r = (value: string) => lineRange(loopLine(value)!, twice.bars, twice.parts, tr)
         // Été plays twice: its first pass by default, "(2)" for the second; any accent form.
         expect(r('Été')).toEqual({ start: BAR, end: 3 * BAR })
         expect(r('été (1)')).toEqual({ start: BAR, end: 3 * BAR })
         expect(r('Été (2)')).toEqual({ start: 3 * BAR, end: 5 * BAR })
         expect(r('E\u0301te\u0301 (2)')).toEqual({ start: 3 * BAR, end: 5 * BAR })
         expect(r('Été (3)')).toBe(
-            'loop: no part is named "Été (3)" (the parts: Intro, Été (1), Été (2), End); write one of them, or bars such as 5-8'
+            'loop: no part is named "Été (3)" (parts: Intro, Été (1), Été (2), End); write bars such as 5-8, or a part name'
         )
         const none = songOf(plain(16))
-        expect(lineRange(loopLine('Chorus')!, none.bars, none.parts, none.count, tr)).toBe(
-            'loop: this song has no parts, write bars such as 5-8, got "Chorus"'
+        expect(lineRange(loopLine('Chorus')!, none.bars, none.parts, tr)).toBe(
+            'loop: no part is named "Chorus" (parts: –); write bars such as 5-8, or a part name'
         )
         expect(partNamed(four.parts, 'Solo')).toBe(four.parts[3]!)
         expect(partNamed(four.parts, 'C')).toBeNull()
@@ -165,10 +173,10 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
         )
         expect(lineValue({ start: 4 * BAR, end: 9 * BAR }, four.bars, four.parts)).toBe('5-9')
         expect(lineValue({ start: 4 * BAR, end: 5 * BAR }, four.bars, four.parts)).toBe('5')
-        // Beats: the bars that hold them.
-        expect(lineValue({ start: 4 * BAR + 960, end: 6 * BAR - 960 }, four.bars, four.parts)).toBe(
-            '5-6'
-        )
+        // Beats: no line gives them (bars 5-6 would load a longer loop).
+        expect(
+            lineValue({ start: 4 * BAR + 960, end: 6 * BAR - 960 }, four.bars, four.parts)
+        ).toBeNull()
         const twice = songOf(TWICE)
         expect(lineValue({ start: 3 * BAR, end: 5 * BAR }, twice.bars, twice.parts)).toBe('Été (2)')
         // A range that goes back over a repeat (bar 3, then bar 2) has no line.
@@ -183,10 +191,102 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
                     loopLine(lineValue(r, four.bars, four.parts)!)!,
                     four.bars,
                     four.parts,
-                    16,
                     tr
                 )
             ).toEqual(r)
+    })
+
+    it('Keep writes only a line that loads the same loop: none for a later pass of a repeat', () => {
+        // Played bars 1 2 3 2 3 4 5...: k is the played bar from 0.
+        const twice = songOf(TWICE)
+        const value = (k: number, l: number) =>
+            lineValue({ start: k * BAR, end: l * BAR }, twice.bars, twice.parts)
+        // Bar 2 to bar 3 of the second pass: "2-3" loads the first pass.
+        expect(value(1, 5)).toBeNull()
+        // From bar 2 of the second pass to bar 4: "2-4" loads from the first bar 2.
+        expect(value(3, 6)).toBeNull()
+        // Bar 2 to its own bar again: "2-2" loads bar 2 alone.
+        expect(value(1, 4)).toBeNull()
+        // The end on bar 2 of the second pass, the line "2": the same value, not its loop.
+        expect(value(3, 4)).toBeNull()
+        expect(value(1, 3)).toBe('Été (1)')
+        expect(value(5, 6)).toBe('4')
+        expect(value(5, 7)).toBe('4-5')
+        // Every value it gives loads the same range.
+        for (let k = 0; k < twice.bars.length; k++)
+            for (let l = k + 1; l <= twice.bars.length; l++) {
+                const v = value(k, l)
+                if (v === null) continue
+                expect(lineRange(loopLine(v)!, twice.bars, twice.parts, tr)).toEqual({
+                    start: k * BAR,
+                    end: l * BAR
+                })
+            }
+    })
+
+    it('parts a line cannot name are kept as bars; a name as written before one without its marker', () => {
+        // 1 (bars 1-2), 2 (3-4), *** (5-6), [V] Chorus (7-8), Chorus (9-10).
+        const names = songOf(
+            song(
+                '\\section "1"',
+                '',
+                '\\section "2"',
+                '',
+                '\\section "***"',
+                '',
+                '\\section "V" "Chorus"',
+                '',
+                '\\section "Chorus"',
+                ''
+            )
+        )
+        const value = (k: number, l: number) =>
+            lineValue({ start: k * BAR, end: l * BAR }, names.bars, names.parts)
+        expect(value(0, 2)).toBe('1-2')
+        expect(value(2, 4)).toBe('3-4')
+        expect(value(4, 6)).toBe('5-6')
+        expect(value(6, 8)).toBe('[V] Chorus')
+        expect(value(8, 10)).toBe('Chorus')
+        expect(partNamed(names.parts, 'chorus')).toBe(names.parts[4]!)
+        expect(partNamed(names.parts, '[v] chorus')).toBe(names.parts[3]!)
+        // Without the part named as written, the name without its marker still finds it.
+        const one = songOf(song('\\section "V" "Chorus"', '', '\\section "Solo"', ''))
+        expect(partNamed(one.parts, 'Chorus')).toBe(one.parts[0]!)
+        // The message lists only the names a line can use.
+        expect(lineRange(loopLine('Bridge')!, names.bars, names.parts, tr)).toBe(
+            'loop: no part is named "Bridge" (parts: [V] Chorus, Chorus); write bars such as 5-8, or a part name'
+        )
+    })
+
+    it('bars as printed: a pickup bar is bar 0, a custom number counts on; the message says them', () => {
+        // A pickup of one beat (\\ac), then 12 bars printed 1 to 12.
+        const pickup = midiOf(
+            `\\tempo 120 .\n\\ac :4 0.6 | ${Array(12).fill(QUARTERS).join(' | ')}`
+        )
+        const p = playedBars(pickup.lookup)
+        expect(p.map((bar) => bar.number)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+        const at = (value: string) => lineRange(loopLine(value)!, p, [], tr)
+        expect(at('5')).toEqual({ start: 960 + 4 * BAR, end: 960 + 5 * BAR })
+        expect(at('0')).toEqual({ start: 0, end: 960 })
+        expect(at('13')).toBe('loop: this song has bars 0 to 12, got "13"')
+        expect(lineValue({ start: 960 + 4 * BAR, end: 960 + 8 * BAR }, p, [])).toBe('5-8')
+        // A custom number (\\barNumber 10 on the second bar): 1, 10, 11, 12.
+        const custom = midiOf(
+            `\\tempo 120 .\n${QUARTERS} | \\barNumber 10 ${QUARTERS} | ${QUARTERS} | ${QUARTERS}`
+        )
+        const c = playedBars(custom.lookup)
+        expect(c.map((bar) => bar.number)).toEqual([1, 10, 11, 12])
+        expect(lineRange(loopLine('10-11')!, c, [], tr)).toEqual({ start: BAR, end: 3 * BAR })
+        expect(lineRange(loopLine('2')!, c, [], tr)).toBe(
+            'loop: this song has bars 1 to 12, got "2"'
+        )
+        expect(lineValue({ start: BAR, end: 3 * BAR }, c, [])).toBe('10-11')
+        // The count is the song's, not its played bars (B32): 10 bars, 12 played.
+        const twice = songOf(TWICE)
+        expect(twice.bars).toHaveLength(12)
+        expect(lineRange(loopLine('11')!, twice.bars, twice.parts, tr)).toBe(
+            'loop: this song has bars 1 to 10, got "11"'
+        )
     })
 
     it("names the passes as the parts' list does", () => {
@@ -259,7 +359,10 @@ class FakeApi {
     score: alphaTab.model.Score | null = null
     tickCache: alphaTab.midi.MidiTickLookup | null = null
     held: Range = null
-    constructor(_el: HTMLElement, settings: { player: Record<string, unknown> }) {
+    constructor(
+        readonly el: HTMLElement,
+        settings: { player: Record<string, unknown> }
+    ) {
         this.settings = { player: { ...settings.player }, core: {} }
         FakeApi.made.push(this)
         FakeApi.shape(this)
@@ -413,18 +516,26 @@ describe('a tab block with a `loop:` line (#98, slice 7)', () => {
         twice.result.destroy()
     })
 
-    it('a bar past the end or an unknown part: a message above the music, which is drawn and plays; no loop', async () => {
+    it('a bar past the end or an unknown part: a message above the music, said with the MIDI before the drawing ends; the score is drawn and plays; no loop', async () => {
         for (const [line, message] of [
             ['loop: 60-70', 'loop: this song has bars 1 to 16, got "60-70"'],
             [
                 'loop: Bridge',
-                'loop: no part is named "Bridge" (the parts: Intro, Verse 1, [C] Chorus, Solo); write one of them, or bars such as 5-8'
+                'loop: no part is named "Bridge" (parts: Intro, Verse 1, [C] Chorus, Solo); write bars such as 5-8, or a part name'
             ]
         ] as const) {
+            /** The messages above the music when alphaTab says the drawing is done. */
+            const seen: number[] = []
             const { api, result, done, loop, chip, messages, play } = await drawn(
-                `${line}\n${FOUR}`
+                `${line}\n${FOUR}`,
+                {},
+                (api) =>
+                    api.renderFinished.on(() =>
+                        seen.push(api.el.parentElement!.querySelectorAll('.mn-tab-message').length)
+                    )
             )
             expect(done).toEqual({ ok: true, error: null })
+            expect(seen).toEqual([1])
             expect(messages()).toEqual([message])
             expect(loop.getAttribute('aria-pressed')).toBe('false')
             expect(chip!.hidden).toBe(true)
@@ -435,8 +546,46 @@ describe('a tab block with a `loop:` line (#98, slice 7)', () => {
         }
     })
 
+    it('bars as printed on a score with a pickup: the line, the chip, the handles, the slider, the parts, Keep', async () => {
+        const kept: string[] = []
+        // A pickup (Intro, one beat), then Verse 1-4 and Chorus 5-12, printed 1 to 12.
+        const tex =
+            `\\tempo 120 .\n\\ac \\section "Intro" :4 0.6 | \\section "Verse" ${QUARTERS} | ` +
+            Array.from(
+                { length: 11 },
+                (_, i) => (i === 3 ? '\\section "Chorus" ' : '') + QUARTERS
+            ).join(' | ')
+        const { h, chip, handles, key, keep, q, play, api, result } = await drawn(
+            `loop: 5-8\n${tex}`,
+            { onKeepLoop: (value) => kept.push(value) }
+        )
+        expect(chip!.getAttribute('aria-label')).toBe('Loop: bars 5 to 8')
+        expect(chip!.textContent).toContain('Bars 5-8')
+        expect(handles.map((el) => el.getAttribute('aria-valuetext'))).toEqual([
+            'Bar 5, beat 1',
+            'Bar 8, beat 4'
+        ])
+        expect(q('.mn-tab-track')!.getAttribute('aria-valuetext')).toBe('Bar 5 of 12, Chorus')
+        const names = [...h.querySelectorAll('.mn-tab-part-names .mn-tab-part-name')]
+        expect(names.map((el) => el.getAttribute('aria-label'))).toEqual([
+            'Intro, bar 0',
+            'Verse, bars 1 to 4',
+            'Chorus, bars 5 to 12'
+        ])
+        key(handles[1]!, 'ArrowRight')
+        keep!.click()
+        expect(kept).toEqual(['5-9'])
+        await play()
+        expect(api.calls).toContain(`range ${960 + 4 * BAR}-${960 + 9 * BAR}`)
+        result.destroy()
+        // A bar past the end: the printed count (12), not the bars of the score (13).
+        const past = await drawn(`loop: 13\n${tex}`)
+        expect(past.messages()).toEqual(['loop: this song has bars 0 to 12, got "13"'])
+        past.result.destroy()
+    })
+
     it('hard rule 2: every wrong line settles `ready` with the score kept and its message; nothing thrown', async () => {
-        for (const value of ['', '0', '8-5', '5-', '1.5']) {
+        for (const value of ['', '-3', '8-5', '5-', '1.5']) {
             const { done, messages, result, q } = await drawn(`loop: ${value}\n${plain(16)}`)
             expect(done).toEqual({ ok: true, error: null })
             expect(messages()).toEqual([
@@ -450,7 +599,7 @@ describe('a tab block with a `loop:` line (#98, slice 7)', () => {
     it('says the messages in French', async () => {
         const { messages, result } = await drawn(`loop: Pont\n${plain(16)}`, { language: 'fr' })
         expect(messages()).toEqual([
-            "loop: ce morceau n'a pas de parties, écrivez des mesures comme 5-8, reçu « Pont »"
+            "loop: aucune partie ne s'appelle « Pont » (parties : –) ; écrivez des mesures comme 5-8, ou un nom de partie"
         ])
         result.destroy()
     })
@@ -504,20 +653,28 @@ describe('a tab block with a `loop:` line (#98, slice 7)', () => {
 
     it('Keep (`onKeepLoop`): shown while a loop differs from the line, writes the line, then hides', async () => {
         const kept: string[] = []
-        const { keep, handles, key, loop, result, api } = await drawn(`loop: 5-8\n${plain(64)}`, {
-            onKeepLoop: (value) => kept.push(value)
-        })
+        const { keep, handles, key, loop, result, api, q } = await drawn(
+            `loop: 5-8\n${plain(64)}`,
+            {
+                onKeepLoop: (value) => kept.push(value)
+            }
+        )
         expect(keep!.hidden).toBe(true)
         expect(keep!.textContent).toBe('Keep')
-        expect(keep!.getAttribute('aria-label')).toBe('Keep this loop')
         // The chip: the bars, Keep, then the clear button.
         expect(keep!.nextElementSibling!.classList.contains('mn-tab-clear')).toBe(true)
         key(handles[1]!, 'ArrowRight')
         expect(keep!.hidden).toBe(false)
-        expect(keep!.title).toBe('Write loop: 5-9 at the top of the block')
+        // Its name says the line it writes; no title.
+        expect(keep!.getAttribute('aria-label')).toBe('Keep loop: 5-9')
+        expect(keep!.title).toBe('')
+        // Pressed from the keyboard: it hides, the focus goes to the clear button, and it is said.
+        keep!.focus()
         keep!.click()
         expect(kept).toEqual(['5-9'])
         expect(keep!.hidden).toBe(true)
+        expect(document.activeElement).toBe(q('.mn-tab-clear'))
+        expect(q('.mn-tab-position [role="status"]')!.textContent).toBe('Loop kept')
         // A selection (Loop off) is not a loop: no Keep.
         key(handles[1]!, 'ArrowRight')
         expect(keep!.hidden).toBe(false)
@@ -537,10 +694,12 @@ describe('a tab block with a `loop:` line (#98, slice 7)', () => {
         h.querySelectorAll<HTMLButtonElement>('.mn-tab-part-names .mn-tab-part-loop')[2]!.click()
         expect(keep!.hidden).toBe(false)
         expect(keep!.textContent).toBe('Garder')
-        expect(keep!.getAttribute('aria-label')).toBe('Garder cette boucle')
-        expect(keep!.title).toBe('Écrire loop: [C] Chorus en haut du bloc')
+        expect(keep!.getAttribute('aria-label')).toBe('Garder la boucle : [C] Chorus')
         keep!.click()
         expect(kept).toEqual(['[C] Chorus'])
+        expect(h.querySelector('.mn-tab-position [role="status"]')!.textContent).toBe(
+            'Boucle gardée'
+        )
         result.destroy()
     })
 

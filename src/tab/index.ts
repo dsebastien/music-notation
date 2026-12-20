@@ -35,8 +35,8 @@ import { withAlphaTabWorker } from './worker.js'
 import { alphaTabFiles } from './folder.js'
 import { tempoAt, tempoControl, type TempoUnit } from './tempo.js'
 import { beatTicks, firstPlay, inRange, type FirstPlay } from './before-play.js'
-import { clock, playedBars, tabPosition, type PlayedBar, type PositionBar } from './position-bar.js'
-import { songParts, tabParts, type Part, type TabParts } from './sections.js'
+import { clock, playedBars, tabPosition, type PositionBar } from './position-bar.js'
+import { songParts, tabParts, type TabParts } from './sections.js'
 import { loopRange, type LoopRange, type Range } from './range.js'
 import { keepLoop, lineRange, lineValue, loopLine, type LoopLine } from './loop-line.js'
 import { mixerProblems, trackMixer, type MixerState, type TrackMixer } from './mixer.js'
@@ -1398,6 +1398,35 @@ export function renderTab(
                 return
             }
             options.onApi?.(current)
+            /** The block's `loop:` line (#98) until it is taken. */
+            let asked = parsed.loop
+            /** The range it asks for in this song, until the loop range takes it. */
+            let lined: Range | null = null
+            /**
+             * Takes the line once the song's bars are known: with the MIDI, which alphaTab makes
+             * before the score is drawn (so a message moves nothing), else at the position bar.
+             */
+            const take = () => {
+                const lookup = current.tickCache
+                const score = current.score
+                const bars = lookup && playedBars(lookup)
+                if (!asked || !score || !bars?.length) return
+                const parts = songParts(bars, (i) => score.masterBars[i]?.section)
+                const r = lineRange(asked, bars, parts, tr)
+                asked = null
+                if (typeof r === 'string') say([r])
+                else lined = r
+            }
+            // The length known (`firstPlay` hears the MIDI): the bars are. In alphaTab's
+            // loadMidiForScore, which catches nothing.
+            if (first)
+                first.changed = () => {
+                    try {
+                        take()
+                    } catch {
+                        // Another alphaTab: the line waits for the position bar.
+                    }
+                }
             /** Note names (#112): the block's `names:` line, else the app's default. */
             let named = parsed.names ?? options.names === true
             const naming: Naming = namingOf(options.naming) ?? 'letters'
@@ -1491,33 +1520,22 @@ export function renderTab(
                         let position: PositionBar | null = null
                         /** The loop range (#98), on the position bar and the score. */
                         let ranged: LoopRange | null = null
-                        /** The block's `loop:` line (#98), taken once the song's bars are known. */
-                        let asked = parsed.loop
-                        /** The range the line asks for in this song; its message said, else. */
-                        const asks = (bars: readonly PlayedBar[], parts: readonly Part[]) => {
-                            const want = asked
-                            asked = null
-                            const r =
-                                want &&
-                                lineRange(want, bars, parts, current.score!.masterBars.length, tr)
-                            if (typeof r !== 'string') return r
-                            say([r])
-                            return null
-                        }
                         const place = () => {
                             if (position || gone || !first) return
+                            take()
+                            const r = lined
                             const made = tabPosition(doc, tr, current, first, line, played.seekTo)
                             if (!made) {
                                 // A short riff (no position bar, no range model): its bars marked
                                 // as a drag over them marks them, alphaTab gets them at the first
                                 // Play, and Loop loops them.
-                                const bars = current.tickCache && playedBars(current.tickCache)
-                                if (!asked || !first.song() || !bars?.length) return
-                                const r = asks(bars, [])
+                                if (!r || !first.song()) return
+                                lined = null
                                 const loop = played.bar.querySelector<HTMLElement>('.mn-tab-loop')
-                                if (r && first.markRange(r.start, r.end)) loop?.click()
+                                if (first.markRange(r.start, r.end)) loop?.click()
                                 return
                             }
+                            lined = null
                             position = made
                             // The parts of the song on it (#99, slice 2); none from another
                             // alphaTab (no sections, a section that throws).
@@ -1535,18 +1553,16 @@ export function renderTab(
                                 // A part's loop icon (slice 4).
                                 partsOf?.loops(ranged)
                                 // The `loop:` line (slice 7): the range set and Loop pressed.
-                                const score = current.score!
-                                const parts = songParts(
-                                    made.bars,
-                                    (i) => score.masterBars[i]?.section
-                                )
-                                const r = asks(made.bars, parts)
                                 if (r) ranged.set(r, true)
                                 const keep = options.onKeepLoop
-                                const chip = made.el.querySelector('.mn-tab-chip')
-                                if (keep && chip) {
+                                if (keep) {
+                                    const score = current.score!
+                                    const parts = songParts(
+                                        made.bars,
+                                        (i) => score.masterBars[i]?.section
+                                    )
                                     const valueOf = (x: Range) => lineValue(x, made.bars, parts)
-                                    keepLoop(doc, tr, ranged, chip, valueOf, r && valueOf(r), keep)
+                                    keepLoop(doc, tr, ranged, made, valueOf, r && valueOf(r), keep)
                                 }
                             } catch {
                                 // Another alphaTab: Loop loops the whole song, as before.
