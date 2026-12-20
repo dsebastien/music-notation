@@ -726,9 +726,10 @@
     box-shadow: 0 0 0 2px var(--mn-bg);
 }
 
+/* Not the clear button: it takes the row's ring, inside it (below). Around it, the ring covered
+   the trainer's pass or the bars just before it ("· 1"). */
 .mn-tab-position .mn-tab-track:focus-visible,
-.mn-tab-position .mn-tab-handle:focus-visible,
-.mn-tab-position button.mn-tab-clear:focus-visible {
+.mn-tab-position .mn-tab-handle:focus-visible {
     outline: 2px solid var(--mn-fg);
     outline-offset: 1px;
 }
