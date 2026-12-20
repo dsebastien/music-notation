@@ -595,6 +595,20 @@ describe('the loop range of a tab (#98)', () => {
         result.destroy()
     })
 
+    it('on a score with a pickup, a click outside a loop says the bar as printed, not its place in the score', async () => {
+        // A pickup of one beat (printed 0), then 40 bars printed 1 to 40: the score's bar k is
+        // printed k.
+        const { result, loop, click, said } = await drawn(
+            `\\tempo 120 .\n\\ac :4 0.6 | ${Array(40).fill(':4 0.6 0.6 0.6 0.6').join(' | ')}`
+        )
+        click(6)
+        loop.click()
+        click(21)
+        expect(loop.getAttribute('aria-pressed')).toBe('false')
+        expect(said()).toBe('Loop off: bar 20 is outside bar 5')
+        result.destroy()
+    })
+
     it('a point of the position bar outside a loop switches it off and says so, before the seek', async () => {
         const { h, api, result, loop, play, said } = await drawn()
         loop.click()

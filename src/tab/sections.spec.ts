@@ -359,6 +359,22 @@ describe('the parts on the position bar (#99)', () => {
         fr.parts!.destroy()
     })
 
+    it('on a score with a pickup, the message says the bars as printed: the part where it is printed, the first bar 0', () => {
+        // A pickup of one beat (printed 0), then bars printed 1 to 6; "Verse" starts on the
+        // score's bar 4, printed 4.
+        const tex = `\\tempo 120 .\n\\ac :4 0.6 | ${song('', '', '', '\\section "Verse"', '', '').split('\n')[1]}`
+        const { bar, parts } = made(tex)
+        expect(bar.el.querySelector('.mn-tab-parts-note')!.textContent).toBe(
+            'The parts do not cover the song: "Verse" starts at bar 4. Add a \\section at bar 0.'
+        )
+        parts!.destroy()
+        const fr = made(tex, 'fr')
+        expect(fr.bar.el.querySelector('.mn-tab-parts-note')!.textContent).toBe(
+            'Les parties ne couvrent pas le morceau : « Verse » commence à la mesure 4. Ajoutez un \\section à la mesure 0.'
+        )
+        fr.parts!.destroy()
+    })
+
     it('has no message when the parts cover the song', () => {
         const { bar, parts } = made()
         expect(bar.el.querySelector('.mn-tab-parts-note')).toBeNull()
