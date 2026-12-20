@@ -251,6 +251,8 @@ export function positionBar(
     live.setAttribute('role', 'status')
     live.setAttribute('aria-live', 'polite')
     el.append(elapsed, lane, total, live)
+    /** When the live region last spoke. */
+    let said = 0
 
     const at = (tick: number) =>
         song.endTime > 0 ? Math.min(1, Math.max(0, timeOfTick(song, tick) / song.endTime)) : 0
@@ -411,7 +413,12 @@ export function positionBar(
         stops: [],
         barChanged: () => {},
         say(text) {
-            live.textContent = text
+            // A message right after another (a step of the speed trainer just after "Loop
+            // kept") joins it: replaced, the first could go unread.
+            const now = Date.now()
+            live.textContent =
+                now - said < 1000 && live.textContent ? `${live.textContent}. ${text}` : text
+            said = now
         },
         seeking: () => {},
         grab: () => null,

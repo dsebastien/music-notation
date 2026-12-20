@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, spyOn } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import * as alphaTab from '@coderline/alphatab'
 import { trainerSteps, TRAINER } from './trainer.js'
@@ -337,6 +337,9 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
 
     it('a two-bar loop from 50 to 70 % by 5 % every pass: the speed rises between passes, stops at the target, and is said at each step', async () => {
         const d = await drawn()
+        // Passes and presses seconds apart: each message alone in the live region.
+        let now = 0
+        const time = spyOn(Date, 'now').mockImplementation(() => (now += 2000))
         const { api, trainer, row, percent, down, tempo, pass, play, said, result } = d
         // 50 % on the bar, in percent.
         percent()
@@ -387,6 +390,7 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
         expect(pass()!.textContent).toBe(' · 7')
         // No pause and no count-in between passes (the count-in is Off): alphaTab loops itself.
         expect(api.calls.filter((c) => c.startsWith('play ') || c === 'pause')).toEqual([])
+        time.mockRestore()
         result.destroy()
     })
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, spyOn } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import * as alphaTab from '@coderline/alphatab'
 import { listeners } from '../playback/listeners.fixture.js'
@@ -1115,6 +1115,9 @@ describe('the loop range of a tab (#98)', () => {
 
     it("the jump rule during a count-in (a name's, and the Count-in switch's): said at once, the loop off at its end, before the music goes to the part", async () => {
         const { api, h, result, loop, names, icons, play, state, said, moves } = await parted()
+        // Passes and presses seconds apart: each message alone in the live region.
+        let now = 0
+        const time = spyOn(Date, 'now').mockImplementation(() => (now += 2000))
         await play()
         state(true)
         state(false)
@@ -1146,6 +1149,7 @@ describe('the loop range of a tab (#98)', () => {
         expect(moves()).toEqual([])
         state(true)
         expect(moves()).toEqual(['range null', `tickPosition ${8 * BAR}`])
+        time.mockRestore()
         result.destroy()
     })
 
