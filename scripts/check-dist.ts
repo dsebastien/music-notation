@@ -3,7 +3,7 @@
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
 import { minifyCss } from './minify-css.ts'
 
@@ -193,6 +193,12 @@ if (styleErrors.length) {
     failed = true
     for (const error of styleErrors) console.error(`✗ ${error}`)
 } else console.log(`✓ STYLES: minified, ${minified.length} characters (${source.length} in source)`)
+// Spec helpers stay out of the package: no `*.fixture.*` file (code or type declarations) in dist.
+const fixtures = (await readdir('dist', { recursive: true })).filter((f) => /\.fixture\./.test(f))
+if (fixtures.length) {
+    failed = true
+    for (const f of fixtures) console.error(`✗ dist/${f.replaceAll('\\', '/')}: a spec fixture`)
+} else console.log('✓ no spec fixture in dist')
 const TONAL = [/1P 3M 5P 7M/, /1P 3m 5P 7m/]
 const publishText = await readFile('dist/music-notation.publish.min.js', 'utf8')
 if (!TONAL.every((marker) => marker.test(publishText))) {
