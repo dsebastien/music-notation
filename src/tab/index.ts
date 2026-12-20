@@ -35,10 +35,11 @@ import { withAlphaTabWorker } from './worker.js'
 import { alphaTabFiles } from './folder.js'
 import { tempoAt, tempoControl, type TempoUnit } from './tempo.js'
 import { beatTicks, firstPlay, inRange, type FirstPlay } from './before-play.js'
-import { clock, tabPosition, type PositionBar } from './position-bar.js'
-import { tabParts, type TabParts } from './sections.js'
-import { loopRange, type LoopRange } from './range.js'
+import { clock, playedBars, tabPosition, type PositionBar } from './position-bar.js'
+import { songParts, tabParts, type TabParts } from './sections.js'
+import { loopRange, type LoopRange, type Range } from './range.js'
 import { speedTrainer, type Trainer } from './trainer.js'
+import { keepLoop, lineRange, lineValue, loopLine, type LoopLine } from './loop-line.js'
 import { mixerProblems, trackMixer, type MixerState, type TrackMixer } from './mixer.js'
 import { tabNeck, type NeckState, type TabNeck } from './neck.js'
 import type { Hand } from '../render/layout.js'
@@ -209,6 +210,12 @@ export interface TabOptions {
     /** The view of a block with no `staves:` line (default: the block's language). */
     defaultStaves?: Staves
     /**
+     * Called by **Keep**, on the loop's chip, with the line of the loop the reader made (`5-8`,
+     * `5`, or a part's name as the list shows it: `Chorus`, `Chorus (2)`), so the app writes
+     * `loop: <value>` in the block (#98). Without it, the chip has no Keep.
+     */
+    onKeepLoop?: (value: string) => void
+    /**
      * The app's volume, 0 to 1 (a number, or a function read at each Play and on `volumeChanged`,
      * #85); 0.8 by default. The bar has no volume of its own (#82).
      */
@@ -270,6 +277,11 @@ export interface TabSource {
     /** `hand: left` or `right` (#100): the neck's hand; null without the line (the app's then). */
     hand: Hand | null
     /**
+     * `loop: 5-8`, `loop: 5` or `loop: Chorus` (#98): the range the block is drawn with, Loop on;
+     * null without the line or with a wrong one (said in `notes`).
+     */
+    loop: LoopLine | null
+    /**
      * Messages for lines the block is drawn without (a wrong `mute:`, `solo:` or `hand:`: they say
      * what to write); shown above the music, which is drawn all the same.
      */
@@ -285,7 +297,7 @@ export interface TabSource {
     fromText: boolean
 }
 
-const SETTING = /^\s*(staves|file|tracks?|engine|layout|names|mute|solo|hand)\s*:\s*(.*)$/i
+const SETTING = /^\s*(staves|file|tracks?|engine|layout|names|mute|solo|hand|loop)\s*:\s*(.*)$/i
 
 /** Track numbers from 1 (`2 3`, `2, 3`); null when the value isn't that. */
 function trackNumbers(value: string): number[] | null {
@@ -298,10 +310,11 @@ function trackNumbers(value: string): number[] | null {
 
 /**
  * A tab block's own settings (lines `staves:`, `file:`, `tracks:`, `engine:`, `layout:`, `names:`,
- * `mute:`, `solo:`, `hand:` at the top, `//` comments allowed among them), then its alphaTex, or a
- * plain-text tab, converted (#71). ```tab blocks show tablature, ```score blocks standard
- * notation, unless `staves:` says otherwise. Throws a message for the user; a wrong `mute:`,
- * `solo:` or `hand:` only adds one to `notes` (the music is still worth reading); `mute:` and
+ * `mute:`, `solo:`, `hand:`, `loop:` at the top, `//` comments allowed among them), then its
+ * alphaTex, or a plain-text tab, converted (#71). ```tab blocks show tablature, ```score blocks
+ * standard notation, unless `staves:` says otherwise. Throws a message for the user; a wrong
+ * `mute:`, `solo:`, `hand:` or `loop:` only adds one to `notes` (the music is still worth
+ * reading); `mute:` and
  * `solo:` are no setting at all when the block from it on is a text tab (a `Solo:` label).
  */
 export function parseTabSource(language: 'tab' | 'score', source: string): TabSource {
@@ -317,6 +330,7 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
         mute: null,
         solo: null,
         hand: null,
+        loop: null,
         notes: [],
         tex: '',
         texLine: 0,
@@ -364,6 +378,10 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
             const v = value.toLowerCase()
             if (v === 'left' || v === 'right') out.hand = v
             else out.notes.push(t('tab.source.hand', { value }))
+        } else if (key === 'loop') {
+            // The range drawn with Loop on (#98): a wrong value is said, the music drawn.
+            out.loop = loopLine(value)
+            if (!out.loop) out.notes.push(t('tab.source.loop', { value }))
         } else if (key === 'names') {
             const names = namesOf(value)
             if (names === null) throw new Error(t('tab.source.names', { value }))
@@ -1451,6 +1469,35 @@ export function renderTab(
                 return
             }
             options.onApi?.(current)
+            /** The block's `loop:` line (#98) until it is taken. */
+            let asked = parsed.loop
+            /** The range it asks for in this song, until the loop range takes it. */
+            let lined: Range | null = null
+            /**
+             * Takes the line once the song's bars are known: with the MIDI, which alphaTab makes
+             * before the score is drawn (so a message moves nothing), else at the position bar.
+             */
+            const take = () => {
+                const lookup = current.tickCache
+                const score = current.score
+                const bars = lookup && playedBars(lookup)
+                if (!asked || !score || !bars?.length) return
+                const parts = songParts(bars, (i) => score.masterBars[i]?.section)
+                const r = lineRange(asked, bars, parts, tr)
+                asked = null
+                if (typeof r === 'string') say([r])
+                else lined = r
+            }
+            // The length known (`firstPlay` hears the MIDI): the bars are. In alphaTab's
+            // loadMidiForScore, which catches nothing.
+            if (first)
+                first.changed = () => {
+                    try {
+                        take()
+                    } catch {
+                        // Another alphaTab: the line waits for the position bar.
+                    }
+                }
             /** Note names (#112): the block's `names:` line, else the app's default. */
             let named = parsed.names ?? options.names === true
             const naming: Naming = namingOf(options.naming) ?? 'letters'
@@ -1546,8 +1593,20 @@ export function renderTab(
                         let ranged: LoopRange | null = null
                         const place = () => {
                             if (position || gone || !first) return
+                            take()
+                            const r = lined
                             const made = tabPosition(doc, tr, current, first, line, played.seekTo)
-                            if (!made) return
+                            if (!made) {
+                                // A short riff (no position bar, no range model): its bars marked
+                                // as a drag over them marks them, alphaTab gets them at the first
+                                // Play, and Loop loops them.
+                                if (!r || !first.song()) return
+                                lined = null
+                                const loop = played.bar.querySelector<HTMLElement>('.mn-tab-loop')
+                                if (first.markRange(r.start, r.end)) loop?.click()
+                                return
+                            }
+                            lined = null
                             position = made
                             // The parts of the song on it (#99, slice 2); none from another
                             // alphaTab (no sections, a section that throws).
@@ -1576,6 +1635,18 @@ export function renderTab(
                                         const r = loop.range()
                                         trainer.range(r && `${r.start}-${r.end}`, loop.looping())
                                     })
+                                }
+                                // The `loop:` line (slice 7): the range set and Loop pressed.
+                                if (r) ranged.set(r, true)
+                                const keep = options.onKeepLoop
+                                if (keep) {
+                                    const score = current.score!
+                                    const parts = songParts(
+                                        made.bars,
+                                        (i) => score.masterBars[i]?.section
+                                    )
+                                    const valueOf = (x: Range) => lineValue(x, made.bars, parts)
+                                    keepLoop(doc, tr, ranged, made, valueOf, r && valueOf(r), keep)
                                 }
                             } catch {
                                 // Another alphaTab: Loop loops the whole song, as before.

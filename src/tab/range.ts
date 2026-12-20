@@ -52,7 +52,7 @@ export function barRange(bars: readonly PlayedBar[], tick: number): Range {
 export function barsOf(bars: readonly PlayedBar[], range: Range): number[] {
     const from = barAt(bars, range.start)
     const to = barAt(bars, range.end - 1)
-    return from === to ? [from.index + 1] : [from.index + 1, to.index + 1]
+    return from === to ? [from.number] : [from.number, to.number]
 }
 
 /** The range with one end at `to`; never past the other end: one step of `list` from it. */
@@ -281,7 +281,7 @@ export function loopRange(
             h.setAttribute(
                 'aria-valuetext',
                 tr('tab.range.at', {
-                    n: played.index + 1,
+                    n: played.number,
                     beat: Math.floor((tick - played.start) / played.beat) + 1
                 })
             )
@@ -431,7 +431,7 @@ export function loopRange(
             const at = hit(beat)
             if (at === undefined) {
                 if (!on()) return
-                off(beat.voice.bar.index + 1)
+                off(barAt(bars, ticksOf(beat)[0]).number)
                 // alphaTab kept its seek in the loop (it clamps): now the beat clicked. The
                 // loop held while the press lasted, so a slow press never left it.
                 if (given) player.seekTo(ticksOf(beat)[0])
@@ -524,7 +524,7 @@ export function loopRange(
             : null
     }
     bar.seeking = (tick, name) => {
-        if (looping() && !within(tick)) off(barAt(bars, tick).index + 1, name)
+        if (looping() && !within(tick)) off(barAt(bars, tick).number, name)
     }
     // A tap on a handle while it loops (a press before a drag, common on a phone): the nearest
     // point inside the loop, its start, or from past its end the start of its last beat (alphaTab

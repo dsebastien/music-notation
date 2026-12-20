@@ -138,19 +138,23 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // limit is that size plus the margin the minified stylesheet left (855 and 1,410), no more. Loop a
 // part (#99, #98, slice 4: the parts' loop icons, the jump rule) adds 348 and 400 (to 87,838 and
 // 112,510), the fixes of its review (the toolbar's keys, the part named, a press across a
-// count-in's end) 243 and 358 (to 88,081 and 112,868), inside these limits. Then two pull requests
-// joined, all built on one machine over main at 9d54a14 (0.30.0: 88,124 and 112,919). The ends of
-// the loop range in the score (#98, slice 5: the grips, their drag, long press and edge scroll,
-// their styles, and the fixes of its review) add 1,521 and 1,959 alone (to 89,645 and 114,878).
-// The speed trainer and the count-in before each pass (#98, slice 6: its module, its rows, its
-// texts, the count-in row, and the fixes of its review) add 1,447 and 2,038 alone (to 89,571 and
-// 114,957). Joined they add 2,987 and 3,967 (to 91,111 and 116,886): each limit went up by that,
-// no more, so the margin stays the one main had (221 and 601). The fix the join needed (a range
-// grown during a count-in drawn on the score with its grips) adds 26 and 40 (to 91,137 and
-// 116,926), inside these limits.
+// count-in's end) 243 and 358 (to 88,081 and 112,868), inside these limits. Then three pull
+// requests joined, all built on one machine over main at 9d54a14 (0.30.0: 88,124 and 112,919).
+// The ends of the loop range in the score (#98, slice 5: the grips, their drag, long press and edge
+// scroll, their styles, and the fixes of its review) add 1,521 and 1,959 alone (to 89,645 and
+// 114,878). The speed trainer and the count-in before each pass (#98, slice 6: its module, its
+// rows, its texts, the count-in row, and the fixes of its review) add 1,447 and 2,038 alone (to
+// 89,571 and 114,957). Joined they add 2,987 and 3,967 (to 91,111 and 116,886); the fix that join
+// needed (a range grown during a count-in drawn with its grips) 26 and 40, the fixes of its review
+// (a drag released on the same range sends nothing, a pass started by the library ends no pause of
+// Follow) 55 and 62 (to 91,192 and 116,988). The `loop:` line (#98, slice 7: its module, Keep and
+// its style, the texts, a short riff's marked range, bar numbers as printed, and the fixes of its
+// review) adds 1,420 and 1,801 alone (to 89,544 and 114,720), and 1,398 and 1,740 on the join of
+// slices 5 and 6 (to 92,590 and 118,728). Each limit is that size plus the margin main had (221
+// and 601), no more.
 const GZIP_LIMITS: Record<string, number> = {
-    'dist/music-notation.tab.min.js': 87_490 + 855 + 2_987,
-    'dist/tab/index.js': 112_110 + 1_410 + 3_967
+    'dist/music-notation.tab.min.js': 92_590 + 221,
+    'dist/tab/index.js': 118_728 + 601
 }
 for (const [file, limit] of Object.entries(GZIP_LIMITS)) {
     const size = gzipSync(await readFile(file), { level: 9 }).length

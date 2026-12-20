@@ -36,7 +36,7 @@ describe('the bars of the position bar (#99)', () => {
         const played = playedBars(lookup)
         expect(played.map((bar) => bar.index)).toEqual([0, 1, 0, 1, 2])
         expect(played.map((bar) => bar.start)).toEqual([0, 3840, 7680, 11520, 15360])
-        expect(played.at(-1)).toEqual({ index: 2, start: 15360, end: 18240, beat: 960 })
+        expect(played.at(-1)).toEqual({ index: 2, number: 3, start: 15360, end: 18240, beat: 960 })
     })
 
     it('shows for 8 played bars and more, for a piece with parts, and always on one line', () => {

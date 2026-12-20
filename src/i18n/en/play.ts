@@ -126,6 +126,16 @@ export const enPlay = {
     'tab.range.off': 'Loop off: bar {n} is outside {bars}',
     // The jump rule (slice 4): a part's name, as the list shows it ("Chorus (2)").
     'tab.range.offPart': 'Loop off: {name} is outside {bars}',
+    // tab/loop-line.ts: the `loop:` line (slice 7); its values are never translated
+    'tab.source.loop': 'loop: write bars such as 5-8, or a part name, got "{value}"',
+    // Bars as printed: a pickup bar is bar 0.
+    'tab.source.loopBars': 'loop: this song has bars {from} to {to}, got "{value}"',
+    // The names a line can give, "–" when there are none.
+    'tab.source.loopPart':
+        'loop: no part is named "{value}" (parts: {names}); write bars such as 5-8, or a part name',
+    'tab.range.keep': 'Keep',
+    'tab.range.keepName': 'Keep loop: {value}',
+    'tab.range.kept': 'Loop kept',
 
     // tab/trainer.ts and the count-in row: the speed trainer of a loop (#98)
     'tab.trainer': 'Speed trainer',

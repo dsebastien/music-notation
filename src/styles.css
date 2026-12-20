@@ -836,6 +836,23 @@
     border-radius: 4px;
 }
 
+/* Keep (#98 slice 7, `onKeepLoop`), between the bars and the clear button: a link-like button, as
+   the view's Keep this view. */
+.mn-tab-position button.mn-tab-keep-loop {
+    all: unset;
+    display: inline-block;
+    vertical-align: top;
+    padding: 0 4px;
+    line-height: 24px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    border-radius: 4px;
+}
+
+.mn-tab-position button.mn-tab-keep-loop[hidden] {
+    display: none;
+}
+
 /* A part's loop icon (slice 4), after its name; pressed while its part loops. In a name's item too
    narrow for both, the icon gives way: the name keeps its click. Never under the focus: a button
    hidden there loses it, and the toolbar's tab stop moves to its name only when the focus leaves. */
@@ -1093,6 +1110,12 @@
     .mn-tab-position button.mn-tab-clear {
         width: 44px;
         line-height: 44px;
+    }
+
+    .mn-tab-position button.mn-tab-keep-loop {
+        min-width: 44px;
+        line-height: 44px;
+        text-align: center;
     }
 
     /* In a narrow block the chip takes a line of its own above the lane, with or without parts, so
