@@ -7,7 +7,7 @@
  * the `loop:` line and Keep (slice 7) meet them: the trainer hears the line's range, the chip
  * holds the pass and Keep, and Keep and the trainer share the position bar's live region.
  */
-import { describe, expect, it, spyOn } from 'bun:test'
+import { describe, expect, it } from 'bun:test'
 import * as alphaTab from '@coderline/alphatab'
 import { renderTab, type AlphaTabModule } from './index.js'
 
@@ -516,12 +516,11 @@ describe('the ends of the range in the score with the speed trainer and the loop
         result.destroy()
     })
 
-    it('Keep and the trainer share the live region: "Loop kept" and a step said right after it are both read, and so the other way round', async () => {
-        const { api, result, play, q } = await trained('loop: 5-8\n', () => {})
+    it('Keep and the trainer share the live region: "Loop kept" and a step said right after it are two nodes, both read, and so the other way round', async () => {
+        const { h, api, result, play, q } = await trained('loop: 5-8\n', () => {})
         await play()
-        let now = 1000
-        const time = spyOn(Date, 'now').mockImplementation(() => now)
         const live = q('.mn-tab-position [role="status"]')!
+        const texts = () => [...live.children].map((node) => node.textContent)
         const end = q('.mn-tab-position .mn-tab-handle:last-of-type')!
         const key = () =>
             end.dispatchEvent(
@@ -531,15 +530,14 @@ describe('the ends of the range in the score with the speed trainer and the loop
         q<HTMLButtonElement>('.mn-tab-keep-loop')!.click()
         api.playerFinished.fire()
         expect(api.speed).toBe(0.55)
-        expect(live.textContent).toBe('Loop kept. Speed 55 %')
-        // Later, apart: each alone.
-        now += 1100
+        expect(texts()).toEqual(['Loop kept', 'Speed 55 %'])
         api.playerFinished.fire()
-        expect(live.textContent).toBe('Speed 60 %')
+        expect(texts()).toEqual(['Speed 55 %', 'Speed 60 %'])
         key()
         q<HTMLButtonElement>('.mn-tab-keep-loop')!.click()
-        expect(live.textContent).toBe('Speed 60 %. Loop kept')
-        time.mockRestore()
+        expect(texts()).toEqual(['Speed 60 %', 'Loop kept'])
+        expect(live.getAttribute('aria-atomic')).toBe('false')
+        expect(h.querySelectorAll('[role="status"]')).toHaveLength(1)
         result.destroy()
     })
 

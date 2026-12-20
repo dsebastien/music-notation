@@ -226,26 +226,48 @@ describe('the position bar (#99)', () => {
         const live = bar.el.querySelector('[role="status"]')
         expect(live).not.toBeNull()
         expect(live!.getAttribute('aria-live')).toBe('polite')
+        expect(live!.getAttribute('aria-atomic')).toBe('false')
         expect(live!.textContent).toBe('')
         bar.say('Loop off')
         expect(bar.el.querySelectorAll('[role="status"]')).toHaveLength(1)
+        expect(live!.getAttribute('role')).toBe('status')
         expect(live!.textContent).toBe('Loop off')
         bar.destroy()
     })
 
-    it('a message right after another joins it, so that both are read; one said later is alone', () => {
+    it('one node per message: a message right after another is its own node, and no text joins another', () => {
         const { bar } = made()
         const live = bar.el.querySelector('[role="status"]')!
-        let now = 1000
-        const time = spyOn(Date, 'now').mockImplementation(() => now)
+        const texts = () => [...live.children].map((node) => node.textContent)
         bar.say('Loop kept')
-        now += 300
-        bar.say('Speed 75 %')
-        expect(live.textContent).toBe('Loop kept. Speed 75 %')
-        now += 1000
+        bar.say('Speed 60 %')
+        expect(texts()).toEqual(['Loop kept', 'Speed 60 %'])
+        expect(live.childNodes).toHaveLength(2)
+        bar.destroy()
+    })
+
+    it('keeps only the last two nodes, never grows a text, and the same words said again are a new node', () => {
+        const { bar } = made()
+        const live = bar.el.querySelector('[role="status"]')!
+        const nodes: Element[] = []
+        for (let i = 0; i < 5; i++) {
+            bar.say('Loop kept')
+            const node = live.lastElementChild!
+            expect(nodes).not.toContain(node)
+            nodes.push(node)
+            expect(live.children.length).toBeLessThanOrEqual(2)
+            expect([...live.children].map((child) => child.textContent)).toEqual(
+                i ? ['Loop kept', 'Loop kept'] : ['Loop kept']
+            )
+        }
+        // A node's text never changes once added.
+        expect(nodes.map((node) => node.textContent)).toEqual(Array<string>(5).fill('Loop kept'))
         bar.say('Speed 80 %')
-        expect(live.textContent).toBe('Speed 80 %')
-        time.mockRestore()
+        expect([...live.children].map((child) => child.textContent)).toEqual([
+            'Loop kept',
+            'Speed 80 %'
+        ])
+        expect(bar.el.querySelectorAll('[role="status"]')).toHaveLength(1)
         bar.destroy()
     })
 
