@@ -145,7 +145,9 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // The speed trainer and the count-in before each pass (#98, slice 6: its module, its rows, its
 // texts, the count-in row, and the fixes of its review) add 1,447 and 2,038 alone (to 89,571 and
 // 114,957). Joined they add 2,987 and 3,967 (to 91,111 and 116,886): each limit went up by that,
-// no more, so the margin stays the one main had (221 and 601).
+// no more, so the margin stays the one main had (221 and 601). The fix the join needed (a range
+// grown during a count-in drawn on the score with its grips) adds 26 and 40 (to 91,137 and
+// 116,926), inside these limits.
 const GZIP_LIMITS: Record<string, number> = {
     'dist/music-notation.tab.min.js': 87_490 + 855 + 2_987,
     'dist/tab/index.js': 112_110 + 1_410 + 3_967
