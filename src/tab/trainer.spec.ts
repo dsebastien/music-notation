@@ -252,7 +252,8 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
             await tick()
             await tick()
         }
-        const said = () => q('.mn-tab-position [role="status"]')?.textContent ?? ''
+        const said = () =>
+            q('.mn-tab-position [role="status"]')?.lastElementChild?.textContent ?? ''
         const beat = (bar: number, i = 0) =>
             api.score!.tracks[0]!.staves[0]!.bars[bar - 1]!.voices[0]!.beats[i]!
         return {

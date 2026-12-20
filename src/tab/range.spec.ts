@@ -304,7 +304,8 @@ describe('the loop range of a tab (#98)', () => {
             await tick()
             await tick()
         }
-        const said = () => q('.mn-tab-position [role="status"]')?.textContent ?? ''
+        const said = () =>
+            q('.mn-tab-position [role="status"]')?.lastElementChild?.textContent ?? ''
         return { h, api, result, q, loop, chip, handles, key, beat, click, play, said }
     }
 

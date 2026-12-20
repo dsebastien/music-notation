@@ -250,9 +250,9 @@ export function positionBar(
     const live = html(doc, 'div', 'mn-tab-hidden')
     live.setAttribute('role', 'status')
     live.setAttribute('aria-live', 'polite')
+    // Not atomic (a `status` region is by default): a screen reader reads each new node alone.
+    live.setAttribute('aria-atomic', 'false')
     el.append(elapsed, lane, total, live)
-    /** When the live region last spoke. */
-    let said = 0
 
     const at = (tick: number) =>
         song.endTime > 0 ? Math.min(1, Math.max(0, timeOfTick(song, tick) / song.endTime)) : 0
@@ -413,12 +413,11 @@ export function positionBar(
         stops: [],
         barChanged: () => {},
         say(text) {
-            // A message right after another (a step of the speed trainer just after "Loop
-            // kept") joins it: replaced, the first could go unread.
-            const now = Date.now()
-            live.textContent =
-                now - said < 1000 && live.textContent ? `${live.textContent}. ${text}` : text
-            said = now
+            // One node per message (decided on 2026-12-20): a message right after another (a
+            // step of the speed trainer just after "Loop kept") does not take its place, no text
+            // grows, and the same words said again are a new node, read again. The last two stay.
+            live.append(html(doc, 'div', '', text))
+            if (live.children.length > 2) live.firstElementChild!.remove()
         },
         seeking: () => {},
         grab: () => null,
