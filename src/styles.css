@@ -838,6 +838,8 @@
    the view's Keep this view. */
 .mn-tab-position button.mn-tab-keep-loop {
     all: unset;
+    display: inline-block;
+    vertical-align: top;
     padding: 0 4px;
     line-height: 24px;
     text-decoration: underline;
@@ -1091,7 +1093,6 @@
     }
 
     .mn-tab-position button.mn-tab-keep-loop {
-        display: inline-block;
         min-width: 44px;
         line-height: 44px;
         text-align: center;

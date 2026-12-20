@@ -721,6 +721,10 @@ describe('Keep on the loop chip (#98, slice 7)', () => {
         // `all: unset` would show a button with `hidden`.
         expect(valueOf(`${KEEP}[hidden]`, 'display')).toBe('none')
         expect(valueOf(KEEP, 'line-height')).toBe('24px')
+        // On the line's top, as tall as the clear button: the chip's line stays 24 px (on the
+        // baseline its 11 px text sat 1 px off the clear button's 14 px, and the row grew 1 px).
+        expect(valueOf(KEEP, 'display')).toBe('inline-block')
+        expect(valueOf(KEEP, 'vertical-align')).toBe('top')
         expect(valueOf(KEEP, 'line-height', 'pointer: coarse')).toBe('44px')
         expect(valueOf(KEEP, 'min-width', 'pointer: coarse')).toBe('44px')
     })
