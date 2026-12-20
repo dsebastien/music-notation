@@ -304,8 +304,15 @@ describe('the loop range of a tab (#98)', () => {
             await tick()
             await tick()
         }
-        const said = () =>
-            q('.mn-tab-position [role="status"]')?.lastElementChild?.textContent ?? ''
+        // The messages said since the last look, one text a node: a message said twice is
+        // there twice, and fails a spec that waits for it once.
+        const heard = new WeakSet<Element>()
+        const said = () => {
+            const region = q('.mn-tab-position [role="status"]')
+            const added = [...(region?.children ?? [])].filter((n) => !heard.has(n))
+            for (const n of added) heard.add(n)
+            return added.map((n) => n.textContent ?? '')
+        }
         return { h, api, result, q, loop, chip, handles, key, beat, click, play, said }
     }
 
@@ -570,7 +577,7 @@ describe('the loop range of a tab (#98)', () => {
         await play()
         click(6, 2)
         expect(loop.getAttribute('aria-pressed')).toBe('true')
-        expect(said()).toBe('')
+        expect(said()).toEqual([])
         api.calls.length = 0
         // Outside: the loop holds while the press lasts (a slow press, a drag), so the music
         // stays in it; at the release the loop goes, then the music goes to the beat clicked
@@ -580,7 +587,7 @@ describe('the loop range of a tab (#98)', () => {
         api.beatMouseUp.fire(null)
         expect(loop.getAttribute('aria-pressed')).toBe('false')
         expect(api.calls).toEqual(['isLooping false', 'range null', `tickPosition ${19 * BAR}`])
-        expect(said()).toBe('Loop off: bar 20 is outside bars 5 to 8')
+        expect(said()).toEqual(['Loop off: bar 20 is outside bars 5 to 8'])
         expect(chip!.getAttribute('aria-label')).toBe('Selection: bars 5 to 8')
         result.destroy()
     })
@@ -590,7 +597,7 @@ describe('the loop range of a tab (#98)', () => {
         loop.click()
         click(3)
         expect(loop.getAttribute('aria-pressed')).toBe('false')
-        expect(said()).toBe('Loop off: bar 3 is outside bar 1')
+        expect(said()).toEqual(['Loop off: bar 3 is outside bar 1'])
         expect(api.calls).toEqual([])
         result.destroy()
     })
@@ -605,7 +612,7 @@ describe('the loop range of a tab (#98)', () => {
         loop.click()
         click(21)
         expect(loop.getAttribute('aria-pressed')).toBe('false')
-        expect(said()).toBe('Loop off: bar 20 is outside bar 5')
+        expect(said()).toEqual(['Loop off: bar 20 is outside bar 5'])
         result.destroy()
     })
 
@@ -625,7 +632,7 @@ describe('the loop range of a tab (#98)', () => {
         expect(loop.getAttribute('aria-pressed')).toBe('true')
         at('pointerup')
         expect(api.calls).toEqual(['isLooping false', 'range null', `tickPosition ${32 * BAR}`])
-        expect(said()).toBe('Loop off: bar 33 is outside bar 1')
+        expect(said()).toEqual(['Loop off: bar 33 is outside bar 1'])
         result.destroy()
     })
 
@@ -815,7 +822,7 @@ describe('the loop range of a tab (#98)', () => {
         loop.click()
         press(handles[0]!, 36, 37)
         expect(loop.getAttribute('aria-pressed')).toBe('false')
-        expect(said()).toBe('')
+        expect(said()).toEqual([])
         expect(q('.mn-tab-elapsed')!.textContent).toBe('0:07')
         expect(q('.mn-tab-chip')!.getAttribute('aria-label')).toBe('Selection: bar 5')
         // A finger wobbles more: 6 px is still a tap. Loop again, then a tap on the end handle
@@ -888,14 +895,14 @@ describe('the loop range of a tab (#98)', () => {
         // wobble: the start of the loop (8 s), the loop stays, nothing said, nothing loads.
         press(handles[0]!, 36, 37)
         expect(loop.getAttribute('aria-pressed')).toBe('true')
-        expect(said()).toBe('')
+        expect(said()).toEqual([])
         expect(q('.mn-tab-elapsed')!.textContent).toBe('0:08')
         expect(chip()).toBe('Loop: bar 5')
         // A finger's tap on the outer part of the end handle (bar 6, 54 px, 5 px of wobble): the
         // start of the loop's last beat (9.5 s, shown rounded): the bar says a point inside it.
         press(handles[1]!, 52, 57, 'touch')
         expect(loop.getAttribute('aria-pressed')).toBe('true')
-        expect(said()).toBe('')
+        expect(said()).toEqual([])
         expect(q('.mn-tab-elapsed')!.textContent).toBe('0:10')
         expect(q('.mn-tab-track')!.getAttribute('aria-valuetext')).toBe('Bar 5 of 64')
         expect(api.calls).toEqual([])
@@ -908,7 +915,7 @@ describe('the loop range of a tab (#98)', () => {
         await tick()
         expect(q('.mn-tab-track')!.getAttribute('aria-valuetext')).toBe('Bar 5 of 64')
         expect(loop.getAttribute('aria-pressed')).toBe('true')
-        expect(said()).toBe('')
+        expect(said()).toEqual([])
         // A tap exactly on the loop's end (50 px, the end of bar 5): never the end tick itself, where
         // alphaTab's Play hangs (it keeps a seek past a range's end), but its last beat.
         api.calls.length = 0
@@ -923,7 +930,7 @@ describe('the loop range of a tab (#98)', () => {
         api.calls.length = 0
         press(q('.mn-tab-lane')!, 65)
         expect(loop.getAttribute('aria-pressed')).toBe('false')
-        expect(said()).toBe('Loop off: bar 7 is outside bar 5')
+        expect(said()).toEqual(['Loop off: bar 7 is outside bar 5'])
         expect(chip()).toBe('Selection: bar 5')
         // With a selection, a tap on a handle is a plain click at that point.
         api.calls.length = 0
@@ -1024,7 +1031,7 @@ describe('the loop range of a tab (#98)', () => {
         // As the first Play: a loop on the Verse, then the Solo's name.
         icons()[1]!.click()
         names()[3]!.click()
-        expect(said()).toBe('Loop off: Solo is outside bars 5 to 8')
+        expect(said()).toEqual(['Loop off: Solo is outside bars 5 to 8'])
         expect(loop.getAttribute('aria-pressed')).toBe('false')
         expect(h.querySelector('.mn-tab-chip')!.getAttribute('aria-label')).toBe(
             'Selection: bars 5 to 8'
@@ -1046,7 +1053,7 @@ describe('the loop range of a tab (#98)', () => {
         h.querySelector('.mn-tab-position [role="status"]')!.textContent = ''
         names()[0]!.click()
         await tick()
-        expect(said()).toBe('Loop off: Intro is outside bars 5 to 8')
+        expect(said()).toEqual(['Loop off: Intro is outside bars 5 to 8'])
         expect(moves()).toEqual(['range null', 'tickPosition 0'])
         expect(api.calls.at(-1)).toBe('playPause')
         // While it plays: a name inside the loop keeps it, and nothing is said.
@@ -1059,12 +1066,12 @@ describe('the loop range of a tab (#98)', () => {
         await tick()
         expect(moves()).toEqual([`tickPosition ${4 * BAR}`])
         expect(loop.getAttribute('aria-pressed')).toBe('true')
-        expect(said()).toBe('')
+        expect(said()).toEqual([])
         // While it plays, a name after the loop: off, said, and there at once.
         api.calls.length = 0
         names()[2]!.click()
         await tick()
-        expect(said()).toBe('Loop off: Chorus is outside bars 5 to 8')
+        expect(said()).toEqual(['Loop off: Chorus is outside bars 5 to 8'])
         expect(moves()).toEqual(['range null', `tickPosition ${8 * BAR}`])
         expect(api.calls).not.toContain('playPause')
         // Control: with a selection (Loop off) nothing is said, the name goes there.
@@ -1073,7 +1080,7 @@ describe('the loop range of a tab (#98)', () => {
         names()[3]!.click()
         await tick()
         expect(moves()).toEqual([`tickPosition ${12 * BAR}`])
-        expect(said()).toBe('')
+        expect(said()).toEqual([])
         result.destroy()
     })
 
@@ -1104,25 +1111,25 @@ describe('the loop range of a tab (#98)', () => {
             // Both passes of the Verse start on printed bar 2: the bar alone can't tell them apart.
             all('.mn-tab-part-loop')[1]!.click()
             all('.mn-tab-part-name')[2]!.click()
-            expect(said()).toBe(first)
+            expect(said()).toEqual([first])
             all('.mn-tab-part-loop')[2]!.click()
             hush()
             all('.mn-tab-part-name')[1]!.click()
-            expect(said()).toBe(second)
+            expect(said()).toEqual([second])
             // From the list too.
             all('.mn-tab-part-loop')[1]!.click()
             hush()
             h.querySelectorAll<HTMLButtonElement>(
                 '.mn-tab-parts-list .mn-tab-part-name'
             )[2]!.click()
-            expect(said()).toBe(first)
+            expect(said()).toEqual([first])
             // A point of the position bar (End, the last bar): the click rule's sentence.
             all('.mn-tab-part-loop')[1]!.click()
             hush()
             h.querySelector<HTMLElement>('.mn-tab-track')!.dispatchEvent(
                 new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true })
             )
-            expect(said()).toBe(point)
+            expect(said()).toEqual([point])
             expect(loop.getAttribute('aria-pressed')).toBe('false')
             result.destroy()
         }
@@ -1145,7 +1152,7 @@ describe('the loop range of a tab (#98)', () => {
         api.calls.length = 0
         // The Solo's name in it: said now; nothing reaches alphaTab until its end.
         names()[3]!.click()
-        expect(said()).toBe('Loop off: Solo is outside bars 5 to 8')
+        expect(said()).toEqual(['Loop off: Solo is outside bars 5 to 8'])
         expect(loop.getAttribute('aria-pressed')).toBe('false')
         expect(moves()).toEqual([])
         state(true)
@@ -1160,7 +1167,7 @@ describe('the loop range of a tab (#98)', () => {
         state(true)
         api.calls.length = 0
         names()[2]!.click()
-        expect(said()).toBe('Loop off: Chorus is outside bars 5 to 8')
+        expect(said()).toEqual(['Loop off: Chorus is outside bars 5 to 8'])
         expect(moves()).toEqual([])
         state(true)
         expect(moves()).toEqual(['range null', `tickPosition ${8 * BAR}`])
@@ -1343,7 +1350,7 @@ describe('the loop range of a tab (#98)', () => {
         loop.click()
         await countIn()
         click(14)
-        expect(said()).toBe('Loop off: bar 14 is outside bar 5')
+        expect(said()).toEqual(['Loop off: bar 14 is outside bar 5'])
         expect(api.calls.filter((c) => !c.startsWith('isLooping'))).toEqual([])
         state(true)
         expect(api.calls.filter((c) => !c.startsWith('isLooping'))).toEqual([
@@ -1829,7 +1836,7 @@ describe('the loop range of a tab (#98)', () => {
             at(0, 'pointerup', 352, 30, { pointerType: 'touch' })
             expect(api.calls).toEqual([`tickPosition ${9 * BAR}`])
             expect(loop.getAttribute('aria-pressed')).toBe('true')
-            expect(said()).toBe('')
+            expect(said()).toEqual([])
             // Past its end: the start of its last beat.
             api.calls.length = 0
             at(1, 'pointerdown', 405, 30)

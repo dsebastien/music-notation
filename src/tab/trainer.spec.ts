@@ -252,8 +252,15 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
             await tick()
             await tick()
         }
-        const said = () =>
-            q('.mn-tab-position [role="status"]')?.lastElementChild?.textContent ?? ''
+        // The messages said since the last look, one text a node: a message said twice is
+        // there twice, and fails a spec that waits for it once.
+        const heard = new WeakSet<Element>()
+        const said = () => {
+            const region = q('.mn-tab-position [role="status"]')
+            const added = [...(region?.children ?? [])].filter((n) => !heard.has(n))
+            for (const n of added) heard.add(n)
+            return added.map((n) => n.textContent ?? '')
+        }
         const beat = (bar: number, i = 0) =>
             api.score!.tracks[0]!.staves[0]!.bars[bar - 1]!.voices[0]!.beats[i]!
         return {
@@ -365,7 +372,7 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
         expect(api.isLooping).toBe(true)
         expect(api.playbackRange).toEqual({ startTick: 0, endTick: 2 * BAR })
         const speeds: number[] = []
-        const texts: string[] = []
+        const texts: string[][] = []
         for (let n = 0; n < 6; n++) {
             api.playerFinished!.fire()
             speeds.push(api.speed)
@@ -375,12 +382,12 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
         expect(tempo()).toBe('70')
         // Said when it steps, not at each pass.
         expect(texts).toEqual([
-            'Speed 55 %',
-            'Speed 60 %',
-            'Speed 65 %',
-            'Speed 70 %',
-            'Speed 70 %',
-            'Speed 70 %'
+            ['Speed 55 %'],
+            ['Speed 60 %'],
+            ['Speed 65 %'],
+            ['Speed 70 %'],
+            [],
+            []
         ])
         expect(api.calls.filter((c) => c.startsWith('speed')).slice(-4)).toEqual([
             'speed 0.55',
@@ -782,7 +789,7 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
         // (15,376 for an end at 15,360), in bar 6 here (200 BPM).
         api.at = 5 * BAR + 16
         api.playerFinished!.fire()
-        expect(said()).toBe('Speed 78 BPM')
+        expect(said()).toEqual(['Speed 78 BPM'])
         expect(tempo()).toBe('78')
         result.destroy()
     })
@@ -806,7 +813,7 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
         await play()
         api.playerFinished!.fire()
         expect(api.speed).toBe(0.655)
-        expect(said()).toBe('Speed 66 %')
+        expect(said()).toEqual(['Speed 66 %'])
         api.playerFinished!.fire()
         expect(api.speed).toBe(0.71)
         percent()
@@ -949,7 +956,7 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
         for (let n = 0; n < 4; n++) api.playerFinished!.fire()
         expect(api.speed).toBe(0.6)
         expect(api.calls.filter((c) => c.startsWith('speed'))).toEqual(['speed 0.6'])
-        expect(said()).toBe('')
+        expect(said()).toEqual([])
         expect(pass()!.hidden).toBe(true)
         result.destroy()
     })
