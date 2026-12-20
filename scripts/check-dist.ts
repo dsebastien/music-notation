@@ -164,10 +164,14 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // its own. The fixes of its review (bars typed wrong keep their message above a text tab, "Loop
 // kept" only with a range, on a shown block and once its live region is 500 ms old, an app that
 // draws the block again takes the message, a CRLF settings line, a key with no branch) add 112 and
-// 119 (to 92,935 and 119,161), inside these limits.
+// 119 (to 92,935 and 119,161), inside these limits. The small fixes before 0.31.0 ("Loop kept" not
+// on a block with `visibility: hidden`, once for two calls, never held by a clock set back; any
+// value but bars a label above a text tab; a tap on the end grip of a loop in the second time
+// through a repeat; the Settings panel's room inside the host's scroll area; the focus kept in the
+// trainer's rows) add 208 and 263 (to 93,143 and 119,424): each limit grows by that, no more.
 const GZIP_LIMITS: Record<string, number> = {
-    'dist/music-notation.tab.min.js': 92_823 + 221,
-    'dist/tab/index.js': 118_728 + 601
+    'dist/music-notation.tab.min.js': 92_823 + 221 + 208,
+    'dist/tab/index.js': 118_728 + 601 + 263
 }
 for (const [file, limit] of Object.entries(GZIP_LIMITS)) {
     const size = gzipSync(await readFile(file), { level: 9 }).length
