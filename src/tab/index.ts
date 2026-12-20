@@ -38,6 +38,7 @@ import { beatTicks, firstPlay, inRange, type FirstPlay } from './before-play.js'
 import { clock, tabPosition, type PositionBar } from './position-bar.js'
 import { tabParts, type TabParts } from './sections.js'
 import { loopRange, type LoopRange } from './range.js'
+import { speedTrainer, type Trainer } from './trainer.js'
 import { mixerProblems, trackMixer, type MixerState, type TrackMixer } from './mixer.js'
 import { tabNeck, type NeckState, type TabNeck } from './neck.js'
 import type { Hand } from '../render/layout.js'
@@ -664,6 +665,9 @@ export interface TabResult {
 
 const time = clock
 
+/** The count-in of a tab's bar (#98, decision 11): none, at Play, or before every pass of a loop. */
+type CountIn = 'off' | 'start' | 'pass'
+
 /**
  * The player bar under a score (#82: like every bar, #58): play / pause, stop, loop, metronome,
  * count-in and speed, from the shared bar parts; always shown, below the score. No volume on the
@@ -683,8 +687,13 @@ function playerBar(
     bar: HTMLElement
     failed: (message: string) => void
     speed: () => number
-    /** The count-in, a switch of the settings panel (#185). */
-    countIn: { on: () => boolean; set: (on: boolean) => void }
+    /**
+     * The count-in, a choice of the settings panel (#185, #98): off, at the start (Play), or
+     * before every pass of a loop (`pass`, only when alphaTab says when a pass ends).
+     */
+    count: { value: () => CountIn; set: (value: CountIn) => void; passes: boolean }
+    /** The speed trainer (#98), with `playerFinished` only. */
+    trainer: Trainer | null
     /**
      * The time on the bar, and where the position goes: `to` sends it to the position bar (#99),
      * which takes the time off the bar (decision 1).
@@ -705,7 +714,10 @@ function playerBar(
     // Kept: the Play button's title changes with the player's state, after the draw.
     const tr = translator()
     const bar = playBar(doc, 'mn-tab-bar', tr('playback.bar'))
-    const state = { loop: false, metronome: false, countIn: false, speed: 1 }
+    const state = { loop: false, metronome: false, count: 'off' as CountIn, speed: 1 }
+    const counts = () => (state.count === 'off' ? 0 : 1)
+    /** alphaTab's own loop has no count-in: before every pass, the library plays each pass. */
+    const loops = () => state.loop && state.count !== 'pass'
     const level = () => volumeOf(volume)
     /** Says on the Play button why playback can't happen; the score stays. */
     let cant: (message: string) => void = () => {}
@@ -764,9 +776,9 @@ function playerBar(
             )
         }).then((ok) => {
             if (ok) {
-                api.isLooping = state.loop
+                api.isLooping = loops()
                 api.metronomeVolume = state.metronome ? 1 : 0
-                api.countInVolume = state.countIn ? 1 : 0
+                api.countInVolume = counts()
                 api.playbackSpeed = state.speed
                 api.masterVolume = level()
             }
@@ -793,6 +805,8 @@ function playerBar(
     let countOnce = false
     /** alphaTab plays (its state; a count-in too). */
     let playing = false
+    /** A pass ended with a count-in before every pass: the next one, once alphaTab stopped. */
+    let again = false
     /** Seeks: never past the end of a loop (`inRange`: alphaTab's Play would hang there). */
     const seek = (tick: number) => {
         try {
@@ -902,6 +916,7 @@ function playerBar(
         if (s.play) play.click()
     }
     const cancel = () => {
+        again = false
         pending = false
         countOnce = false
         loading.wait(false)
@@ -912,6 +927,8 @@ function playerBar(
             settling.play = !settling.play
             return
         }
+        // A pause as a pass ends: alphaTab stops by itself.
+        if (again) return void (again = false)
         pending = !pending
         loading.wait(pending)
         if (!pending) return
@@ -930,7 +947,7 @@ function playerBar(
                 if (!pending) return
                 const once = countOnce
                 cancel()
-                if (!playing && (once || state.countIn)) {
+                if (!playing && (once || counts())) {
                     counting = {
                         from: Number(api.tickPosition) || 0,
                         then: 'play',
@@ -948,7 +965,7 @@ function playerBar(
                     counting = null
                     hold(false)
                 }
-                if (once) api.countInVolume = state.countIn ? 1 : 0
+                if (once) api.countInVolume = counts()
             },
             // A start that throws: said on Play, as when alphaTab can't play.
             (e: unknown) => cant(e instanceof Error ? e.message : String(e))
@@ -963,17 +980,18 @@ function playerBar(
     const stop = iconButton(doc, 'mn-tab-stop', tr('playback.stop'), 'stop')
     stop.addEventListener('click', () => {
         cancel()
+        trainer?.stop()
         if (counting) return press('stop')
         if (settling) settling.play = false
         else live(() => api.stop())
     })
     const toggles = () =>
         live(() => {
-            api.isLooping = state.loop
+            api.isLooping = loops()
             // The count-in plays on the metronome's channel, whose volume alphaTab sets at once:
             // 0 would silence the rest of it. Given at its end (`counted`).
             if (!counting) api.metronomeVolume = state.metronome ? 1 : 0
-            api.countInVolume = state.countIn ? 1 : 0
+            api.countInVolume = counts()
         })
     const loop = pressedButton(doc, 'mn-tab-loop', tr('playback.loop'), 'loop', false, (on) => {
         state.loop = on
@@ -990,13 +1008,15 @@ function playerBar(
             toggles()
         }
     )
+    const events = api as Partial<AT.AlphaTabApi>
     // In the settings panel (#185), not on the bar.
-    const countIn = {
-        on: () => state.countIn,
-        set: (on: boolean) => {
-            state.countIn = on
+    const count = {
+        value: () => state.count,
+        set: (value: CountIn) => {
+            state.count = value
             toggles()
-        }
+        },
+        passes: Boolean(events.playerFinished)
     }
     // The tempo where the music is (#114): the score's, then each tempo change as it plays.
     let tempoNow: number | null = api.score?.tempo ?? null
@@ -1004,13 +1024,39 @@ function playerBar(
         ...(tempoOptions.tempoUnit ? { unit: tempoOptions.tempoUnit } : {}),
         tempo: () => tempoNow,
         set: (n) => {
-            state.speed = n
-            // A speed change seeks: during a count-in it would lose where the music starts.
-            if (counting) speedLate = true
-            else live(() => (api.playbackSpeed = state.speed))
-            showStart()
+            toSpeed(n)
+            trainer?.hand(n)
         },
         ...(tempoOptions.onTempoUnit ? { unitChanged: tempoOptions.onTempoUnit } : {})
+    })
+    function toSpeed(n: number) {
+        state.speed = n
+        // A speed change seeks: during a count-in it would lose where the music starts.
+        if (counting) speedLate = true
+        else live(() => (api.playbackSpeed = state.speed))
+        showStart()
+    }
+    // The speed trainer (#98): it steps the speed as a pass of the loop ends.
+    const trainer = count.passes
+        ? speedTrainer(doc, tr, {
+              speed: () => state.speed,
+              set: (n) => {
+                  speed.to(n)
+                  toSpeed(n)
+              },
+              unit: speed.unit,
+              tempo: () => tempoNow,
+              loop: () => state.loop || loop.click()
+          })
+        : null
+    events.playerFinished?.on(() => {
+        if (!state.loop) return
+        // The next pass plays from the range's start: its tempo, for the step said in BPM and
+        // the tempo control (a tempo change inside the range).
+        tempoTo(api.playbackRange?.startTick ?? 0)
+        // At once: the next pass sounds about 85 ms later (prototype 2).
+        trainer?.passed()
+        again = state.count === 'pass'
     })
     const position = html(doc, 'span', 'mn-tab-time', '')
     bar.append(play, stop, loop, metronome, speed.field, position)
@@ -1031,6 +1077,18 @@ function playerBar(
         playing = Number(e.state) === Number(alphaTab.synth.PlayerState.Playing)
         if (counting && playing && ++counting.seen > 1) counted()
         else if (settling && !playing) settled()
+        else if (again && !playing) {
+            // Stopped at the start of the range: the next pass, with its count-in (prototype 3).
+            again = false
+            counting = { from: Number(api.tickPosition) || 0, then: 'play', to: null, seen: 0 }
+            hold(true)
+            try {
+                api.play()
+            } catch {
+                counting = null
+                hold(false)
+            }
+        }
         look(counting ? counting.then === 'play' : !settling && playing)
     })
     /** The tempo at a tick (#114). */
@@ -1100,7 +1158,6 @@ function playerBar(
     // A click on a beat during a count-in (#228): alphaTab doesn't seek (`hold`), the music goes
     // there at its end, as for a point of the position bar; pressed in one and released after
     // it, there at once. A drag makes a range (`loopRange` sends the music to its start).
-    const events = api as Partial<AT.AlphaTabApi>
     let dragged = false
     let skipped = false
     events.beatMouseDown?.on((beat) => {
@@ -1138,7 +1195,8 @@ function playerBar(
             after: (fn) => ends.push(fn),
             skipped: () => skipped
         },
-        countIn,
+        count,
+        trainer,
         time: {
             to: (next) => {
                 show = next
@@ -1493,6 +1551,19 @@ export function renderTab(
                                 ranged = loopRange(current, tr, first, made, surface, played)
                                 // A part's loop icon (slice 4).
                                 partsOf?.loops(ranged)
+                                // The trainer's pass on the chip, before its clear button, and
+                                // its steps said in the live region (#98, slice 6).
+                                const trainer = played.trainer
+                                if (trainer) {
+                                    made.el.querySelector('.mn-tab-clear')?.before(trainer.pass)
+                                    trainer.say = (text) => made.say(text)
+                                    // A new range restarts the run (owner, 2026-12-19).
+                                    const loop = ranged
+                                    loop.listen(() => {
+                                        const r = loop.range()
+                                        trainer.range(r && `${r.start}-${r.end}`, loop.looping())
+                                    })
+                                }
                             } catch {
                                 // Another alphaTab: Loop loops the whole song, as before.
                             }
@@ -1619,15 +1690,25 @@ export function renderTab(
                                 }
                             })
                             .el.querySelector<HTMLElement>('.mn-tab-follow')
-                        settings.toggle({
+                        // One row for the count-in (decision 11): before every pass is the loop's.
+                        const { count } = played
+                        settings.choice<CountIn>({
                             cls: 'mn-tab-count',
                             label: tr('playback.countIn'),
-                            on: played.countIn.on,
-                            press: () => played.countIn.set(!played.countIn.on()),
-                            changed: played.countIn.on,
-                            reset: () => played.countIn.set(false)
+                            values: count.passes ? ['off', 'start', 'pass'] : ['off', 'start'],
+                            names: {
+                                off: tr('tab.count.off'),
+                                start: tr('tab.count.start'),
+                                pass: tr('tab.count.pass')
+                            },
+                            value: count.value,
+                            choose: count.set,
+                            changed: () => count.value() !== 'off',
+                            reset: () => count.set('off')
                         })
                         neck.addRows(settings)
+                        // The speed trainer (#98), in a group of its own after the other rows.
+                        played.trainer?.rows(settings.group(tr('playback.loop')))
                         current.playerStateChanged.on((e) => {
                             if (Number(e.state) === Number(at.synth?.PlayerState.Playing))
                                 follow.playing()

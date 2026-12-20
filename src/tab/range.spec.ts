@@ -1133,7 +1133,7 @@ describe('the loop range of a tab (#98)', () => {
         expect(moves()).toEqual(['range null', `tickPosition ${12 * BAR}`])
         // The Count-in switch on, Play inside the loop, then the Chorus's name in its count-in.
         state(false)
-        h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        h.querySelector<HTMLButtonElement>('.mn-tab-count [data-value="start"]')!.click()
         icons()[1]!.click()
         api.at = 4 * BAR
         h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
@@ -1181,7 +1181,7 @@ describe('the loop range of a tab (#98)', () => {
             end.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
         for (let i = 0; i < 4; i++) key('ArrowRight')
         // The Count-in switch on, Play in the loop; the Solo's name, inside it, waits for the end.
-        h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        h.querySelector<HTMLButtonElement>('.mn-tab-count [data-value="start"]')!.click()
         api.at = 8 * BAR
         h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
         await tick()
@@ -1213,7 +1213,7 @@ describe('the loop range of a tab (#98)', () => {
         const state = (playing: boolean) => api.playerStateChanged.fire({ state: playing ? 1 : 0 })
         state(true)
         state(false)
-        h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        h.querySelector<HTMLButtonElement>('.mn-tab-count [data-value="start"]')!.click()
         const playButton = h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!
         /** Play from inside the loop; its count-in starts. */
         const countIn = async () => {
@@ -1351,7 +1351,7 @@ describe('the loop range of a tab (#98)', () => {
             state(true)
             api.calls.length = 0
         }
-        page.h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        page.h.querySelector<HTMLButtonElement>('.mn-tab-count [data-value="start"]')!.click()
         api.at = 0
         await countIn()
         expect(settings()).toEqual([false, false])
@@ -1441,7 +1441,7 @@ describe('the loop range of a tab (#98)', () => {
         await page.play()
         state(true)
         state(false)
-        page.h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        page.h.querySelector<HTMLButtonElement>('.mn-tab-count [data-value="start"]')!.click()
         const countIn = async () => {
             playButton.click()
             await tick()
@@ -1543,7 +1543,7 @@ describe('the loop range of a tab (#98)', () => {
         await page.play()
         state(true)
         state(false)
-        page.h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        page.h.querySelector<HTMLButtonElement>('.mn-tab-count [data-value="start"]')!.click()
         const real = api.playPause.bind(api)
         api.playPause = () => {
             throw new Error('another alphaTab')
@@ -1554,7 +1554,7 @@ describe('the loop range of a tab (#98)', () => {
         expect(player['enableSeekToClick']).toBe(true)
         expect(player['enablePlaybackRangeSelection']).toBe(true)
         // A name's count-in that throws: its count-in volume back to the switch's value.
-        page.h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        page.h.querySelector<HTMLButtonElement>('.mn-tab-count [data-value="off"]')!.click()
         page.h
             .querySelectorAll<HTMLButtonElement>('.mn-tab-part-names .mn-tab-part-name')[1]!
             .click()
@@ -1845,7 +1845,7 @@ describe('the loop range of a tab (#98)', () => {
                 api.playerStateChanged.fire({ state: playing ? 1 : 0 })
             state(true)
             state(false)
-            h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+            h.querySelector<HTMLButtonElement>('.mn-tab-count [data-value="start"]')!.click()
             api.at = 9 * BAR + 100
             h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
             await tick()

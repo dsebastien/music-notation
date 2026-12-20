@@ -2198,6 +2198,18 @@
     padding: 0 6px;
 }
 
+/* The speed trainer's rows (#98) show only while it is on. */
+.mn-settings-row[hidden] {
+    display: none;
+}
+
+/* A trainer row's value between its − and +: as wide for 5 % as for 120 BPM. */
+.mn-trainer-value {
+    min-width: 4.5em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
 /* A switch fills its row: the whole row is the target, its state the track at the end. */
 .mn-settings-row:has(> .mn-settings-switch) {
     padding: 0;
@@ -2659,6 +2671,11 @@
 
         .mn-play .mn-tempo button {
             min-width: 28px;
+        }
+
+        /* Not the speed trainer's − and + in the settings panel (#98): they have the room. */
+        .mn-play .mn-settings-panel .mn-tempo button {
+            min-width: 44px;
         }
     }
 }

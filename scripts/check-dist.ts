@@ -138,13 +138,17 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // limit is that size plus the margin the minified stylesheet left (855 and 1,410), no more. Loop a
 // part (#99, #98, slice 4: the parts' loop icons, the jump rule) adds 348 and 400 (to 87,838 and
 // 112,510), the fixes of its review (the toolbar's keys, the part named, a press across a
-// count-in's end) 243 and 358 (to 88,081 and 112,868), inside these limits. The ends of the loop
-// range in the score (#98, slice 5: the grips, their drag, long press and edge scroll, their
-// styles, and the fixes of its review) add 1,506 and 1,949 over main at 496d5d6 (88,108 to 89,614
-// and 112,564 to 114,513, both built on one machine): each limit goes up by that, no more.
+// count-in's end) 243 and 358 (to 88,081 and 112,868), inside these limits. Then two pull requests
+// joined, all built on one machine over main at 9d54a14 (0.30.0: 88,124 and 112,919). The ends of
+// the loop range in the score (#98, slice 5: the grips, their drag, long press and edge scroll,
+// their styles, and the fixes of its review) add 1,521 and 1,959 alone (to 89,645 and 114,878).
+// The speed trainer and the count-in before each pass (#98, slice 6: its module, its rows, its
+// texts, the count-in row, and the fixes of its review) add 1,447 and 2,038 alone (to 89,571 and
+// 114,957). Joined they add 2,987 and 3,967 (to 91,111 and 116,886): each limit went up by that,
+// no more, so the margin stays the one main had (221 and 601).
 const GZIP_LIMITS: Record<string, number> = {
-    'dist/music-notation.tab.min.js': 87_490 + 855 + 1_506,
-    'dist/tab/index.js': 112_110 + 1_410 + 1_949
+    'dist/music-notation.tab.min.js': 87_490 + 855 + 2_987,
+    'dist/tab/index.js': 112_110 + 1_410 + 3_967
 }
 for (const [file, limit] of Object.entries(GZIP_LIMITS)) {
     const size = gzipSync(await readFile(file), { level: 9 }).length
