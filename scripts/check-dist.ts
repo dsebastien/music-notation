@@ -152,7 +152,9 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // review) adds 1,420 and 1,801 alone (to 89,544 and 114,720), and 1,398 and 1,740 on the join of
 // slices 5 and 6 (to 92,590 and 118,728). Each limit is that size plus the margin main had (221
 // and 601), no more. The fix that join needed (a message right after another joins it in the
-// position bar's live region) adds 31 and 40 (to 92,621 and 118,768), inside these limits.
+// position bar's live region) adds 31 and 40 (to 92,621 and 118,768), and the fixes of its review
+// (one node per message in that region, the first bar as printed in the parts' gap message, the
+// clear button's ring inside it) 16 and 9 (to 92,637 and 118,777), inside these limits.
 const GZIP_LIMITS: Record<string, number> = {
     'dist/music-notation.tab.min.js': 92_590 + 221,
     'dist/tab/index.js': 118_728 + 601
