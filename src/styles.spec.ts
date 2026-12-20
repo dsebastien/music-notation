@@ -657,8 +657,9 @@ describe('the loop range (#98)', () => {
             expect(valueOf(selector, 'outline-offset')).toBe('1px')
         }
         // The clear button takes the row's ring, inside it: around it, the ring covered the
-        // trainer's pass or the bars just before it ("· 1"), and the chip keeps its width.
-        expect(valueOf(`${CLEAR}:focus-visible`, 'outline-offset')).toBeNull()
+        // trainer's pass or the bars just before it ("· 1"), and the chip keeps its width. One
+        // pixel further in than the row's, so that it does not touch that text.
+        expect(valueOf(`${CLEAR}:focus-visible`, 'outline-offset')).toBe('-3px')
         expect(valueOf('.mn-tab-position button:focus-visible', 'outline')).toBe(
             '2px solid var(--mn-fg)'
         )

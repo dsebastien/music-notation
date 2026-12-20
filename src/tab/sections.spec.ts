@@ -359,20 +359,77 @@ describe('the parts on the position bar (#99)', () => {
         fr.parts!.destroy()
     })
 
-    it('on a score with a pickup, the message says the bars as printed: the part where it is printed, the first bar 0', () => {
+    it('on a score with a pickup, the message says the bars as printed: the part where it is printed, the first bar after the pickup', () => {
         // A pickup of one beat (printed 0), then bars printed 1 to 6; "Verse" starts on the
-        // score's bar 4, printed 4.
+        // score's bar 4, printed 4: bars 1 to 3 are a gap, the pickup alone is not.
         const tex = `\\tempo 120 .\n\\ac :4 0.6 | ${song('', '', '', '\\section "Verse"', '', '').split('\n')[1]}`
         const { bar, parts } = made(tex)
         expect(bar.el.querySelector('.mn-tab-parts-note')!.textContent).toBe(
-            'The parts do not cover the song: "Verse" starts at bar 4. Add a \\section at bar 0.'
+            'The parts do not cover the song: "Verse" starts at bar 4. Add a \\section at bar 1.'
         )
         parts!.destroy()
         const fr = made(tex, 'fr')
         expect(fr.bar.el.querySelector('.mn-tab-parts-note')!.textContent).toBe(
-            'Les parties ne couvrent pas le morceau : « Verse » commence à la mesure 4. Ajoutez un \\section à la mesure 0.'
+            'Les parties ne couvrent pas le morceau : « Verse » commence à la mesure 4. Ajoutez un \\section à la mesure 1.'
         )
         fr.parts!.destroy()
+    })
+
+    it('a pickup bar alone before the first part is no gap (the owner, 2026-12-20): no message; bar 1 before it is one', () => {
+        // The pickup leads into the verse: "Verse" on bar 1, the pickup outside it.
+        const body = (...heads: string[]) => song(...heads).split('\n')[1]
+        const tex = `\\tempo 120 .\n\\ac :4 0.6 | ${body('\\section "Verse"', '', '', '\\section "Chorus"', '', '')}`
+        for (const language of ['en', 'fr'] as const) {
+            const { bar, parts, names } = made(tex, language)
+            expect(bar.el.querySelector('.mn-tab-parts-note')).toBeNull()
+            // The pickup keeps its segment, with no name.
+            expect(bar.parts.querySelectorAll('.mn-tab-part')).toHaveLength(3)
+            expect(names().map((b) => b.textContent)).toEqual(['Verse', 'Chorus'])
+            parts!.destroy()
+        }
+        // Bar 1 (a real bar) before the first part: the message stays.
+        const late = made(`\\tempo 120 .\n\\ac :4 0.6 | ${body('', '\\section "Verse"', '', '')}`)
+        expect(late.bar.el.querySelector('.mn-tab-parts-note')!.textContent).toBe(
+            'The parts do not cover the song: "Verse" starts at bar 2. Add a \\section at bar 1.'
+        )
+        late.parts!.destroy()
+    })
+
+    it('a full first bar numbered 0 is no pickup: it is a gap; an alphaTab without `isAnacrusis` takes a first bar printed 0 for one', () => {
+        // `\barNumber 0` on a full bar: alphaTab prints it 0, and it is no pickup.
+        const body = (...heads: string[]) => song(...heads).split('\n')[1]
+        const tex = `\\tempo 120 .\n\\barNumber 0 ${body('', '\\section "Verse"', '', '')}`
+        const { bar, parts, score } = made(tex)
+        expect(score.masterBars[0]!.isAnacrusis).toBe(false)
+        expect(bar.el.querySelector('.mn-tab-parts-note')!.textContent).toBe(
+            'The parts do not cover the song: "Verse" starts at bar 1. Add a \\section at bar 0.'
+        )
+        parts!.destroy()
+        // Without `isAnacrusis` (an older alphaTab): the first bar printed 0 is taken as a pickup.
+        const older = (tex: string) => {
+            const { score, midi, lookup } = midiOf(tex)
+            const tr = translatorFor('en')
+            const position = positionBar(
+                document,
+                tr,
+                songTimes(midi),
+                playedBars(lookup),
+                score.masterBars.length,
+                () => true
+            )
+            const sections = { masterBars: score.masterBars.map((m) => ({ section: m.section })) }
+            const parts = tabParts(document, tr, position, sections, () => {})
+            const note = position.el.querySelector('.mn-tab-parts-note')?.textContent ?? null
+            parts!.destroy()
+            return note
+        }
+        expect(older(tex)).toBeNull()
+        expect(
+            older(`\\tempo 120 .\n\\ac :4 0.6 | ${body('\\section "Verse"', '', '')}`)
+        ).toBeNull()
+        expect(older(`\\tempo 120 .\n\\ac :4 0.6 | ${body('', '\\section "Verse"', '')}`)).toBe(
+            'The parts do not cover the song: "Verse" starts at bar 2. Add a \\section at bar 1.'
+        )
     })
 
     it('has no message when the parts cover the song', () => {

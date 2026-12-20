@@ -3,7 +3,7 @@
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
 import { minifyCss } from './minify-css.ts'
 
@@ -154,11 +154,16 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // and 601), no more. The fix that join needed (a message right after another joins it in the
 // position bar's live region) adds 31 and 40 (to 92,621 and 118,768), and the fixes of its review
 // (one node per message in that region, the first bar as printed in the parts' gap message, the
-// clear button's ring inside it) 16 and 9 (to 92,637 and 118,777), inside these limits. What an
-// app needs for Keep (#238: the setting keys, focusLoopClear, sayLoopKept, the `Loop:` label)
-// adds 117 and 179 (to 92,754 and 118,956), inside these limits.
+// clear button's ring inside it) 16 and 9 (to 92,637 and 118,777), inside these limits. The last
+// checks before 0.31.0 (a pickup alone before the first part is no gap, read from alphaTab's
+// `isAnacrusis`; the ring a pixel further in) add 65 and 87 (to 92,702 and 118,864), inside them too.
+// What an app needs for Keep (#238: the setting keys, focusLoopClear, sayLoopKept, the `Loop:`
+// label) adds 117 and 179 alone (over main at f0d4fdb: to 92,754 and 118,956), and 121 and 178
+// on main at 48955f2 (to 92,823 and 119,042): 12 bytes above the browser bundle's limit. That limit
+// is now this join's size plus the margin main had (221), no more; dist/tab/index.js stays inside
+// its own.
 const GZIP_LIMITS: Record<string, number> = {
-    'dist/music-notation.tab.min.js': 92_590 + 221,
+    'dist/music-notation.tab.min.js': 92_823 + 221,
     'dist/tab/index.js': 118_728 + 601
 }
 for (const [file, limit] of Object.entries(GZIP_LIMITS)) {
@@ -195,6 +200,12 @@ if (styleErrors.length) {
     failed = true
     for (const error of styleErrors) console.error(`✗ ${error}`)
 } else console.log(`✓ STYLES: minified, ${minified.length} characters (${source.length} in source)`)
+// Spec helpers stay out of the package: no `*.fixture.*` file (code or type declarations) in dist.
+const fixtures = (await readdir('dist', { recursive: true })).filter((f) => /\.fixture\./.test(f))
+if (fixtures.length) {
+    failed = true
+    for (const f of fixtures) console.error(`✗ dist/${f.replaceAll('\\', '/')}: a spec fixture`)
+} else console.log('✓ no spec fixture in dist')
 const TONAL = [/1P 3M 5P 7M/, /1P 3m 5P 7m/]
 const publishText = await readFile('dist/music-notation.publish.min.js', 'utf8')
 if (!TONAL.every((marker) => marker.test(publishText))) {
