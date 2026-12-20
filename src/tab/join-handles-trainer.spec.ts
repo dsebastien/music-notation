@@ -3,7 +3,9 @@
  * count-in before each pass (#98, slice 6) meet: what each branch's own specs could not see. A
  * grip dragged during a pass's count-in and across its end; a range changed by a grip while the
  * trainer runs (one restart, none for the same bars); a grip held across a pass's end where the
- * trainer steps the speed (alphaTab's scroll waits, and comes back at the release).
+ * trainer steps the speed (alphaTab's scroll waits, and comes back at the release). Then where
+ * the `loop:` line and Keep (slice 7) meet them: the trainer hears the line's range, the chip
+ * holds the pass and Keep, and Keep and the trainer share the position bar's live region.
  */
 import { describe, expect, it } from 'bun:test'
 import * as alphaTab from '@coderline/alphatab'
@@ -183,7 +185,7 @@ const fakeModule = () =>
         synth: { PlayerState: { Paused: 0, Playing: 1 } }
     }) as unknown as AlphaTabModule
 
-describe('the ends of the range in the score with the speed trainer (#98, slices 5 and 6)', () => {
+describe('the ends of the range in the score with the speed trainer and the loop: line (#98, slices 5 to 7)', () => {
     const assets = { scriptFile: null, font: 'data:font/woff2;base64,', soundFont: 'sonivox.sf3' }
     const tick = () => new Promise((r) => setTimeout(r, 0))
 
@@ -191,11 +193,15 @@ describe('the ends of the range in the score with the speed trainer (#98, slices
      * A 64-bar tab at 50 %, the trainer on (Loop on bar 10, from the position bar), one pass per
      * step, playing; its grips and the count-in row.
      */
-    async function trained() {
+    async function trained(line = '', onKeepLoop?: (value: string) => void) {
         FakeApi.made = []
         const h = document.createElement('div')
         document.body.appendChild(h)
-        const result = renderTab('tab', bars(64), h, { alphaTab: fakeModule(), assets })
+        const result = renderTab('tab', line + bars(64), h, {
+            alphaTab: fakeModule(),
+            assets,
+            onKeepLoop
+        })
         await result.ready
         const api = FakeApi.made[0]!
         // The lane: 640 px wide, 10 px a bar of 64.
@@ -204,8 +210,12 @@ describe('the ends of the range in the score with the speed trainer (#98, slices
                 ({ left: 0, width: 640, top: 0, height: 24 }) as DOMRect
         const q = <E extends Element = HTMLElement>(cls: string) => h.querySelector<E>(cls)
         const lane = q('.mn-tab-lane')!
-        for (const type of ['pointerdown', 'pointerup'])
-            lane.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: 95, pointerId: 1 }))
+        // Loop on bar 10 from the position bar, unless a `loop:` line gave the range.
+        if (!line)
+            for (const type of ['pointerdown', 'pointerup'])
+                lane.dispatchEvent(
+                    new PointerEvent(type, { bubbles: true, clientX: 95, pointerId: 1 })
+                )
         const row = (label: string) => {
             const el = [...h.querySelectorAll<HTMLElement>('.mn-settings-row')].find(
                 (r) => r.querySelector('.mn-settings-label')?.textContent === label
@@ -458,6 +468,51 @@ describe('the ends of the range in the score with the speed trainer (#98, slices
         expect(grips[1]!.style.left).toBe('440px')
         state(true)
         expect(drawn()).toEqual([2, false, false])
+        result.destroy()
+    })
+
+    it('a `loop:` line with the trainer: the trainer hears its range, the pass shows from the first pass, and the first drag of a grip restarts the run once, at its release', async () => {
+        const kept: string[] = []
+        const { h, api, result, row, play, at, press, label, pass, q } = await trained(
+            'loop: 5-8\n',
+            (value) => kept.push(value)
+        )
+        expect(label()).toBe('Loop: bars 5 to 8')
+        expect(q('.mn-tab-chip .mn-tab-pass')!.hidden).toBe(false)
+        expect(pass()).toBe(' · 1')
+        // The chip: the bars, the pass, Keep (hidden: the loop is the line's), the clear button.
+        expect(
+            [...q('.mn-tab-chip')!.children].map((el) => el.className || el.textContent)
+        ).toEqual(['Bars 5-8', 'mn-tab-pass', 'mn-tab-keep-loop', 'mn-tab-clear'])
+        expect(q('.mn-tab-keep-loop')!.hidden).toBe(true)
+        await play()
+        expect(api.held).toEqual({ startTick: 4 * BAR, endTick: 8 * BAR })
+        api.playerFinished.fire()
+        api.playerFinished.fire()
+        expect(api.speed).toBe(0.6)
+        expect(pass()).toBe(' · 3')
+        // The end grip dragged: no move restarts the run (the trainer had the range already).
+        press(1)
+        for (const [x, y] of [
+            [400, 30],
+            [300, 130],
+            [505, 30]
+        ] as const) {
+            at(1, 'pointermove', x, y)
+            expect(pass()).toBe(' · 3')
+            expect(row('Start').value()).toBe('50 %')
+        }
+        at(1, 'pointerup', 505, 30)
+        expect(label()).toBe('Loop: bars 5 to 13')
+        expect(pass()).toBe(' · 1')
+        expect(row('Start').value()).toBe('60 %')
+        // Keep after the drag: the line of the new loop.
+        const keep = q<HTMLButtonElement>('.mn-tab-keep-loop')!
+        expect(keep.hidden).toBe(false)
+        keep.click()
+        expect(kept).toEqual(['5-13'])
+        expect(pass()).toBe(' · 1')
+        expect(h.querySelector('.mn-tab-chip')!.textContent).toBe('Bars 5-13 · 1Keep×')
         result.destroy()
     })
 })
