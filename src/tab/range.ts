@@ -487,8 +487,10 @@ export function loopRange(
             bar.peek(null)
             return r ? set(r) : show()
         },
-        tap(x, y) {
-            const tick = pointed(false, x, y)
+        // A bar played twice: the pass nearest the grip's own end (a loop in the second time
+        // through a repeat: its end's grip goes to its last beat, not to its start).
+        tap(end, x, y) {
+            const tick = pointed(end, x, y)
             if (tick === null) return
             const to = bar.tap(tick)
             if (!first.markAt(to)) player.seekTo(to)

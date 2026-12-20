@@ -51,8 +51,11 @@ export interface GripHooks {
     move(end: boolean, x: number, y: number, beats: boolean): void
     /** A drag ends: `taken` false when the browser took the pointer (nothing changes). */
     done(taken: boolean): void
-    /** A grip pressed and released in place: a click on the music at that point. */
-    tap(x: number, y: number): void
+    /**
+     * A grip pressed and released in place: a click on the music at that point; `end`: the end's
+     * grip.
+     */
+    tap(end: boolean, x: number, y: number): void
     /** The top (client px) of what stays at the bottom of the screen over the music (the bar). */
     covered(): number
 }
@@ -151,7 +154,7 @@ export function rangeGrips(surface: HTMLElement, hooks: GripHooks): Grips {
             release()
             if (was.moved) hooks.done(true)
             // Held still, then let go: nothing (the reader changed their mind).
-            else if (!was.held) hooks.tap(was.x, was.y)
+            else if (!was.held) hooks.tap(was.end, was.x, was.y)
         })
         const cancel = (event: PointerEvent) => {
             const was = drag

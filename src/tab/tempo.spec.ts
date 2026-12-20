@@ -143,6 +143,38 @@ describe('the tempo control', () => {
         expect(t.up.disabled).toBe(true)
     })
 
+    it('a − or + that goes off at its limit under the focus gives the focus to the other one; the reset to +', () => {
+        const t = setup()
+        // Not at a limit: the pressed button keeps the focus.
+        t.down.focus()
+        t.down.click()
+        expect(document.activeElement).toBe(t.down)
+        t.up.focus()
+        t.up.click()
+        expect(document.activeElement).toBe(t.up)
+        // − to 25 %: the focus goes to +.
+        t.down.focus()
+        for (let i = 0; i < 100 && !t.down.disabled; i++) t.down.click()
+        expect(t.down.disabled).toBe(true)
+        expect(document.activeElement).toBe(t.up)
+        // + to 150 %: the focus goes to −.
+        for (let i = 0; i < 200 && !t.up.disabled; i++) t.up.click()
+        expect(t.up.disabled).toBe(true)
+        expect(document.activeElement).toBe(t.down)
+        // The reset (· 100 %) goes off when pressed: the focus goes to +, the button before it.
+        t.other.focus()
+        t.other.click()
+        expect(t.other.disabled).toBe(true)
+        expect(document.activeElement).toBe(t.up)
+        // Off with the focus elsewhere: the focus stays where it is.
+        t.input.focus()
+        t.input.value = '500'
+        t.input.dispatchEvent(new Event('change'))
+        expect(t.up.disabled).toBe(true)
+        expect(document.activeElement).toBe(t.input)
+        t.control.field.remove()
+    })
+
     it('a value that is not a number is ignored, and the field shows the speed again', () => {
         const t = setup()
         t.input.value = 'fast'

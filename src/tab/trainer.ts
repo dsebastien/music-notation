@@ -232,8 +232,12 @@ export function speedTrainer(doc: Document, tr: Translator, hooks: TrainerHooks)
                     const value = row.get()
                     el.hidden = !on
                     out.textContent = row.text(value)
+                    const had = doc.activeElement
                     less!.disabled = value <= row.min()
                     more!.disabled = value >= row.max
+                    // Off under the focus: the other one of the row takes it, not the page's body.
+                    if (had === less && less.disabled) more!.focus({ preventScroll: true })
+                    if (had === more && more.disabled) less!.focus({ preventScroll: true })
                 })
             }
             show()
