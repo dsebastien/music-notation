@@ -141,7 +141,7 @@ class FakeApi {
     set playbackRange(range: Range) {
         this.held = range
         // As alphaTab: its lookup finds no beat past the end of the range it plays.
-        if (this.tickCache) this.tickCache.playbackRange = range as never
+        if (this.tickCache) this.tickCache.playbackRange = range
         this.calls.push(range ? `range ${range.startTick}-${range.endTick}` : 'range null')
         if (range) this.tickPosition = range.startTick
     }
