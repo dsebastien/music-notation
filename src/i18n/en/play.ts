@@ -108,7 +108,7 @@ export const enPlay = {
     'tab.parts.pass': '{name}, pass {k} of {count}',
     'tab.parts.from': '{name}, from bar {n}',
     'tab.parts.gap':
-        'The parts do not cover the song: "{name}" starts at bar {n}. Add a \\section at bar 1.',
+        'The parts do not cover the song: "{name}" starts at bar {n}. Add a \\section at bar {first}.',
     // A part's loop icon (slice 4); a pass of a part played twice: "Loop Verse (2)".
     'tab.parts.loop': 'Loop {name}',
 

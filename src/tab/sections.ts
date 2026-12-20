@@ -266,7 +266,11 @@ export function tabParts(
                 doc,
                 'div',
                 'mn-tab-parts-note',
-                tr('tab.parts.gap', { name: late.name, n: bars[late.first]!.number })
+                tr('tab.parts.gap', {
+                    name: late.name,
+                    n: bars[late.first]!.number,
+                    first: bars[0]!.number
+                })
             )
         )
     row.prepend(button, list, strip)

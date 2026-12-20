@@ -109,7 +109,7 @@ export const frPlay = {
     'tab.parts.pass': '{name}, passage {k} sur {count}',
     'tab.parts.from': '{name}, à partir de la mesure {n}',
     'tab.parts.gap':
-        'Les parties ne couvrent pas le morceau : « {name} » commence à la mesure {n}. Ajoutez un \\section à la mesure 1.',
+        'Les parties ne couvrent pas le morceau : « {name} » commence à la mesure {n}. Ajoutez un \\section à la mesure {first}.',
     'tab.parts.loop': 'Boucler {name}',
 
     // tab/range.ts: la plage de boucle (#98)
