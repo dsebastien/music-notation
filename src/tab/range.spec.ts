@@ -375,9 +375,10 @@ describe('the loop range of a tab (#98)', () => {
     })
 
     it("keeps the clear button's focus ring inside it in every case: the cascade it gets, every rule that reaches it", async () => {
-        // Outside, the ring covered the trainer's pass or the bars just before it ("· 1"). A
-        // rule in one case only (touch, forced colors, a narrow block, full screen) or a later
-        // rule (`outline: none !important`) must not move it out or take it away.
+        // Outside, the ring covered the trainer's pass or the bars just before it ("· 1"); at
+        // the button's edge it touched them: 1 px inside, it leaves a pixel to the text before.
+        // A rule in one case only (touch, forced colors, a narrow block, full screen) or a later
+        // rule (`outline: none !important`) must not move it or take it away.
         const { h, result } = await drawn()
         const clear = h.querySelector('.mn-tab-clear')!
         const tab = h.querySelector('.mn-tab')!
@@ -408,7 +409,7 @@ describe('the loop range of a tab (#98)', () => {
                     when,
                     style: 'solid',
                     width: '2px',
-                    offset: '-2px'
+                    offset: '-3px'
                 })
                 expect(color ?? 'unset').not.toMatch(/^(transparent|unset|initial)$/)
                 // Without the focus: no ring.

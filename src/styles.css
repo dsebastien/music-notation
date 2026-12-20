@@ -909,6 +909,12 @@
     outline-offset: -2px;
 }
 
+/* The clear button's ring a pixel further in: at its edge, it touched the text before it ("· 1",
+   "Bars 5-9"). No width for it. */
+.mn-tab-position button.mn-tab-clear:focus-visible {
+    outline-offset: -3px;
+}
+
 /* A tick where each part starts; the active part tinted. */
 .mn-tab-position .mn-tab-part {
     position: absolute;
