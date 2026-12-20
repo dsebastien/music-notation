@@ -613,6 +613,59 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
         result.destroy()
     })
 
+    it("a scroll by hand pauses Follow until the reader's next Play, with Every pass too: a pass the library starts does not end it (owner, 2026-12-20)", async () => {
+        const { h, api, loop, count, playButton, state, play, q, result } = await drawn()
+        const follow = q('.mn-tab-follow')!
+        const paused = () => follow.textContent === 'Follow the music (paused)'
+        const passes = (n: number) => {
+            for (let i = 0; i < n; i++) {
+                api.playerFinished!.fire()
+                state(false, true)
+                state(true)
+                state(true)
+            }
+        }
+        /** The reader's Pause, then Play (with its count-in). */
+        const again = async () => {
+            playButton.click()
+            await tick()
+            await tick()
+            state(false)
+            playButton.click()
+            await tick()
+            await tick()
+            state(true)
+            state(true)
+        }
+        loop.click()
+        follow.click()
+        for (const value of ['pass', 'start', 'off']) {
+            count(value)
+            if (value === 'pass') {
+                await play()
+                state(true)
+                state(true)
+            } else await again()
+            h.dispatchEvent(new Event('wheel', { bubbles: true }))
+            expect(paused()).toBe(true)
+            if (value === 'pass') passes(2)
+            else for (const _ of [1, 2]) api.playerFinished!.fire()
+            expect(paused()).toBe(true)
+            await again()
+            expect(paused()).toBe(false)
+        }
+        // In full screen too.
+        count('pass')
+        q<HTMLButtonElement>('.mn-tab-bar .mn-tab-full')!.click()
+        q('.mn-tab-surface')!.dispatchEvent(new Event('wheel'))
+        expect(paused()).toBe(true)
+        passes(2)
+        expect(paused()).toBe(true)
+        await again()
+        expect(paused()).toBe(false)
+        result.destroy()
+    })
+
     it('Stop or Pause right at the end of a pass: no next pass', async () => {
         const { api, loop, count, playButton, state, play, q, result } = await drawn()
         loop.click()
