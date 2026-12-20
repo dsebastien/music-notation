@@ -141,7 +141,7 @@ export function tabParts(
     doc: Document,
     tr: Translator,
     position: PositionBar,
-    score: { masterBars: readonly { section: SectionView | null }[] },
+    score: { masterBars: readonly { section: SectionView | null; isAnacrusis?: boolean }[] },
     play: (tick: number) => void
 ): TabParts | null {
     const { bars } = position
@@ -260,9 +260,13 @@ export function tabParts(
     })
     // The parts don't cover the song (the first starts late): said under the track. A pickup bar
     // alone before the first part is no gap (the owner's decision of 2026-12-20): it leads in.
-    const gap = parts[0]!.name
-        ? []
-        : bars.slice(0, parts[1]!.first).filter((bar) => bar.index || bar.number)
+    // alphaTab says which bar is one (`isAnacrusis`); without it, a first bar printed 0 is taken
+    // for one (a full first bar numbered 0 too).
+    const pickup = (bar: PlayedBar) => {
+        const said = score.masterBars[bar.index]?.isAnacrusis
+        return !bar.index && (typeof said === 'boolean' ? said : !bar.number)
+    }
+    const gap = parts[0]!.name ? [] : bars.slice(0, parts[1]!.first).filter((bar) => !pickup(bar))
     if (gap.length)
         row.appendChild(
             html(

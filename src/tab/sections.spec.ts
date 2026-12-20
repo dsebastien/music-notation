@@ -395,6 +395,43 @@ describe('the parts on the position bar (#99)', () => {
         late.parts!.destroy()
     })
 
+    it('a full first bar numbered 0 is no pickup: it is a gap; an alphaTab without `isAnacrusis` takes a first bar printed 0 for one', () => {
+        // `\barNumber 0` on a full bar: alphaTab prints it 0, and it is no pickup.
+        const body = (...heads: string[]) => song(...heads).split('\n')[1]
+        const tex = `\\tempo 120 .\n\\barNumber 0 ${body('', '\\section "Verse"', '', '')}`
+        const { bar, parts, score } = made(tex)
+        expect(score.masterBars[0]!.isAnacrusis).toBe(false)
+        expect(bar.el.querySelector('.mn-tab-parts-note')!.textContent).toBe(
+            'The parts do not cover the song: "Verse" starts at bar 1. Add a \\section at bar 0.'
+        )
+        parts!.destroy()
+        // Without `isAnacrusis` (an older alphaTab): the first bar printed 0 is taken as a pickup.
+        const older = (tex: string) => {
+            const { score, midi, lookup } = midiOf(tex)
+            const tr = translatorFor('en')
+            const position = positionBar(
+                document,
+                tr,
+                songTimes(midi),
+                playedBars(lookup),
+                score.masterBars.length,
+                () => true
+            )
+            const sections = { masterBars: score.masterBars.map((m) => ({ section: m.section })) }
+            const parts = tabParts(document, tr, position, sections, () => {})
+            const note = position.el.querySelector('.mn-tab-parts-note')?.textContent ?? null
+            parts!.destroy()
+            return note
+        }
+        expect(older(tex)).toBeNull()
+        expect(
+            older(`\\tempo 120 .\n\\ac :4 0.6 | ${body('\\section "Verse"', '', '')}`)
+        ).toBeNull()
+        expect(older(`\\tempo 120 .\n\\ac :4 0.6 | ${body('', '\\section "Verse"', '')}`)).toBe(
+            'The parts do not cover the song: "Verse" starts at bar 2. Add a \\section at bar 1.'
+        )
+    })
+
     it('has no message when the parts cover the song', () => {
         const { bar, parts } = made()
         expect(bar.el.querySelector('.mn-tab-parts-note')).toBeNull()
