@@ -5,6 +5,8 @@ import { listeners } from '../playback/listeners.fixture.js'
 import { playedBars, type PlayedBar } from './position-bar.js'
 import { LONG_PRESS } from './range-handles.js'
 import { barRange, barsOf, placeEnd, rangeKey, snaps } from './range.js'
+import { cascade } from '../css-cascade.fixture.js'
+import { STYLES } from '../styles.js'
 import { renderTab, type AlphaTabModule } from './index.js'
 
 /** alphaTab's own tick lookup of an alphaTex. */
@@ -369,6 +371,51 @@ describe('the loop range of a tab (#98)', () => {
         api.beatMouseUp.fire(beat(5))
         expect(api.settings.player['playerMode']).toBe(0)
         expect(api.calls).toEqual([])
+        result.destroy()
+    })
+
+    it("keeps the clear button's focus ring inside it in every case: the cascade it gets, every rule that reaches it", async () => {
+        // Outside, the ring covered the trainer's pass or the bars just before it ("· 1"). A
+        // rule in one case only (touch, forced colors, a narrow block, full screen) or a later
+        // rule (`outline: none !important`) must not move it out or take it away.
+        const { h, result } = await drawn()
+        const clear = h.querySelector('.mn-tab-clear')!
+        const tab = h.querySelector('.mn-tab')!
+        const cases = [
+            [],
+            ['(pointer: coarse)'],
+            ['(pointer: coarse)', 'mn-tab (max-width: 520px)'],
+            ['mn-tab (max-width: 520px)'],
+            ['(forced-colors: active)'],
+            ['(forced-colors: active)', '(pointer: coarse)', 'mn-tab (max-width: 520px)'],
+            [
+                '(pointer: coarse)',
+                '(forced-colors: active)',
+                '(prefers-reduced-motion: reduce)',
+                '(max-width: 520px)',
+                'mn-tab (max-width: 520px)'
+            ]
+        ]
+        const ring = ['outline-style', 'outline-width', 'outline-offset', 'outline-color']
+        for (const full of [false, true]) {
+            tab.classList.toggle('mn-fullscreen', full)
+            for (const when of cases) {
+                const got = cascade(STYLES, clear, ring, when, ['focus-visible', 'focus'])
+                const [style, width, offset, color] = ring.map((p) => got[p]?.value)
+                // The case in the result, to say which one fails.
+                expect({ full, when, style, width, offset }).toEqual({
+                    full,
+                    when,
+                    style: 'solid',
+                    width: '2px',
+                    offset: '-2px'
+                })
+                expect(color ?? 'unset').not.toMatch(/^(transparent|unset|initial)$/)
+                // Without the focus: no ring.
+                const rest = cascade(STYLES, clear, ['outline-style'], when)
+                expect(rest['outline-style']?.value ?? 'none').toMatch(/^(none|unset)$/)
+            }
+        }
         result.destroy()
     })
 
