@@ -706,6 +706,26 @@ describe('the parts and the loop range on one position bar (#99, #98)', () => {
     })
 })
 
+describe('Keep on the loop chip (#98, slice 7)', () => {
+    const KEEP = '.mn-tab-position button.mn-tab-keep-loop'
+
+    it("is reset as the row's buttons, before their hover and hand; hidden stays hidden; 44 px with touch", () => {
+        const at = (selector: string) =>
+            rulesOf(STYLES).findIndex(
+                (rule) => rule.media === null && rule.selectors.includes(selector)
+            )
+        expect(valueOf(KEEP, 'all')).toBe('unset')
+        expect(at(KEEP)).toBeGreaterThanOrEqual(0)
+        expect(at('.mn-tab-position button:hover')).toBeGreaterThan(at(KEEP))
+        expect(at('.mn-block .mn-tab-position button')).toBeGreaterThan(at(KEEP))
+        // `all: unset` would show a button with `hidden`.
+        expect(valueOf(`${KEEP}[hidden]`, 'display')).toBe('none')
+        expect(valueOf(KEEP, 'line-height')).toBe('24px')
+        expect(valueOf(KEEP, 'line-height', 'pointer: coarse')).toBe('44px')
+        expect(valueOf(KEEP, 'min-width', 'pointer: coarse')).toBe('44px')
+    })
+})
+
 describe("a part's loop icon (#99, #98, slice 4)", () => {
     const LOOP = '.mn-tab-position button.mn-tab-part-loop'
     const indexOf = (selector: string) =>

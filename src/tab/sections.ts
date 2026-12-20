@@ -68,6 +68,40 @@ export function songParts(
     return parts.some((part) => part.name) ? parts : []
 }
 
+/**
+ * The named parts as the list shows them, in played order: a part played twice has its pass,
+ * "Verse (2)". What a `loop:` line names (slice 7).
+ */
+export function shownParts(parts: readonly Part[]): { part: Part; shown: string }[] {
+    const count = new Map<string, number>()
+    for (const part of parts) count.set(part.name, (count.get(part.name) ?? 0) + 1)
+    const seen = new Map<string, number>()
+    return parts
+        .filter((part) => part.name)
+        .map((part) => {
+            const k = (seen.get(part.name) ?? 0) + 1
+            seen.set(part.name, k)
+            return { part, shown: count.get(part.name)! > 1 ? `${part.name} (${k})` : part.name }
+        })
+}
+
+/**
+ * The part a `loop:` line names (slice 7): its name as the list shows it, with its pass ("Chorus
+ * (2)"), or its bare name for its first pass; any case, the marker optional ("Verse 1" for "[A]
+ * Verse 1"). Null when no part has that name.
+ */
+export function partNamed(parts: readonly Part[], name: string): Part | null {
+    const key = (s: string) => s.normalize('NFC').toLocaleLowerCase().replace(/\s+/g, ' ').trim()
+    const want = key(name)
+    return (
+        shownParts(parts).find(({ part, shown }) =>
+            [shown, part.name].some(
+                (s) => key(s) === want || key(s.replace(/^\[[^\]]*\]/, '')) === want
+            )
+        )?.part ?? null
+    )
+}
+
 /** The part of a played bar (its index in `parts`), -1 without parts. */
 export function partAt(parts: readonly Part[], bar: number): number {
     let at = -1
@@ -121,6 +155,7 @@ export function tabParts(
     /** How many times each name plays: the passes of a part played twice are told apart. */
     const count = new Map<string, number>()
     for (const part of parts) count.set(part.name, (count.get(part.name) ?? 0) + 1)
+    const shownOf = new Map(shownParts(parts).map(({ part, shown }) => [part, shown]))
     const seen = new Map<string, number>()
     /** What a part's name says: "Verse 1, bars 9 to 16", "Verse, pass 2 of 2, from bar 2". */
     const said = (part: Part, k: number) => {
@@ -166,7 +201,7 @@ export function tabParts(
         const k = (seen.get(part.name) ?? 0) + 1
         seen.set(part.name, k)
         // Seen in the list and the title: "Verse (2)".
-        const shown = count.get(part.name)! > 1 ? `${part.name} (${k})` : part.name
+        const shown = shownOf.get(part)!
         const label = said(part, k)
         const item = html(doc, 'div', 'mn-tab-part-item')
         place(item, part)

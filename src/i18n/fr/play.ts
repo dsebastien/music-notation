@@ -125,6 +125,15 @@ export const frPlay = {
     'tab.range.at': 'Mesure {n}, temps {beat}',
     'tab.range.off': 'Boucle coupée : la mesure {n} est hors de la boucle, {bars}',
     'tab.range.offPart': 'Boucle coupée : {name} est hors de la boucle, {bars}',
+    'tab.source.loop': 'loop: écrivez des mesures comme 5-8, ou un nom de partie, reçu « {value} »',
+    'tab.source.loopBars': 'loop: ce morceau a les mesures 1 à {count}, reçu « {value} »',
+    'tab.source.loopPart':
+        "loop: aucune partie ne s'appelle « {value} » (les parties : {names}) ; écrivez l'une d'elles, ou des mesures comme 5-8",
+    'tab.source.loopNoPart':
+        "loop: ce morceau n'a pas de parties, écrivez des mesures comme 5-8, reçu « {value} »",
+    'tab.range.keep': 'Garder',
+    'tab.range.keepName': 'Garder cette boucle',
+    'tab.range.keepTitle': 'Écrire loop: {value} en haut du bloc',
 
     // tab/index.ts: the view switch
     'tab.view.group': 'Vue',

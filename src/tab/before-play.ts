@@ -242,6 +242,11 @@ export interface FirstPlay {
      * beat or this. Nothing when no beat is there, or after the first Play: false then.
      */
     markAt(tick: number): boolean
+    /**
+     * Marks a range from its first beat to its last, as a drag over them does (a short riff's
+     * `loop:` line, #98): alphaTab takes it at the first Play. False as `markAt`.
+     */
+    markRange(start: number, end: number): boolean
     /** Called when the start or the length changes. */
     changed: () => void
     /**
@@ -359,6 +364,15 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
         if (!drawn.size) for (const track of api.score?.tracks ?? []) drawn.add(track.index)
         return drawn
     }
+    /** The drawn beat at a tick, before the first Play only. */
+    const beatAt = (tick: number): AT.model.Beat | undefined => {
+        try {
+            return before ? api.tickCache?.findBeat(drawnTracks(), tick)?.beat : undefined
+        } catch {
+            // Another alphaTab: no mark, the start stays.
+            return undefined
+        }
+    }
     /** Draws the marks of the start on the page (`placeMarks`); null without a mark. */
     function marks(): HTMLElement | null {
         const beats = ordered()
@@ -383,16 +397,19 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
         },
         song: () => song,
         markAt(at) {
-            if (!before) return false
-            let beat: AT.model.Beat | undefined
-            try {
-                beat = api.tickCache?.findBeat(drawnTracks(), at)?.beat
-            } catch {
-                // Another alphaTab: no mark, the start stays.
-            }
+            const beat = beatAt(at)
             if (!beat) return false
             pressed = null
             mark = { from: beat, to: null, tick: at }
+            changed()
+            return true
+        },
+        markRange(start, end) {
+            const from = beatAt(start)
+            const to = from && beatAt(end - 1)
+            if (!to) return false
+            pressed = null
+            mark = { from, to: to === from ? null : to }
             changed()
             return true
         },

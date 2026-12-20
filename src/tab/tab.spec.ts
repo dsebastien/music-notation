@@ -32,6 +32,7 @@ describe('parseTabSource', () => {
             mute: null,
             solo: null,
             hand: null,
+            loop: null,
             notes: [],
             tex: ':4 3.3 0.2',
             texLine: 0,
