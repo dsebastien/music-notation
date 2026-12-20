@@ -157,8 +157,16 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // clear button's ring inside it) 16 and 9 (to 92,637 and 118,777), inside these limits. The last
 // checks before 0.31.0 (a pickup alone before the first part is no gap, read from alphaTab's
 // `isAnacrusis`; the ring a pixel further in) add 65 and 87 (to 92,702 and 118,864), inside them too.
+// What an app needs for Keep (#238: the setting keys, focusLoopClear, sayLoopKept, the `Loop:`
+// label) adds 117 and 179 alone (over main at f0d4fdb: to 92,754 and 118,956), and 121 and 178
+// on main at 48955f2 (to 92,823 and 119,042): 12 bytes above the browser bundle's limit. That limit
+// is now this join's size plus the margin main had (221), no more; dist/tab/index.js stays inside
+// its own. The fixes of its review (bars typed wrong keep their message above a text tab, "Loop
+// kept" only with a range, on a shown block and once its live region is 500 ms old, an app that
+// draws the block again takes the message, a CRLF settings line, a key with no branch) add 112 and
+// 119 (to 92,935 and 119,161), inside these limits.
 const GZIP_LIMITS: Record<string, number> = {
-    'dist/music-notation.tab.min.js': 92_590 + 221,
+    'dist/music-notation.tab.min.js': 92_823 + 221,
     'dist/tab/index.js': 118_728 + 601
 }
 for (const [file, limit] of Object.entries(GZIP_LIMITS)) {

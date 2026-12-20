@@ -13,7 +13,10 @@ import {
     renderTab,
     scoreToAlphaTex,
     soundfontPlayer,
-    type AlphaTabModule
+    TAB_SETTING_KEYS,
+    TAB_SETTING_LINE,
+    type AlphaTabModule,
+    type TabSettingKey
 } from './index.js'
 import { textTabToAlphaTex } from '../convert/text-tab.js'
 import { chordSheetToChordPro } from '../convert/chord-sheet.js'
@@ -123,6 +126,73 @@ describe('parseTabSource', () => {
         expect(parseTabSource('tab', 'solo: guitar\n:4 3.3').notes).toEqual([
             'solo: use track numbers from 1, such as 2 3, got "guitar"'
         ])
+    })
+
+    it('exports the keys it reads (#238): the same list, frozen, and its pattern, for an app that splits the settings from the music', () => {
+        // A value each key takes as a setting, and a sign that it was read.
+        const read: Record<
+            TabSettingKey,
+            [string, (p: ReturnType<typeof parseTabSource>) => unknown]
+        > = {
+            staves: ['both', (p) => p.stavesWritten],
+            file: ['[[Song.gp]]', (p) => p.file],
+            track: ['2', (p) => p.tracks],
+            tracks: ['1 2', (p) => p.tracks],
+            engine: ['sonivox', (p) => p.engine],
+            layout: ['line', (p) => p.layout === 'line'],
+            names: ['on', (p) => p.names],
+            mute: ['2', (p) => p.mute],
+            solo: ['1', (p) => p.solo],
+            hand: ['left', (p) => p.hand],
+            loop: ['5-8', (p) => p.loop]
+        }
+        expect<string[]>([...TAB_SETTING_KEYS].sort()).toEqual(Object.keys(read).sort())
+        expect(Object.isFrozen(TAB_SETTING_KEYS)).toBe(true)
+        for (const key of TAB_SETTING_KEYS) {
+            const [value, sign] = read[key]
+            for (const written of [
+                key,
+                key.toUpperCase(),
+                `  ${key[0]!.toUpperCase()}${key.slice(1)}`
+            ]) {
+                const line = `${written} : ${value}`
+                // The pattern and the parser: the same line is a setting for both.
+                expect(TAB_SETTING_LINE.exec(line)?.slice(1)).toEqual([written.trim(), value])
+                const parsed = parseTabSource('tab', `${line}\n:4 3.3`)
+                expect(sign(parsed)).toBeTruthy()
+                expect(parsed.texLine).toBe(1)
+            }
+        }
+        // A word that is no key starts the music, for both.
+        for (const line of ['tempo: 120', 'Loop x2', 'loops: 5-8', '\\track "Guitar"']) {
+            expect(TAB_SETTING_LINE.test(line)).toBe(false)
+            expect(() => parseTabSource('tab', `${line}\n:4 3.3`)).not.toThrow()
+            expect(parseTabSource('tab', `${line}\n:4 3.3`).texLine).toBe(0)
+        }
+        // A line split on "\n" from a CRLF text keeps its "\r": still a setting, the value without it.
+        expect(TAB_SETTING_LINE.exec('loop: 5-8\r')?.slice(1)).toEqual(['loop', '5-8'])
+        expect(TAB_SETTING_LINE.exec('Solo: (bars 9-16)\r')?.slice(1)).toEqual([
+            'Solo',
+            '(bars 9-16)'
+        ])
+    })
+
+    it('reads a key with no branch of its own as no track list (#238): a key added to the list must get one', () => {
+        // The pattern as if the list had one more key, `speed`, which the parser has no branch for.
+        const exec = TAB_SETTING_LINE.exec.bind(TAB_SETTING_LINE)
+        TAB_SETTING_LINE.exec = (line) => /^\s*(speed)\s*:\s*(.*)$/i.exec(line) ?? exec(line)
+        try {
+            let parsed: ReturnType<typeof parseTabSource> | null = null
+            try {
+                parsed = parseTabSource('tab', 'speed: 2\n:4 3.3')
+            } catch {
+                // An error is fine: the key is not taken as `tracks:`.
+            }
+            expect(parsed?.tracks ?? null).toBeNull()
+        } finally {
+            TAB_SETTING_LINE.exec = exec
+        }
+        expect(parseTabSource('tab', 'tracks: 2\n:4 3.3').tracks).toEqual([2])
     })
 
     it('says what to write', () => {
