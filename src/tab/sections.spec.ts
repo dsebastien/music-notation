@@ -359,6 +359,22 @@ describe('the parts on the position bar (#99)', () => {
         fr.parts!.destroy()
     })
 
+    it('on a score with a pickup, the message says the bars as printed: the part where it is printed, the first bar 0', () => {
+        // A pickup of one beat (printed 0), then bars printed 1 to 6; "Verse" starts on the
+        // score's bar 4, printed 4.
+        const tex = `\\tempo 120 .\n\\ac :4 0.6 | ${song('', '', '', '\\section "Verse"', '', '').split('\n')[1]}`
+        const { bar, parts } = made(tex)
+        expect(bar.el.querySelector('.mn-tab-parts-note')!.textContent).toBe(
+            'The parts do not cover the song: "Verse" starts at bar 4. Add a \\section at bar 0.'
+        )
+        parts!.destroy()
+        const fr = made(tex, 'fr')
+        expect(fr.bar.el.querySelector('.mn-tab-parts-note')!.textContent).toBe(
+            'Les parties ne couvrent pas le morceau : « Verse » commence à la mesure 4. Ajoutez un \\section à la mesure 0.'
+        )
+        fr.parts!.destroy()
+    })
+
     it('has no message when the parts cover the song', () => {
         const { bar, parts } = made()
         expect(bar.el.querySelector('.mn-tab-parts-note')).toBeNull()
@@ -865,7 +881,7 @@ describe('the parts of a tab (#99)', () => {
         expect(api.calls).toEqual([`tickPosition ${12 * 3840}`])
         // Paused again: the Count-in switch on, it stays on after.
         api.playerStateChanged.fire({ state: 0 })
-        h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        h.querySelector<HTMLButtonElement>('.mn-tab-count [data-value="start"]')!.click()
         api.calls.length = 0
         names()[0]!.click()
         await new Promise((r) => setTimeout(r, 0))
@@ -959,7 +975,7 @@ describe('the parts of a tab (#99)', () => {
 
     it('a Pause in the count-in of the Count-in switch does the same', async () => {
         const { h, api, playButton, state, press, result } = await paused()
-        h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        h.querySelector<HTMLButtonElement>('.mn-tab-count [data-value="start"]')!.click()
         api.tick = 5 * 3840
         api.calls.length = 0
         await press(playButton)
@@ -1221,7 +1237,7 @@ describe('the parts of a tab (#99)', () => {
 
     it('Play while it plays with the Count-in switch on pauses: no count-in is waited for, a point then goes there at once', async () => {
         const { h, api, track, key, playButton, state, press, result } = await paused()
-        h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+        h.querySelector<HTMLButtonElement>('.mn-tab-count [data-value="start"]')!.click()
         await press(playButton)
         state(true)
         state(true) // Its count-in ended: the music plays.

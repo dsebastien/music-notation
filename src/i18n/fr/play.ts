@@ -109,7 +109,7 @@ export const frPlay = {
     'tab.parts.pass': '{name}, passage {k} sur {count}',
     'tab.parts.from': '{name}, à partir de la mesure {n}',
     'tab.parts.gap':
-        'Les parties ne couvrent pas le morceau : « {name} » commence à la mesure {n}. Ajoutez un \\section à la mesure 1.',
+        'Les parties ne couvrent pas le morceau : « {name} » commence à la mesure {n}. Ajoutez un \\section à la mesure {first}.',
     'tab.parts.loop': 'Boucler {name}',
 
     // tab/range.ts: la plage de boucle (#98)
@@ -125,6 +125,26 @@ export const frPlay = {
     'tab.range.at': 'Mesure {n}, temps {beat}',
     'tab.range.off': 'Boucle coupée : la mesure {n} est hors de la boucle, {bars}',
     'tab.range.offPart': 'Boucle coupée : {name} est hors de la boucle, {bars}',
+    'tab.source.loop': 'loop: écrivez des mesures comme 5-8, ou un nom de partie, reçu « {value} »',
+    'tab.source.loopBars': 'loop: ce morceau a les mesures {from} à {to}, reçu « {value} »',
+    'tab.source.loopPart':
+        "loop: aucune partie ne s'appelle « {value} » (parties : {names}) ; écrivez des mesures comme 5-8, ou un nom de partie",
+    'tab.range.keep': 'Garder',
+    'tab.range.keepName': 'Garder la boucle : {value}',
+    'tab.range.kept': 'Boucle gardée',
+
+    // tab/trainer.ts et la ligne du décompte : la montée en tempo d'une boucle (#98)
+    'tab.trainer': 'Montée en tempo',
+    'tab.trainer.start': 'Départ',
+    'tab.trainer.step': 'Palier',
+    'tab.trainer.every': 'Passages par palier',
+    'tab.trainer.target': "Jusqu'à",
+    'tab.trainer.less': 'Moins',
+    'tab.trainer.more': 'Plus',
+    'tab.trainer.speed': 'Vitesse {value}',
+    'tab.count.off': 'Non',
+    'tab.count.start': 'Au départ',
+    'tab.count.pass': 'À chaque passage',
 
     // tab/index.ts: the view switch
     'tab.view.group': 'Vue',

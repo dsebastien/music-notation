@@ -537,6 +537,9 @@
    shown; it also stays at the bottom of the screen while a long score scrolls. */
 .mn-tab {
     position: relative;
+    /* The fill of the position bar (#99) and of the ends of the range in the score (slice 5), in
+       three steps as Play's: the bar sets its own. */
+    --mn-play-fill: var(--mn-accent);
 }
 
 /* A block scrolls sideways when a row of diagrams is wider than it (`.mn-block`), which makes it
@@ -635,17 +638,16 @@
     pointer-events: auto;
     user-select: none;
     -webkit-user-select: none;
-    --mn-play-fill: var(--mn-accent);
 }
 
 @supports (color: color-mix(in srgb, red 50%, blue)) {
-    .mn-tab .mn-tab-position {
+    .mn-tab {
         --mn-play-fill: color-mix(in srgb, var(--mn-accent) 88%, #000);
     }
 }
 
 @supports (color: oklch(from red l c h)) {
-    .mn-tab .mn-tab-position {
+    .mn-tab {
         --mn-play-fill: oklch(from var(--mn-accent) clamp(0.53, l, 0.57) min(c, 0.12) h);
     }
 }
@@ -724,9 +726,10 @@
     box-shadow: 0 0 0 2px var(--mn-bg);
 }
 
+/* Not the clear button: it takes the row's ring, inside it (below). Around it, the ring covered
+   the trainer's pass or the bars just before it ("· 1"). */
 .mn-tab-position .mn-tab-track:focus-visible,
-.mn-tab-position .mn-tab-handle:focus-visible,
-.mn-tab-position button.mn-tab-clear:focus-visible {
+.mn-tab-position .mn-tab-handle:focus-visible {
     outline: 2px solid var(--mn-fg);
     outline-offset: 1px;
 }
@@ -832,6 +835,23 @@
     text-align: center;
     font-size: 14px;
     border-radius: 4px;
+}
+
+/* Keep (#98 slice 7, `onKeepLoop`), between the bars and the clear button: a link-like button, as
+   the view's Keep this view. */
+.mn-tab-position button.mn-tab-keep-loop {
+    all: unset;
+    display: inline-block;
+    vertical-align: top;
+    padding: 0 4px;
+    line-height: 24px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    border-radius: 4px;
+}
+
+.mn-tab-position button.mn-tab-keep-loop[hidden] {
+    display: none;
 }
 
 /* A part's loop icon (slice 4), after its name; pressed while its part loops. In a name's item too
@@ -1031,7 +1051,9 @@
     outline: 1px dashed var(--mn-accent);
 }
 
-.mn-tab-handle {
+/* The ends of the range in the score (slice 5) are the same handles, as tall as their line. */
+.mn-tab-handle,
+.mn-tab-grip {
     position: absolute;
     top: 0;
     bottom: 0;
@@ -1043,9 +1065,23 @@
     background: linear-gradient(var(--mn-play-fill) 0 0) right 1px center / 4px 18px no-repeat;
 }
 
-.mn-tab-handle + .mn-tab-handle {
+.mn-tab-handle + .mn-tab-handle,
+.mn-tab-grip + .mn-tab-grip {
     margin-left: -3px;
     background-position: left 1px center;
+}
+
+/* Over alphaTab's cursor (1000); a finger held still (beats, `mn-on`) makes the line wider. */
+.mn-tab-grip {
+    z-index: 1001;
+    background-size: 4px 100%;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.mn-tab-grip.mn-on {
+    background-size: 8px 100%;
 }
 
 .mn-tab-chip {
@@ -1061,18 +1097,26 @@
 }
 
 @media (pointer: coarse) {
-    .mn-tab-handle {
+    .mn-tab-handle,
+    .mn-tab-grip {
         width: 40px;
         margin-left: -36px;
     }
 
-    .mn-tab-handle + .mn-tab-handle {
+    .mn-tab-handle + .mn-tab-handle,
+    .mn-tab-grip + .mn-tab-grip {
         margin-left: -4px;
     }
 
     .mn-tab-position button.mn-tab-clear {
         width: 44px;
         line-height: 44px;
+    }
+
+    .mn-tab-position button.mn-tab-keep-loop {
+        min-width: 44px;
+        line-height: 44px;
+        text-align: center;
     }
 
     /* In a narrow block the chip takes a line of its own above the lane, with or without parts, so
@@ -1112,7 +1156,8 @@
 
 /* Forced colors drop tints and gradients: outlines, and the handles in system colors. */
 @media (forced-colors: active) {
-    .mn-tab-handle {
+    .mn-tab-handle,
+    .mn-tab-grip {
         forced-color-adjust: none;
         --mn-play-fill: Highlight;
     }
@@ -2177,6 +2222,18 @@
     padding: 0 6px;
 }
 
+/* The speed trainer's rows (#98) show only while it is on. */
+.mn-settings-row[hidden] {
+    display: none;
+}
+
+/* A trainer row's value between its − and +: as wide for 5 % as for 120 BPM. */
+.mn-trainer-value {
+    min-width: 4.5em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
 /* A switch fills its row: the whole row is the target, its state the track at the end. */
 .mn-settings-row:has(> .mn-settings-switch) {
     padding: 0;
@@ -2638,6 +2695,11 @@
 
         .mn-play .mn-tempo button {
             min-width: 28px;
+        }
+
+        /* Not the speed trainer's − and + in the settings panel (#98): they have the room. */
+        .mn-play .mn-settings-panel .mn-tempo button {
+            min-width: 44px;
         }
     }
 }

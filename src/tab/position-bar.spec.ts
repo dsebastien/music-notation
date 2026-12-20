@@ -7,6 +7,7 @@ import {
     keyTarget,
     playedBars,
     positionBar,
+    printed,
     positionShown,
     type PlayedBar
 } from './position-bar.js'
@@ -36,7 +37,28 @@ describe('the bars of the position bar (#99)', () => {
         const played = playedBars(lookup)
         expect(played.map((bar) => bar.index)).toEqual([0, 1, 0, 1, 2])
         expect(played.map((bar) => bar.start)).toEqual([0, 3840, 7680, 11520, 15360])
-        expect(played.at(-1)).toEqual({ index: 2, start: 15360, end: 18240, beat: 960 })
+        expect(played.at(-1)).toEqual({ index: 2, number: 3, start: 15360, end: 18240, beat: 960 })
+    })
+
+    it('numbers the bars by their index from an alphaTab without `barNumber`', () => {
+        expect(printed({ index: 0 })).toBe(1)
+        expect(printed({ index: 4 })).toBe(5)
+        // With it: as printed, 0 for a pickup bar (NaN), a custom number as it is.
+        expect(printed({ index: 0, barNumber: NaN })).toBe(0)
+        expect(printed({ index: 1, barNumber: 10 })).toBe(10)
+        // A stand-in of alphaTab's tick lookup whose bars have no `barNumber`.
+        const { lookup } = midiOf(REPEATS)
+        const older = {
+            masterBars: lookup.masterBars.map(({ start, end, masterBar }) => ({
+                start,
+                end,
+                masterBar: {
+                    index: masterBar.index,
+                    timeSignatureDenominator: masterBar.timeSignatureDenominator
+                }
+            }))
+        }
+        expect(playedBars(older).map((bar) => bar.number)).toEqual([1, 2, 1, 2, 3])
     })
 
     it('shows for 8 played bars and more, for a piece with parts, and always on one line', () => {
@@ -226,10 +248,48 @@ describe('the position bar (#99)', () => {
         const live = bar.el.querySelector('[role="status"]')
         expect(live).not.toBeNull()
         expect(live!.getAttribute('aria-live')).toBe('polite')
+        expect(live!.getAttribute('aria-atomic')).toBe('false')
         expect(live!.textContent).toBe('')
         bar.say('Loop off')
         expect(bar.el.querySelectorAll('[role="status"]')).toHaveLength(1)
+        expect(live!.getAttribute('role')).toBe('status')
         expect(live!.textContent).toBe('Loop off')
+        bar.destroy()
+    })
+
+    it('one node per message: a message right after another is its own node, and no text joins another', () => {
+        const { bar } = made()
+        const live = bar.el.querySelector('[role="status"]')!
+        const texts = () => [...live.children].map((node) => node.textContent)
+        bar.say('Loop kept')
+        bar.say('Speed 60 %')
+        expect(texts()).toEqual(['Loop kept', 'Speed 60 %'])
+        expect(live.childNodes).toHaveLength(2)
+        bar.destroy()
+    })
+
+    it('keeps only the last two nodes, never grows a text, and the same words said again are a new node', () => {
+        const { bar } = made()
+        const live = bar.el.querySelector('[role="status"]')!
+        const nodes: Element[] = []
+        for (let i = 0; i < 5; i++) {
+            bar.say('Loop kept')
+            const node = live.lastElementChild!
+            expect(nodes).not.toContain(node)
+            nodes.push(node)
+            expect(live.children.length).toBeLessThanOrEqual(2)
+            expect([...live.children].map((child) => child.textContent)).toEqual(
+                i ? ['Loop kept', 'Loop kept'] : ['Loop kept']
+            )
+        }
+        // A node's text never changes once added.
+        expect(nodes.map((node) => node.textContent)).toEqual(Array<string>(5).fill('Loop kept'))
+        bar.say('Speed 80 %')
+        expect([...live.children].map((child) => child.textContent)).toEqual([
+            'Loop kept',
+            'Speed 80 %'
+        ])
+        expect(bar.el.querySelectorAll('[role="status"]')).toHaveLength(1)
         bar.destroy()
     })
 

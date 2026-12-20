@@ -717,6 +717,31 @@ describe('firstPlay', () => {
         expect(first.song()).toBe(times)
     })
 
+    it('marks a range of ticks as a drag does (#98): one beat is a beat, and a press before it is let go', () => {
+        const surface = document.createElement('div')
+        const api = new FakeApi(surface, { player: { playerMode: 2 } })
+        const { score, midi, lookup } = midiOf(REPEATS_AND_TEMPOS)
+        api.score = score
+        api.tickCache = lookup
+        const first = firstPlay(api as unknown as alphaTab.AlphaTabApi, surface)
+        api.midiLoad.fire(midi)
+        const bar = lookup.masterBars[1]!
+        // One beat: the beat marked, no range drawn.
+        expect(first.markRange(bar.start, bar.start + 960)).toBe(true)
+        expect(first.tick()).toBe(bar.start)
+        expect(surface.querySelectorAll('.mn-tab-start .mn-tab-start-range')).toHaveLength(0)
+        expect(surface.querySelectorAll('.mn-tab-start .mn-tab-start-beat')).toHaveLength(1)
+        // A press on the first beat, then the range: a move after it no longer drags from the press.
+        const beats = score.tracks[0]!.staves[0]!.bars[0]!.voices[0]!.beats
+        api.beatMouseDown.fire(beats[0])
+        expect(first.markRange(bar.start, bar.end)).toBe(true)
+        api.beatMouseMove.fire(beats[3])
+        expect(first.tick()).toBe(bar.start)
+        // Past the end: nothing marked, the mark stays.
+        expect(first.markRange(1e9, 1e9 + 960)).toBe(false)
+        expect(first.tick()).toBe(bar.start)
+    })
+
     it('hands nothing over without a mark', () => {
         const surface = document.createElement('div')
         const api = new FakeApi(surface, { player: { playerMode: 0 } })

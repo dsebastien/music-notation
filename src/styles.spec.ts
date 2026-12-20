@@ -524,7 +524,9 @@ describe('the position bar (#99)', () => {
                 'color: color-mix(in srgb, red 50%, blue)',
                 'color: oklch(from red l c h)'
             ].map((media) => valueOf(selector, '--mn-play-fill', media))
-        expect(steps(ROW)).toEqual(steps('.mn-play'))
+        // Set once on the block, for the row and the ends of the range in the score (slice 5).
+        expect(steps('.mn-tab')).toEqual(steps('.mn-play'))
+        expect(valueOf(ROW, '--mn-play-fill')).toBeNull()
         expect(valueOf('.mn-tab-position .mn-tab-played', 'background')).toBe('var(--mn-play-fill)')
     })
 })
@@ -615,6 +617,30 @@ describe('the loop range (#98)', () => {
         }
     })
 
+    it('gives the ends of the range in the score the handles’ hit areas, over alphaTab’s cursor, for a finger too (slice 5)', () => {
+        const GRIP = '.mn-tab-grip'
+        for (const media of [undefined, 'pointer: coarse'] as const) {
+            expect(valueOf(GRIP, 'width', media)).toBe(valueOf(HANDLE, 'width', media))
+            expect(valueOf(GRIP, 'margin-left', media)).toBe(valueOf(HANDLE, 'margin-left', media))
+            expect(valueOf(`${GRIP} + ${GRIP}`, 'margin-left', media)).toBe(
+                valueOf(END, 'margin-left', media)
+            )
+        }
+        // No pan, no text selected and no menu while a finger holds it; above alphaTab's cursor.
+        expect(valueOf(GRIP, 'touch-action')).toBe('none')
+        expect(valueOf(GRIP, 'user-select')).toBe('none')
+        expect(valueOf(GRIP, '-webkit-touch-callout')).toBe('none')
+        expect(Number(valueOf(GRIP, 'z-index'))).toBeGreaterThan(1000)
+        // As tall as its line; wider while it snaps to beats.
+        expect(valueOf(GRIP, 'background-size')).toBe('4px 100%')
+        expect(valueOf(`${GRIP}.mn-on`, 'background-size')).toBe('8px 100%')
+        // Its fill is the position bar's, set on the block (the bar's is not inherited there).
+        expect(valueOf('.mn-tab', '--mn-play-fill')).toBe('var(--mn-accent)')
+        expect(valueOf('.mn-tab .mn-tab-surface', '--mn-play-fill')).toBeNull()
+        expect(valueOf(GRIP, 'forced-color-adjust', forced)).toBe('none')
+        expect(valueOf(GRIP, '--mn-play-fill', forced)).toBe('Highlight')
+    })
+
     it("resets the clear button as the position row's buttons: a host's button rule doesn't reach it", () => {
         // A button and two classes (0,2,1) outrank a host's `button:not(.clickable-icon)` (0,1,1).
         expect(valueOf(CLEAR, 'all')).toBe('unset')
@@ -622,15 +648,21 @@ describe('the loop range (#98)', () => {
         expect(valueOf(CLEAR, 'width', 'pointer: coarse')).toBe('44px')
     })
 
-    it('outlines keyboard focus on the handles and the clear button as on the track (#184)', () => {
+    it('outlines keyboard focus on the handles as on the track (#184), and inside the clear button', () => {
         for (const selector of [
             '.mn-tab-position .mn-tab-track:focus-visible',
-            '.mn-tab-position .mn-tab-handle:focus-visible',
-            `${CLEAR}:focus-visible`
+            '.mn-tab-position .mn-tab-handle:focus-visible'
         ]) {
             expect(valueOf(selector, 'outline')).toBe('2px solid var(--mn-fg)')
             expect(valueOf(selector, 'outline-offset')).toBe('1px')
         }
+        // The clear button takes the row's ring, inside it: around it, the ring covered the
+        // trainer's pass or the bars just before it ("· 1"), and the chip keeps its width.
+        expect(valueOf(`${CLEAR}:focus-visible`, 'outline-offset')).toBeNull()
+        expect(valueOf('.mn-tab-position button:focus-visible', 'outline')).toBe(
+            '2px solid var(--mn-fg)'
+        )
+        expect(valueOf('.mn-tab-position button:focus-visible', 'outline-offset')).toBe('-2px')
     })
 
     it('keeps the range, its handles and the chip in forced colors', () => {
@@ -666,9 +698,9 @@ describe('the parts and the loop range on one position bar (#99, #98)', () => {
         expect(indexOf('.mn-block .mn-tab-position button')).toBeGreaterThan(reset)
         expect(valueOf(CLEAR, 'all')).toBe('unset')
         expect(valueOf(CLEAR, 'border-radius')).toBe('4px')
-        // The row's focus rule (offset -2 px, 0,2,1) is outranked by the clear button's own
-        // (0,3,1): 1 px outside, as on the track (#184).
-        expect(valueOf(`${CLEAR}:focus-visible`, 'outline-offset')).toBe('1px')
+        // The row's focus rule (offset -2 px, 0,2,1) comes after the reset (0,2,1), so it wins:
+        // the clear button's ring is inside it.
+        expect(indexOf('.mn-tab-position button:focus-visible')).toBeGreaterThan(reset)
         expect(valueOf('.mn-tab-position button:focus-visible', 'outline-offset')).toBe('-2px')
         // No later rule takes the hover's background away again.
         const hover = indexOf('.mn-tab-position button:hover')
@@ -703,6 +735,30 @@ describe('the parts and the loop range on one position bar (#99, #98)', () => {
         expect(valueOf('.mn-tab-position .mn-tab-chip', 'margin', NARROW_TOUCH)).toBe('4px 0 0')
         // A wide block keeps the chip after the total, with and without parts.
         expect(valueOf('.mn-tab .mn-tab-position', 'display')).toBe('flex')
+    })
+})
+
+describe('Keep on the loop chip (#98, slice 7)', () => {
+    const KEEP = '.mn-tab-position button.mn-tab-keep-loop'
+
+    it("is reset as the row's buttons, before their hover and hand; hidden stays hidden; 44 px with touch", () => {
+        const at = (selector: string) =>
+            rulesOf(STYLES).findIndex(
+                (rule) => rule.media === null && rule.selectors.includes(selector)
+            )
+        expect(valueOf(KEEP, 'all')).toBe('unset')
+        expect(at(KEEP)).toBeGreaterThanOrEqual(0)
+        expect(at('.mn-tab-position button:hover')).toBeGreaterThan(at(KEEP))
+        expect(at('.mn-block .mn-tab-position button')).toBeGreaterThan(at(KEEP))
+        // `all: unset` would show a button with `hidden`.
+        expect(valueOf(`${KEEP}[hidden]`, 'display')).toBe('none')
+        expect(valueOf(KEEP, 'line-height')).toBe('24px')
+        // On the line's top, as tall as the clear button: the chip's line stays 24 px (on the
+        // baseline its 11 px text sat 1 px off the clear button's 14 px, and the row grew 1 px).
+        expect(valueOf(KEEP, 'display')).toBe('inline-block')
+        expect(valueOf(KEEP, 'vertical-align')).toBe('top')
+        expect(valueOf(KEEP, 'line-height', 'pointer: coarse')).toBe('44px')
+        expect(valueOf(KEEP, 'min-width', 'pointer: coarse')).toBe('44px')
     })
 })
 

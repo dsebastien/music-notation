@@ -32,6 +32,7 @@ describe('parseTabSource', () => {
             mute: null,
             solo: null,
             hand: null,
+            loop: null,
             notes: [],
             tex: ':4 3.3 0.2',
             texLine: 0,
@@ -968,8 +969,8 @@ describe('the tab and score bar looks and works like the other bars (#82)', () =
         expect(bar.getAttribute('aria-label')).toBe('Playback')
         const iconOf = (label: string) =>
             bar.querySelector(`button[aria-label="${label}"] svg`)!.getAttribute('class')
-        // Count-in is a switch of the settings panel (#185).
-        expect(bar.querySelector('.mn-settings-panel [role="switch"].mn-tab-count')).not.toBeNull()
+        // Count-in is a row of the settings panel (#185): a choice since #98 (decision 11).
+        expect(bar.querySelector('.mn-settings-panel [role="group"].mn-tab-count')).not.toBeNull()
         expect(iconOf('Metronome')).toContain('mn-play-icon-click')
         expect(iconOf('Loop')).toContain('mn-play-icon-loop')
         // The tempo shows in BPM, with the speed in percent next to it (#114).
@@ -1470,17 +1471,25 @@ describe('renderTab, the settings panel (#185)', () => {
     it('turns the count-in on and off from the panel, before and while it plays', async () => {
         const { api, switchOf, h, marked, done } = await draw()
         const count = switchOf('mn-tab-count')
-        expect(count.getAttribute('role')).toBe('switch')
-        expect(count.getAttribute('aria-checked')).toBe('false')
-        count.click()
-        expect(count.getAttribute('aria-checked')).toBe('true')
+        // One choice row (#98, decision 11); Every pass needs alphaTab's `playerFinished`,
+        // which this stand-in lacks.
+        expect(count.getAttribute('role')).toBe('group')
+        const option = (value: string) =>
+            count.querySelector<HTMLButtonElement>(`[data-value="${value}"]`)!
+        expect([...count.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+            'Off',
+            'At the start'
+        ])
+        expect(option('off').getAttribute('aria-pressed')).toBe('true')
+        option('start').click()
+        expect(option('start').getAttribute('aria-pressed')).toBe('true')
         expect(marked()).toBe(true)
         h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
         api.player = {}
         api.playerReady.fire()
         await new Promise((r) => setTimeout(r, 0))
         expect(api.countInVolume).toBe(1)
-        count.click()
+        option('off').click()
         expect(api.countInVolume).toBe(0)
         expect(marked()).toBe(false)
         done()
@@ -1508,14 +1517,16 @@ describe('renderTab, the settings panel (#185)', () => {
         switchOf('mn-tab-names').click()
         expect(switchOf('mn-tab-names').getAttribute('aria-checked')).toBe('false')
         switchOf('mn-tab-follow').click()
-        switchOf('mn-tab-count').click()
+        switchOf('mn-tab-count [data-value="start"]').click()
         settings.click()
         panel.querySelector<HTMLButtonElement>('.mn-settings-reset')!.click()
         expect(view('tab').getAttribute('aria-pressed')).toBe('true')
         expect(keep.hidden).toBe(true)
         expect(switchOf('mn-tab-names').getAttribute('aria-checked')).toBe('true')
         expect(switchOf('mn-tab-follow').getAttribute('aria-checked')).toBe('false')
-        expect(switchOf('mn-tab-count').getAttribute('aria-checked')).toBe('false')
+        expect(switchOf('mn-tab-count [data-value="off"]').getAttribute('aria-pressed')).toBe(
+            'true'
+        )
         expect(marked()).toBe(false)
         // Drawn again once for the view and once for the names.
         expect(api.renders).toBe(4)
@@ -1548,7 +1559,7 @@ describe('renderTab, the settings panel (#185)', () => {
         expect(result.el.contains(panel)).toBe(true)
         // The first row: the view.
         expect(document.activeElement).toBe(view('tab'))
-        switchOf('mn-tab-count').dispatchEvent(
+        switchOf('mn-tab-follow').dispatchEvent(
             new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
         )
         expect(panel.hidden).toBe(true)
@@ -1557,7 +1568,7 @@ describe('renderTab, the settings panel (#185)', () => {
         // Space on a switch of the panel is the switch's, not Play's.
         settings.click()
         const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
-        switchOf('mn-tab-count').dispatchEvent(space)
+        switchOf('mn-tab-follow').dispatchEvent(space)
         expect(space.defaultPrevented).toBe(false)
         done()
     })

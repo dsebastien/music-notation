@@ -38,6 +38,11 @@ export function spanToShow(system: Span, view: Span, margin = 0): Span {
 
 const SCROLLS = new Set(['auto', 'scroll', 'overlay'])
 
+/** Whether an element scrolls up and down (sideways with `x`) and has more than it shows. */
+export const scrolls = (el: HTMLElement, win: Window, x = false): boolean =>
+    SCROLLS.has(win.getComputedStyle(el)[x ? 'overflowX' : 'overflowY']) &&
+    (x ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight) > 1
+
 /**
  * The nearest element around `el` (itself included) that scrolls up and down and has more than
  * it shows; null when that is the page.
@@ -48,12 +53,7 @@ export function scrollerOf(el: Element): HTMLElement | null {
     const root = el.ownerDocument.scrollingElement ?? el.ownerDocument.documentElement
     for (let node: Element | null = el; node; node = node.parentElement) {
         if (node === root || node === el.ownerDocument.body) return null
-        if (!(node instanceof win.HTMLElement)) continue
-        if (
-            SCROLLS.has(win.getComputedStyle(node).overflowY) &&
-            node.scrollHeight > node.clientHeight + 1
-        )
-            return node
+        if (node instanceof win.HTMLElement && scrolls(node, win)) return node
     }
     return null
 }
@@ -61,10 +61,16 @@ export function scrollerOf(el: Element): HTMLElement | null {
 /** Keys that scroll by hand. */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown'])
 
-/** Whether an event targets the position bar's row (#99): its keys and its drag move the music. */
+/**
+ * Whether an event targets the position bar's row (#99), whose keys and drag move the music, or an
+ * end of the loop range in the score (#98, slice 5), whose drag moves the range.
+ */
 const onPosition = (event: Event): boolean => {
     const target = event.target as Element | null
-    return typeof target?.closest === 'function' && target.closest('.mn-tab-position') !== null
+    return (
+        typeof target?.closest === 'function' &&
+        target.closest('.mn-tab-position, .mn-tab-grip') !== null
+    )
 }
 
 export interface Follow {
@@ -154,7 +160,8 @@ export function followScroll(el: Element, options: FollowOptions = {}): Follow {
             tell()
         },
         show(system, covered = 0) {
-            if (!on || paused || !win) return
+            // An end of the loop range pressed (#98, slice 5): the music stays under the pointer.
+            if (!on || paused || !win || el.querySelector('.mn-tab-grip.mn-pressed')) return
             if (system.bottom <= system.top) return
             const scroller = scrollerOf(el)
             const box = scroller?.getBoundingClientRect()

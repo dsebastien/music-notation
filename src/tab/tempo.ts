@@ -87,6 +87,15 @@ export function typed(text: string, unit: TempoUnit, tempo: number | null): numb
     return unit === 'bpm' && tempo ? speedFor(n, tempo) : clamp(n / 100)
 }
 
+/** A button of the tempo control and of the speed trainer's rows (#98): named, its name its title. */
+export function tempoButton(doc: Document, cls: string, text: string, label: string) {
+    const b = html(doc, 'button', cls, text)
+    b.type = 'button'
+    b.setAttribute('aria-label', label)
+    b.title = label
+    return b
+}
+
 export interface TempoControl {
     /** What goes on the bar. */
     field: HTMLElement
@@ -94,6 +103,10 @@ export interface TempoControl {
     speed(): number
     /** The tempo where the music is changed (a tempo change in the score): written again. */
     refresh(): void
+    /** The unit shown (percent when the tempo isn't known). */
+    unit: () => TempoUnit
+    /** Shows a speed set from outside (the speed trainer, #98); `set` is not called. */
+    to(speed: number): void
 }
 
 export interface TempoOptions {
@@ -115,22 +128,15 @@ export function tempoControl(doc: Document, options: TempoOptions): TempoControl
     const field = html(doc, 'span', 'mn-tempo')
     field.setAttribute('role', 'group')
     field.setAttribute('aria-label', tr('tab.tempo.group'))
-    const button = (cls: string, text: string, label: string) => {
-        const b = html(doc, 'button', cls, text)
-        b.type = 'button'
-        b.setAttribute('aria-label', label)
-        b.title = label
-        return b
-    }
-    const down = button('mn-tempo-down', '−', tr('tab.tempo.slower'))
-    const up = button('mn-tempo-up', '+', tr('tab.tempo.faster'))
+    const down = tempoButton(doc, 'mn-tempo-down', '−', tr('tab.tempo.slower'))
+    const up = tempoButton(doc, 'mn-tempo-up', '+', tr('tab.tempo.faster'))
     const input = html(doc, 'input', 'mn-tempo-value')
     input.type = 'text'
     input.inputMode = 'numeric'
     input.size = 3
     input.autocomplete = 'off'
-    const unitButton = button('mn-tempo-unit', 'BPM', tr('tab.tempo.toPercent'))
-    const other = button('mn-tempo-other', '', tr('tab.tempo.reset'))
+    const unitButton = tempoButton(doc, 'mn-tempo-unit', 'BPM', tr('tab.tempo.toPercent'))
+    const other = tempoButton(doc, 'mn-tempo-other', '', tr('tab.tempo.reset'))
     /** Whether the reader is typing a value not committed yet. */
     let editing = false
     input.addEventListener('input', () => (editing = true))
@@ -205,5 +211,14 @@ export function tempoControl(doc: Document, options: TempoOptions): TempoControl
     })
     field.append(down, input, unitButton, up, other)
     show()
-    return { field, speed: () => speed, refresh: show }
+    return {
+        field,
+        speed: () => speed,
+        refresh: show,
+        unit: shownUnit,
+        to(next) {
+            speed = clamp(next)
+            show()
+        }
+    }
 }
