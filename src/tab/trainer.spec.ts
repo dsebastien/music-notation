@@ -589,6 +589,30 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
         result.destroy()
     })
 
+    it('with Off or At the start, alphaTab loops by itself: a Pause after the end of a pass pauses, and a stop starts no pass', async () => {
+        const { api, loop, count, playButton, state, play, result } = await drawn()
+        loop.click()
+        await play()
+        for (const value of ['off', 'start']) {
+            count(value)
+            state(true)
+            // A pass ends: alphaTab plays the next one itself, with no stop.
+            api.playerFinished!.fire()
+            const from = api.calls.length
+            playButton.click()
+            await tick()
+            await tick()
+            expect(api.calls.slice(from)).toEqual([`playPause ${value === 'off' ? 0 : 1}`])
+            state(false)
+            expect(api.calls.filter((c) => c.startsWith('play '))).toEqual([])
+            expect(playButton.getAttribute('aria-label')).toBe('Play')
+            playButton.click()
+            await tick()
+            await tick()
+        }
+        result.destroy()
+    })
+
     it('Stop or Pause right at the end of a pass: no next pass', async () => {
         const { api, loop, count, playButton, state, play, q, result } = await drawn()
         loop.click()
@@ -696,6 +720,9 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
             isSeek: false
         })
         expect(tempo()).toBe('120')
+        // As in Chrome: at `playerFinished` alphaTab's position is at the range's end or past it
+        // (15,376 for an end at 15,360), in bar 6 here (200 BPM).
+        api.at = 5 * BAR + 16
         api.playerFinished!.fire()
         expect(said()).toBe('Speed 78 BPM')
         expect(tempo()).toBe('78')
