@@ -359,20 +359,40 @@ describe('the parts on the position bar (#99)', () => {
         fr.parts!.destroy()
     })
 
-    it('on a score with a pickup, the message says the bars as printed: the part where it is printed, the first bar 0', () => {
+    it('on a score with a pickup, the message says the bars as printed: the part where it is printed, the first bar after the pickup', () => {
         // A pickup of one beat (printed 0), then bars printed 1 to 6; "Verse" starts on the
-        // score's bar 4, printed 4.
+        // score's bar 4, printed 4: bars 1 to 3 are a gap, the pickup alone is not.
         const tex = `\\tempo 120 .\n\\ac :4 0.6 | ${song('', '', '', '\\section "Verse"', '', '').split('\n')[1]}`
         const { bar, parts } = made(tex)
         expect(bar.el.querySelector('.mn-tab-parts-note')!.textContent).toBe(
-            'The parts do not cover the song: "Verse" starts at bar 4. Add a \\section at bar 0.'
+            'The parts do not cover the song: "Verse" starts at bar 4. Add a \\section at bar 1.'
         )
         parts!.destroy()
         const fr = made(tex, 'fr')
         expect(fr.bar.el.querySelector('.mn-tab-parts-note')!.textContent).toBe(
-            'Les parties ne couvrent pas le morceau : « Verse » commence à la mesure 4. Ajoutez un \\section à la mesure 0.'
+            'Les parties ne couvrent pas le morceau : « Verse » commence à la mesure 4. Ajoutez un \\section à la mesure 1.'
         )
         fr.parts!.destroy()
+    })
+
+    it('a pickup bar alone before the first part is no gap (the owner, 2026-12-20): no message; bar 1 before it is one', () => {
+        // The pickup leads into the verse: "Verse" on bar 1, the pickup outside it.
+        const body = (...heads: string[]) => song(...heads).split('\n')[1]
+        const tex = `\\tempo 120 .\n\\ac :4 0.6 | ${body('\\section "Verse"', '', '', '\\section "Chorus"', '', '')}`
+        for (const language of ['en', 'fr'] as const) {
+            const { bar, parts, names } = made(tex, language)
+            expect(bar.el.querySelector('.mn-tab-parts-note')).toBeNull()
+            // The pickup keeps its segment, with no name.
+            expect(bar.parts.querySelectorAll('.mn-tab-part')).toHaveLength(3)
+            expect(names().map((b) => b.textContent)).toEqual(['Verse', 'Chorus'])
+            parts!.destroy()
+        }
+        // Bar 1 (a real bar) before the first part: the message stays.
+        const late = made(`\\tempo 120 .\n\\ac :4 0.6 | ${body('', '\\section "Verse"', '', '')}`)
+        expect(late.bar.el.querySelector('.mn-tab-parts-note')!.textContent).toBe(
+            'The parts do not cover the song: "Verse" starts at bar 2. Add a \\section at bar 1.'
+        )
+        late.parts!.destroy()
     })
 
     it('has no message when the parts cover the song', () => {
