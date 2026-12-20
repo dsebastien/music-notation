@@ -695,6 +695,11 @@ function playerBar(
     /** The speed trainer (#98), with `playerFinished` only. */
     trainer: Trainer | null
     /**
+     * alphaTab plays a pass the library started (a count-in before every pass), not the reader's
+     * Play: a pause of Follow by a scroll by hand stays (owner, 2026-12-20).
+     */
+    passing: () => boolean
+    /**
      * The time on the bar, and where the position goes: `to` sends it to the position bar (#99),
      * which takes the time off the bar (decision 1).
      */
@@ -807,6 +812,11 @@ function playerBar(
     let playing = false
     /** A pass ended with a count-in before every pass: the next one, once alphaTab stopped. */
     let again = false
+    /**
+     * alphaTab plays a pass the library started (`again`), not the reader's Play: its Playing
+     * states end no pause of Follow (owner, 2026-12-20). Until alphaTab next stops or pauses.
+     */
+    let passing = false
     /** Seeks: never past the end of a loop (`inRange`: alphaTab's Play would hang there). */
     const seek = (tick: number) => {
         try {
@@ -1075,11 +1085,13 @@ function playerBar(
     api.playerStateChanged.on((e) => {
         // PlayerState.Playing (the module's enum, compared by value).
         playing = Number(e.state) === Number(alphaTab.synth.PlayerState.Playing)
+        if (!playing) passing = false
         if (counting && playing && ++counting.seen > 1) counted()
         else if (settling && !playing) settled()
         else if (again && !playing) {
             // Stopped at the start of the range: the next pass, with its count-in (prototype 3).
             again = false
+            passing = true
             counting = { from: Number(api.tickPosition) || 0, then: 'play', to: null, seen: 0 }
             hold(true)
             try {
@@ -1197,6 +1209,7 @@ function playerBar(
         },
         count,
         trainer,
+        passing: () => passing,
         time: {
             to: (next) => {
                 show = next
@@ -1710,7 +1723,11 @@ export function renderTab(
                         // The speed trainer (#98), in a group of its own after the other rows.
                         played.trainer?.rows(settings.group(tr('playback.loop')))
                         current.playerStateChanged.on((e) => {
-                            if (Number(e.state) === Number(at.synth?.PlayerState.Playing))
+                            // The reader's Play, not a pass the library starts (owner, 2026-12-20).
+                            if (
+                                Number(e.state) === Number(at.synth?.PlayerState.Playing) &&
+                                !played.passing()
+                            )
                                 follow.playing()
                         })
                         current.playerPositionChanged.on(() => {
@@ -1811,7 +1828,10 @@ export function renderTab(
                                 fit.drawn()
                             })
                             current.playerStateChanged.on((e) => {
-                                if (Number(e.state) === Number(at.synth.PlayerState.Playing))
+                                if (
+                                    Number(e.state) === Number(at.synth.PlayerState.Playing) &&
+                                    !played.passing()
+                                )
                                     control.playing()
                             })
                             // Drawn again at its own width after full screen: its height is its own.
