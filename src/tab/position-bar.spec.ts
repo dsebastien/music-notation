@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from 'bun:test'
+import { describe, expect, it } from 'bun:test'
 import * as alphaTab from '@coderline/alphatab'
 import { listeners } from '../playback/listeners.fixture.js'
 import { translatorFor } from '../i18n/translate.js'
@@ -7,6 +7,7 @@ import {
     keyTarget,
     playedBars,
     positionBar,
+    printed,
     positionShown,
     type PlayedBar
 } from './position-bar.js'
@@ -37,6 +38,27 @@ describe('the bars of the position bar (#99)', () => {
         expect(played.map((bar) => bar.index)).toEqual([0, 1, 0, 1, 2])
         expect(played.map((bar) => bar.start)).toEqual([0, 3840, 7680, 11520, 15360])
         expect(played.at(-1)).toEqual({ index: 2, number: 3, start: 15360, end: 18240, beat: 960 })
+    })
+
+    it('numbers the bars by their index from an alphaTab without `barNumber`', () => {
+        expect(printed({ index: 0 })).toBe(1)
+        expect(printed({ index: 4 })).toBe(5)
+        // With it: as printed, 0 for a pickup bar (NaN), a custom number as it is.
+        expect(printed({ index: 0, barNumber: NaN })).toBe(0)
+        expect(printed({ index: 1, barNumber: 10 })).toBe(10)
+        // A stand-in of alphaTab's tick lookup whose bars have no `barNumber`.
+        const { lookup } = midiOf(REPEATS)
+        const older = {
+            masterBars: lookup.masterBars.map(({ start, end, masterBar }) => ({
+                start,
+                end,
+                masterBar: {
+                    index: masterBar.index,
+                    timeSignatureDenominator: masterBar.timeSignatureDenominator
+                }
+            }))
+        }
+        expect(playedBars(older).map((bar) => bar.number)).toEqual([1, 2, 1, 2, 3])
     })
 
     it('shows for 8 played bars and more, for a piece with parts, and always on one line', () => {
