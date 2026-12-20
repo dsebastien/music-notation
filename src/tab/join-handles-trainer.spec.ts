@@ -437,8 +437,11 @@ describe('the ends of the range in the score with the speed trainer (#98, slices
         expect(label()).toBe('Loop: bars 10 to 19')
         expect(drawn()).toEqual([2, false, false])
         expect(grips[1]!.style.top).toBe('104px')
+        // alphaTab's lookup keeps the range alphaTab plays, until the count-in's end.
+        expect(api.tickCache!.playbackRange).toEqual({ startTick: 9 * BAR, endTick: 10 * BAR })
         state(true)
         expect(api.held).toEqual({ startTick: 9 * BAR, endTick: 19 * BAR })
+        expect(api.tickCache!.playbackRange).toEqual({ startTick: 9 * BAR, endTick: 19 * BAR })
         expect(drawn()).toEqual([2, false, false])
         // The end handle of the position bar, in the next pass's count-in: the same.
         api.playerFinished.fire()

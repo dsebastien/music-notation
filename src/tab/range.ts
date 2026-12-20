@@ -299,7 +299,17 @@ export function loopRange(
             const lookup = api.tickCache!
             const bounds = events.renderer!.boundsLookup!
             const tracks = new Set((events.tracks ?? score?.tracks ?? []).map((t) => t.index))
-            const beat = (tick: number) => bounds.findBeat(lookup.findBeat(tracks, tick)!.beat)!
+            // alphaTab's lookup finds no beat past the end of the range it plays, which a count-in
+            // keeps until its end (#228): the range drawn is this one, not alphaTab's.
+            const beat = (tick: number) => {
+                const held = lookup.playbackRange
+                lookup.playbackRange = null
+                try {
+                    return bounds.findBeat(lookup.findBeat(tracks, tick)!.beat)!
+                } finally {
+                    lookup.playbackRange = held
+                }
+            }
             const runs: PlayedBar[][] = []
             for (const played of bars)
                 if (played.end > r.start && played.start < r.end) {
