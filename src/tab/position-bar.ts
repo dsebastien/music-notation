@@ -180,8 +180,11 @@ export interface PositionBar {
  */
 export type Grab = (f: number, done: boolean, shift: boolean) => void
 
-/** How far (px) a pointer goes before a press on a handle is a drag: a finger wobbles more. */
-const MOVED = { mouse: 3, touch: 8 }
+/**
+ * How far (px) a pointer goes before a press on a handle is a drag: a finger wobbles more. The
+ * ends of the range in the score use it too (`range-handles.ts`).
+ */
+export const MOVED = { mouse: 3, touch: 8 }
 
 /** Position events the thumb waits, after a seek, for the music to get there (a seek lost). */
 const HOLD_EVENTS = 30

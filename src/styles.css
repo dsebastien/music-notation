@@ -537,6 +537,9 @@
    shown; it also stays at the bottom of the screen while a long score scrolls. */
 .mn-tab {
     position: relative;
+    /* The fill of the position bar (#99) and of the ends of the range in the score (slice 5), in
+       three steps as Play's: the bar sets its own. */
+    --mn-play-fill: var(--mn-accent);
 }
 
 /* A block scrolls sideways when a row of diagrams is wider than it (`.mn-block`), which makes it
@@ -635,17 +638,16 @@
     pointer-events: auto;
     user-select: none;
     -webkit-user-select: none;
-    --mn-play-fill: var(--mn-accent);
 }
 
 @supports (color: color-mix(in srgb, red 50%, blue)) {
-    .mn-tab .mn-tab-position {
+    .mn-tab {
         --mn-play-fill: color-mix(in srgb, var(--mn-accent) 88%, #000);
     }
 }
 
 @supports (color: oklch(from red l c h)) {
-    .mn-tab .mn-tab-position {
+    .mn-tab {
         --mn-play-fill: oklch(from var(--mn-accent) clamp(0.53, l, 0.57) min(c, 0.12) h);
     }
 }
@@ -1031,7 +1033,9 @@
     outline: 1px dashed var(--mn-accent);
 }
 
-.mn-tab-handle {
+/* The ends of the range in the score (slice 5) are the same handles, as tall as their line. */
+.mn-tab-handle,
+.mn-tab-grip {
     position: absolute;
     top: 0;
     bottom: 0;
@@ -1043,9 +1047,23 @@
     background: linear-gradient(var(--mn-play-fill) 0 0) right 1px center / 4px 18px no-repeat;
 }
 
-.mn-tab-handle + .mn-tab-handle {
+.mn-tab-handle + .mn-tab-handle,
+.mn-tab-grip + .mn-tab-grip {
     margin-left: -3px;
     background-position: left 1px center;
+}
+
+/* Over alphaTab's cursor (1000); a finger held still (beats, `mn-on`) makes the line wider. */
+.mn-tab-grip {
+    z-index: 1001;
+    background-size: 4px 100%;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.mn-tab-grip.mn-on {
+    background-size: 8px 100%;
 }
 
 .mn-tab-chip {
@@ -1061,12 +1079,14 @@
 }
 
 @media (pointer: coarse) {
-    .mn-tab-handle {
+    .mn-tab-handle,
+    .mn-tab-grip {
         width: 40px;
         margin-left: -36px;
     }
 
-    .mn-tab-handle + .mn-tab-handle {
+    .mn-tab-handle + .mn-tab-handle,
+    .mn-tab-grip + .mn-tab-grip {
         margin-left: -4px;
     }
 
@@ -1112,7 +1132,8 @@
 
 /* Forced colors drop tints and gradients: outlines, and the handles in system colors. */
 @media (forced-colors: active) {
-    .mn-tab-handle {
+    .mn-tab-handle,
+    .mn-tab-grip {
         forced-color-adjust: none;
         --mn-play-fill: Highlight;
     }

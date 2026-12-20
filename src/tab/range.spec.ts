@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import * as alphaTab from '@coderline/alphatab'
 import { listeners } from '../playback/listeners.fixture.js'
 import { playedBars, type PlayedBar } from './position-bar.js'
+import { LONG_PRESS } from './range-handles.js'
 import { barRange, barsOf, placeEnd, rangeKey, snaps } from './range.js'
 import { renderTab, type AlphaTabModule } from './index.js'
 
@@ -1565,6 +1566,412 @@ describe('the loop range of a tab (#98)', () => {
         await tick()
         expect(api.calls.at(-1)).toBe('playPause')
         page.result.destroy()
+    })
+
+    /**
+     * A score of 16 bars a line (64 bars: four lines), 40 px a bar and 10 px a beat, each line 100
+     * px below the last: where alphaTab draws a beat, and the beat at a point (`getBeatAtPos`).
+     */
+    const lines = (api: FakeApi) => {
+        const model = (bar: number, i: number) =>
+            api.score!.tracks[0]!.staves[0]!.bars[bar]!.voices[0]!.beats[i]!
+        const system = (line: number) => ({
+            index: line,
+            visualBounds: { x: 0, y: line * 100, w: 640, h: 80 },
+            realBounds: { x: 0, y: line * 100, w: 640, h: 80 }
+        })
+        const staffSystems = [0, 1, 2, 3].map(system)
+        const bounds = {
+            staffSystems,
+            findBeat(beat: alphaTab.model.Beat) {
+                const bar = beat.voice.bar.index
+                const line = Math.floor(bar / 16)
+                const x = (bar % 16) * 40
+                return {
+                    onNotesX: x + beat.index * 10 + 5,
+                    realBounds: { x: x + beat.index * 10, y: line * 100, w: 10, h: 80 },
+                    beat,
+                    barBounds: {
+                        masterBarBounds: {
+                            visualBounds: { x, y: line * 100 + 4, w: 40, h: 70 },
+                            realBounds: { x, y: line * 100, w: 40, h: 80 },
+                            staffSystemBounds: system(line)
+                        }
+                    }
+                }
+            },
+            getBeatAtPos(x: number, y: number) {
+                const line = Math.floor(y / 100)
+                if (line < 0 || line > 3 || y - line * 100 > 80) return null
+                const at = Math.max(0, Math.min(639, x))
+                return model(line * 16 + Math.floor(at / 40), Math.floor((at % 40) / 10))
+            }
+        }
+        api.renderer = { ...api.renderer, boundsLookup: bounds as never }
+    }
+
+    describe('the ends of the range in the score (slice 5)', () => {
+        /** A drawn 64-bar tab on four lines, a loop on bar 10, and its two grips in the score. */
+        async function gripped(shape: (api: FakeApi) => void = lines) {
+            const d = await drawn(bars(64), shape)
+            // The start on bar 10 by the position bar (a tick: the first Play's seek is answered).
+            const lane = d.h.querySelector<HTMLElement>('.mn-tab-lane')!
+            for (const type of ['pointerdown', 'pointerup'])
+                lane.dispatchEvent(
+                    new PointerEvent(type, { bubbles: true, clientX: 95, pointerId: 1 })
+                )
+            d.loop.click()
+            const grips = [...d.h.querySelectorAll<HTMLElement>('.mn-tab-surface .mn-tab-grip')]
+            const at = (grip: number, type: string, x: number, y: number, more = {}) =>
+                grips[grip]!.dispatchEvent(
+                    new PointerEvent(type, {
+                        bubbles: true,
+                        cancelable: true,
+                        clientX: x,
+                        clientY: y,
+                        pointerId: 7,
+                        pointerType: 'mouse',
+                        ...more
+                    })
+                )
+            /** A drag of a grip from where it is to each point, then the release at the last. */
+            const drag = (grip: number, ...points: [number, number, object?][]) => {
+                const [x, y] = [grips[grip]!.style.left, grips[grip]!.style.top].map(parseFloat)
+                at(grip, 'pointerdown', x!, y! + 20)
+                for (const [px, py, more] of points) at(grip, 'pointermove', px, py, more)
+                const [lx, ly] = points.at(-1)!
+                at(grip, 'pointerup', lx, ly)
+            }
+            const label = () => d.chip!.getAttribute('aria-label')
+            return { ...d, grips, at, drag, label }
+        }
+
+        it('stand at the first and the last beat of the range, across lines; not without a range; pointer only', async () => {
+            const { h, result, grips, handles, key, chip } = await gripped()
+            expect(grips).toHaveLength(2)
+            const place = (g: HTMLElement) => [g.style.left, g.style.top, g.style.height]
+            // Bar 10: the 10th bar of the first line (360 to 400 px).
+            expect(place(grips[0]!)).toEqual(['360px', '4px', '70px'])
+            expect(place(grips[1]!)).toEqual(['400px', '4px', '70px'])
+            for (let i = 0; i < 8; i++) key(handles[1]!, 'ArrowRight')
+            // Bars 10 to 18: the end on the second line, after its second bar.
+            expect(place(grips[1]!)).toEqual(['80px', '104px', '70px'])
+            for (const g of grips) {
+                expect(g.getAttribute('aria-hidden')).toBe('true')
+                expect(g.tabIndex).toBe(-1)
+            }
+            chip!.querySelector<HTMLButtonElement>('.mn-tab-clear')!.click()
+            expect(grips.every((g) => g.hidden)).toBe(true)
+            result.destroy()
+            expect(h.querySelectorAll('.mn-tab-grip')).toHaveLength(0)
+        })
+
+        it('dragged, they grow and shrink the range by bars, by beats with Shift, across a line break; set at the release; nothing loads before Play', async () => {
+            const { api, result, drag, at, label, chip, q } = await gripped()
+            // The end to bar 19 (the second line's third bar): the bar under the pointer is in.
+            at(1, 'pointerdown', 400, 30)
+            at(1, 'pointermove', 85, 130)
+            expect(chip!.textContent).toBe('Bars 10-19×')
+            // The time of the end on the left while it moves: bar 19's end, 0:38.
+            expect(q('.mn-tab-elapsed')!.textContent).toBe('0:38')
+            expect(label()).toBe('Loop: bars 10 to 19')
+            at(1, 'pointerup', 85, 130)
+            expect(label()).toBe('Loop: bars 10 to 19')
+            // Shrunk to bar 12 with Shift: its second beat is the last.
+            drag(1, [455, 30, { shiftKey: true }])
+            expect(label()).toBe('Loop: bars 10 to 12')
+            expect(q('.mn-tab-handle:last-child')!.getAttribute('aria-valuetext')).toBe(
+                'Bar 12, beat 2'
+            )
+            // The start back to bar 3, then past the end: it stops one bar before it.
+            drag(0, [85, 40])
+            expect(label()).toBe('Loop: bars 3 to 12')
+            drag(0, [600, 340])
+            expect(label()).toBe('Loop: bar 12')
+            // The end before the start: one bar after it.
+            drag(1, [5, 5])
+            expect(label()).toBe('Loop: bar 12')
+            expect(api.settings.player['playerMode']).toBe(0)
+            expect(api.calls).toEqual([])
+            result.destroy()
+        })
+
+        it('while a grip is pressed alphaTab scrolls nothing (full screen, one line): the music stays under the pointer', async () => {
+            const { api, result, at } = await gripped()
+            const scrolls = api as unknown as { customScrollHandler?: alphaTab.IScrollHandler }
+            expect(scrolls.customScrollHandler).toBeUndefined()
+            for (const up of ['pointerup', 'pointercancel']) {
+                at(1, 'pointerdown', 400, 30)
+                const still = scrolls.customScrollHandler!
+                expect(Object.keys(still).sort()).toEqual(['forceScrollTo', 'onBeatCursorUpdating'])
+                expect(still.forceScrollTo({} as never)).toBeUndefined()
+                at(1, 'pointermove', 85, 130)
+                at(1, up, 85, 130)
+                // Its own scroll again, as the reader set it (Follow goes on).
+                expect(scrolls.customScrollHandler).toBeUndefined()
+            }
+            // A handler of the host's comes back after the press.
+            const own = { forceScrollTo() {}, onBeatCursorUpdating() {}, [Symbol.dispose]() {} }
+            scrolls.customScrollHandler = own
+            at(0, 'pointerdown', 360, 30)
+            expect(scrolls.customScrollHandler).not.toBe(own)
+            at(0, 'pointerup', 360, 30)
+            expect(scrolls.customScrollHandler).toBe(own)
+            at(1, 'pointerdown', 400, 30)
+            result.destroy()
+            expect(scrolls.customScrollHandler).toBe(own)
+        })
+
+        it('after a drag, set or cancelled, the time on the left is the music’s again, not the dragged end’s', async () => {
+            const { result, at, q } = await gripped()
+            const elapsed = () => q('.mn-tab-elapsed')!.textContent
+            const before = elapsed()
+            for (const up of ['pointerup', 'pointercancel']) {
+                at(1, 'pointerdown', 400, 30)
+                at(1, 'pointermove', 85, 130)
+                expect(elapsed()).toBe('0:38')
+                at(1, up, 85, 130)
+                expect(elapsed()).toBe(before)
+            }
+            result.destroy()
+        })
+
+        it('near the bar at the bottom of the screen a drag scrolls the page: the band lies above the bar, not under it', async () => {
+            const { h, result, at } = await gripped()
+            const win = window as unknown as Record<string, unknown>
+            const saved = ['requestAnimationFrame', 'cancelAnimationFrame', 'scrollBy'].map(
+                (name) => [name, win[name]] as const
+            )
+            const height = window.innerHeight
+            const frames: ((t: number) => void)[] = []
+            const moved: number[] = []
+            win['requestAnimationFrame'] = (fn: (t: number) => void) => frames.push(fn)
+            win['cancelAnimationFrame'] = () => {}
+            win['scrollBy'] = (_x: number, y: number) => void moved.push(y)
+            try {
+                const rect = (top: number, bottom: number) => () =>
+                    ({
+                        top,
+                        bottom,
+                        left: 0,
+                        right: 640,
+                        width: 640,
+                        height: bottom - top
+                    }) as DOMRect
+                // The score runs past the bottom of an 800 px view; the bar's area covers it from 500.
+                h.querySelector<HTMLElement>('.mn-tab-surface')!.getBoundingClientRect = rect(
+                    0,
+                    2000
+                )
+                h.querySelector<HTMLElement>('.mn-tab-bar-area')!.getBoundingClientRect = rect(
+                    500,
+                    600
+                )
+                window.innerHeight = 800
+                at(1, 'pointerdown', 400, 30)
+                // Just above the bar: in the band at the bottom of what shows the music.
+                at(1, 'pointermove', 400, 480)
+                expect(frames).toHaveLength(1)
+                frames.shift()!(1000)
+                expect(moved.length).toBe(1)
+                expect(moved[0]).toBeGreaterThan(0)
+                at(1, 'pointerup', 400, 480)
+            } finally {
+                for (const [name, fn] of saved) win[name] = fn
+                window.innerHeight = height
+            }
+            result.destroy()
+        })
+
+        it('a cancel changes nothing; a press on one grip while the other drags is no drag', async () => {
+            const { result, at, label } = await gripped()
+            at(1, 'pointerdown', 400, 30)
+            at(1, 'pointermove', 600, 30)
+            at(0, 'pointerdown', 360, 30, { pointerId: 8 })
+            at(0, 'pointermove', 40, 30, { pointerId: 8 })
+            at(1, 'pointercancel', 600, 30)
+            expect(label()).toBe('Loop: bar 10')
+            result.destroy()
+        })
+
+        it('a tap on a grip while Loop is on goes to the nearest point inside the loop and keeps it; on a selection, to the beat there', async () => {
+            const { api, result, at, loop, label, said, play, q } = await gripped()
+            // Before the first Play: the start mark, inside the loop (bar 10, 0:18).
+            at(0, 'pointerdown', 352, 30)
+            at(0, 'pointerup', 352, 30)
+            expect(q('.mn-tab-elapsed')!.textContent).toBe('0:18')
+            expect(api.calls).toEqual([])
+            await play()
+            api.calls.length = 0
+            // The start grip's hit area lies in bar 9: the loop's start, the loop stays on.
+            at(0, 'pointerdown', 352, 30, { pointerType: 'touch' })
+            at(0, 'pointerup', 352, 30, { pointerType: 'touch' })
+            expect(api.calls).toEqual([`tickPosition ${9 * BAR}`])
+            expect(loop.getAttribute('aria-pressed')).toBe('true')
+            expect(said()).toBe('')
+            // Past its end: the start of its last beat.
+            api.calls.length = 0
+            at(1, 'pointerdown', 405, 30)
+            at(1, 'pointerup', 405, 30)
+            expect(api.calls).toEqual([`tickPosition ${10 * BAR - 960}`])
+            expect(label()).toBe('Loop: bar 10')
+            // A selection: the beat itself (bar 11, beat 1).
+            loop.click()
+            api.calls.length = 0
+            at(1, 'pointerdown', 405, 30)
+            at(1, 'pointerup', 405, 30)
+            expect(api.calls).toEqual([`tickPosition ${10 * BAR}`])
+            result.destroy()
+        })
+
+        it('dragged while it plays: the music inside the new loop goes on where it is, with no seek to its start after it', async () => {
+            const { api, result, drag, play } = await gripped()
+            await play()
+            api.at = 9 * BAR + 100
+            api.calls.length = 0
+            drag(1, [100, 130])
+            expect(api.calls).toEqual([
+                `range ${9 * BAR}-${19 * BAR}`,
+                `tickPosition ${9 * BAR}`,
+                `tickPosition ${9 * BAR + 100}`
+            ])
+            result.destroy()
+        })
+
+        it('during a count-in the new range waits for its end, as every change does (#228)', async () => {
+            const { h, api, result, drag, play, label } = await gripped()
+            await play()
+            const state = (playing: boolean) =>
+                api.playerStateChanged.fire({ state: playing ? 1 : 0 })
+            state(true)
+            state(false)
+            h.querySelector<HTMLButtonElement>('.mn-tab-count')!.click()
+            api.at = 9 * BAR + 100
+            h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
+            await tick()
+            state(true)
+            api.calls.length = 0
+            drag(1, [100, 130])
+            expect(label()).toBe('Loop: bars 10 to 19')
+            expect(api.calls.filter((c) => !c.startsWith('isLooping'))).toEqual([])
+            state(true)
+            expect(api.calls).toContain(`range ${9 * BAR}-${19 * BAR}`)
+            expect(api.calls.at(-1)).toBe(`tickPosition ${9 * BAR + 100}`)
+            result.destroy()
+        })
+
+        it('a point between two lines is on the nearer one; a bar played twice is the pass nearest the end that moves', async () => {
+            const { result, drag, label } = await gripped()
+            // Between the second line (100 to 180 px) and the third (200 to 280): 5 px under
+            // the second, at its fourth bar (bar 20).
+            drag(1, [130, 185])
+            expect(label()).toBe('Loop: bars 10 to 20')
+            result.destroy()
+            // Bars 1 2 3 1 2 3 4 to 9 (twelve played): a loop from the second time of bar 1 to
+            // bar 4; its end onto bar 2 is its second time, the one nearest the end.
+            const tex =
+                '\\tempo 120 .\n\\ro :4 0.6 0.6 0.6 0.6 | 0.6 0.6 0.6 0.6 | \\rc 2 0.6 0.6 0.6 0.6 | ' +
+                Array.from({ length: 6 }, () => '0.6 0.6 0.6 0.6').join(' | ')
+            const twice = await drawn(tex, lines)
+            twice.loop.click()
+            const [start, end] = twice.handles
+            for (let i = 0; i < 6; i++) twice.key(end!, 'ArrowRight')
+            for (let i = 0; i < 3; i++) twice.key(start!, 'ArrowRight')
+            expect(start!.getAttribute('aria-valuenow')).toBe('25')
+            expect(twice.chip!.getAttribute('aria-label')).toBe('Loop: bars 1 to 4')
+            const grip = twice.h.querySelectorAll<HTMLElement>('.mn-tab-grip')[1]!
+            for (const [type, x] of [
+                ['pointerdown', 160],
+                ['pointermove', 60],
+                ['pointerup', 60]
+            ] as const)
+                grip.dispatchEvent(
+                    new PointerEvent(type, { bubbles: true, clientX: x, clientY: 30, pointerId: 2 })
+                )
+            expect(twice.chip!.getAttribute('aria-label')).toBe('Loop: bars 1 to 2')
+            twice.result.destroy()
+        })
+
+        it('a block destroyed while a finger holds a grip leaves no timer or frame', async () => {
+            const { h, result, at } = await gripped()
+            const live = new Set<unknown>()
+            const win = window as unknown as Record<string, (...a: unknown[]) => unknown>
+            const saved = [
+                'setTimeout',
+                'clearTimeout',
+                'requestAnimationFrame',
+                'cancelAnimationFrame'
+            ].map((name) => [name, win[name]!] as const)
+            win['setTimeout'] = (fn: unknown, ms: unknown) => {
+                const id = saved[0]![1](fn, ms)
+                if (ms === LONG_PRESS) live.add(id)
+                return id
+            }
+            win['clearTimeout'] = (id: unknown) => (live.delete(id), saved[1]![1](id))
+            win['requestAnimationFrame'] = (fn: unknown) => {
+                const id = saved[2]![1](fn)
+                live.add(id)
+                return id
+            }
+            win['cancelAnimationFrame'] = (id: unknown) => (live.delete(id), saved[3]![1](id))
+            const height = window.innerHeight
+            try {
+                // The score runs past the bottom of a 200 px view; the bar's area lies lower.
+                const tall = (top: number, bottom: number) => () =>
+                    ({
+                        top,
+                        bottom,
+                        left: 0,
+                        right: 640,
+                        width: 640,
+                        height: bottom - top
+                    }) as DOMRect
+                h.querySelector<HTMLElement>('.mn-tab-surface')!.getBoundingClientRect = tall(
+                    0,
+                    2000
+                )
+                h.querySelector<HTMLElement>('.mn-tab-bar-area')!.getBoundingClientRect = tall(
+                    1000,
+                    1100
+                )
+                window.innerHeight = 200
+                at(1, 'pointerdown', 400, 30, { pointerType: 'touch' })
+                at(1, 'pointermove', 400, 190, { pointerType: 'touch' })
+                expect(live.size).toBe(2)
+                result.destroy()
+                expect(live.size).toBe(0)
+                expect(h.querySelectorAll('.mn-tab-grip')).toHaveLength(0)
+            } finally {
+                for (const [name, fn] of saved) win[name] = fn
+                window.innerHeight = height
+            }
+        })
+
+        it('fail soft: no beat at a point (another alphaTab) moves nothing; bounds that throw show no grip', async () => {
+            const { result, drag, label, grips } = await gripped((api) => {
+                lines(api)
+                const bounds = api.renderer.boundsLookup as unknown as Record<string, unknown>
+                delete bounds['getBeatAtPos']
+            })
+            drag(1, [100, 130])
+            expect(label()).toBe('Loop: bar 10')
+            expect(grips[1]!.hidden).toBe(false)
+            result.destroy()
+            const thrown = await gripped((api) => {
+                api.renderer = {
+                    ...api.renderer,
+                    boundsLookup: {
+                        ...api.renderer.boundsLookup,
+                        findBeat: () => {
+                            throw new TypeError('no bounds')
+                        }
+                    }
+                }
+            })
+            expect(thrown.grips.every((g) => g.hidden)).toBe(true)
+            expect(thrown.label()).toBe('Loop: bar 10')
+            thrown.result.destroy()
+        })
     })
 
     it('if wiring the range throws, nothing of it is left: no chip, no handles, alphaTab draws its own selection', async () => {
