@@ -154,7 +154,9 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // and 601), no more. The fix that join needed (a message right after another joins it in the
 // position bar's live region) adds 31 and 40 (to 92,621 and 118,768), and the fixes of its review
 // (one node per message in that region, the first bar as printed in the parts' gap message, the
-// clear button's ring inside it) 16 and 9 (to 92,637 and 118,777), inside these limits.
+// clear button's ring inside it) 16 and 9 (to 92,637 and 118,777), inside these limits. The last
+// checks before 0.31.0 (a pickup alone before the first part is no gap, read from alphaTab's
+// `isAnacrusis`; the ring a pixel further in) add 65 and 87 (to 92,702 and 118,864), inside them too.
 const GZIP_LIMITS: Record<string, number> = {
     'dist/music-notation.tab.min.js': 92_590 + 221,
     'dist/tab/index.js': 118_728 + 601
