@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, spyOn } from 'bun:test'
 import * as alphaTab from '@coderline/alphatab'
 import { listeners } from '../playback/listeners.fixture.js'
 import { translatorFor } from '../i18n/translate.js'
@@ -230,6 +230,22 @@ describe('the position bar (#99)', () => {
         bar.say('Loop off')
         expect(bar.el.querySelectorAll('[role="status"]')).toHaveLength(1)
         expect(live!.textContent).toBe('Loop off')
+        bar.destroy()
+    })
+
+    it('a message right after another joins it, so that both are read; one said later is alone', () => {
+        const { bar } = made()
+        const live = bar.el.querySelector('[role="status"]')!
+        let now = 1000
+        const time = spyOn(Date, 'now').mockImplementation(() => now)
+        bar.say('Loop kept')
+        now += 300
+        bar.say('Speed 75 %')
+        expect(live.textContent).toBe('Loop kept. Speed 75 %')
+        now += 1000
+        bar.say('Speed 80 %')
+        expect(live.textContent).toBe('Speed 80 %')
+        time.mockRestore()
         bar.destroy()
     })
 
