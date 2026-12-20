@@ -169,6 +169,30 @@ describe('parseTabSource', () => {
             expect(() => parseTabSource('tab', `${line}\n:4 3.3`)).not.toThrow()
             expect(parseTabSource('tab', `${line}\n:4 3.3`).texLine).toBe(0)
         }
+        // A line split on "\n" from a CRLF text keeps its "\r": still a setting, the value without it.
+        expect(TAB_SETTING_LINE.exec('loop: 5-8\r')?.slice(1)).toEqual(['loop', '5-8'])
+        expect(TAB_SETTING_LINE.exec('Solo: (bars 9-16)\r')?.slice(1)).toEqual([
+            'Solo',
+            '(bars 9-16)'
+        ])
+    })
+
+    it('reads a key with no branch of its own as no track list (#238): a key added to the list must get one', () => {
+        // The pattern as if the list had one more key, `speed`, which the parser has no branch for.
+        const exec = TAB_SETTING_LINE.exec.bind(TAB_SETTING_LINE)
+        TAB_SETTING_LINE.exec = (line) => /^\s*(speed)\s*:\s*(.*)$/i.exec(line) ?? exec(line)
+        try {
+            let parsed: ReturnType<typeof parseTabSource> | null = null
+            try {
+                parsed = parseTabSource('tab', 'speed: 2\n:4 3.3')
+            } catch {
+                // An error is fine: the key is not taken as `tracks:`.
+            }
+            expect(parsed?.tracks ?? null).toBeNull()
+        } finally {
+            TAB_SETTING_LINE.exec = exec
+        }
+        expect(parseTabSource('tab', 'tracks: 2\n:4 3.3').tracks).toEqual([2])
     })
 
     it('says what to write', () => {

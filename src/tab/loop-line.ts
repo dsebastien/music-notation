@@ -90,7 +90,8 @@ export function lineValue(
 /**
  * Keep, in the loop's chip on the position bar, before its clear button: shown while a loop is on
  * whose line is not the block's (`own`); a click gives the app that line, hides it, and says it in
- * the bar's live region; the focus it had goes to the clear button.
+ * the bar's live region, unless the app returns `true` (it draws the block again, and the new one
+ * says it); the focus it had goes to the clear button.
  */
 export function keepLoop(
     doc: Document,
@@ -99,7 +100,7 @@ export function keepLoop(
     bar: PositionBar,
     valueOf: (range: Range) => string | null,
     own: string | null,
-    keep: (value: string) => void
+    keep: (value: string) => unknown
 ): void {
     const chip = bar.el.querySelector('.mn-tab-chip')
     if (!chip) return
@@ -117,10 +118,11 @@ export function keepLoop(
         if (value === null) return
         const focused = doc.activeElement === button
         own = value
-        keep(value)
+        // True: the app draws the block again, and the new one says it (#238).
+        const drawn = keep(value) === true
         show()
         if (focused) clear?.focus()
-        bar.say(tr('tab.range.kept'))
+        if (!drawn) bar.say(tr('tab.range.kept'))
     })
     chip.insertBefore(button, clear)
     loop.listen(show)

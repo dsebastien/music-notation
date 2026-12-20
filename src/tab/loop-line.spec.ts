@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, setSystemTime } from 'bun:test'
 import * as alphaTab from '@coderline/alphatab'
 import { translatorFor, withLanguage } from '../i18n/translate.js'
 import { parseTabSource, renderTab, type AlphaTabModule, type TabOptions } from './index.js'
@@ -106,8 +106,8 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
             'Loop x2',
             'LOOP: (x2)',
             'loop: Chorus',
-            'Loop:',
-            'loop: 8-5'
+            // Empty: a label (the owner's decision of 2026-12-20).
+            'Loop:'
         ]) {
             const text = [label, ...tab, ...rest].join('\n')
             const parsed = parseTabSource('tab', text)
@@ -131,6 +131,14 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
             fromText: true,
             texLine: 1
         })
+        // Bars typed wrong stay a setting on a text tab, with their message (decision 8).
+        for (const value of ['8-5', '5-', '1.5']) {
+            const wrong = parseTabSource('tab', [`loop: ${value}`, ...tab, ...rest].join('\n'))
+            expect(wrong).toMatchObject({ loop: null, fromText: true, texLine: 1 })
+            expect(wrong.notes).toEqual([
+                `loop: write bars such as 5-8, or a part name, got "${value}"`
+            ])
+        }
         // In alphaTex, and with a file, a name stays a setting and a wrong value keeps its message.
         expect(parseTabSource('tab', 'loop: x4\n:4 3.3').loop).toEqual({ value: 'x4', bars: null })
         expect(parseTabSource('tab', 'loop: 8-5\n:4 3.3').notes).toHaveLength(1)
@@ -481,6 +489,17 @@ const fakeModule = () =>
 describe('a tab block with a `loop:` line (#98, slice 7)', () => {
     const assets = { scriptFile: null, font: 'data:font/woff2;base64,', soundFont: 'sonivox.sf3' }
     const tick = () => new Promise((r) => setTimeout(r, 0))
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+    /** sayLoopKept() once the live region is 500 ms old (the clock moved on), then a timer's turn. */
+    const sayAged = async (result: { sayLoopKept(): boolean }) => {
+        setSystemTime(new Date(Date.now() + 500))
+        try {
+            return result.sayLoopKept()
+        } finally {
+            setSystemTime()
+            await tick()
+        }
+    }
 
     async function drawn(
         source: string,
@@ -775,7 +794,7 @@ describe('a tab block with a `loop:` line (#98, slice 7)', () => {
         expect(live.textContent).toBe('')
         expect(result.focusLoopClear()).toBe(true)
         expect(document.activeElement).toBe(chip!.querySelector('.mn-tab-clear'))
-        expect(result.sayLoopKept()).toBe(true)
+        expect(await sayAged(result)).toBe(true)
         expect([...live.children].map((el) => el.textContent)).toEqual(['Loop kept'])
         expect(q('.mn-tab-keep-loop')!.hidden).toBe(true)
         // Hard rule 1: before the first Play nothing loads.
@@ -802,11 +821,125 @@ describe('a tab block with a `loop:` line (#98, slice 7)', () => {
         fr.loop.click()
         expect(fr.loop.getAttribute('aria-pressed')).toBe('false')
         expect(fr.result.focusLoopClear()).toBe(true)
-        expect(fr.result.sayLoopKept()).toBe(true)
+        expect(await sayAged(fr.result)).toBe(true)
         expect(fr.q('.mn-tab-position [role="status"]')!.textContent).toBe('Boucle gardée')
         // Cleared: nothing to focus.
         fr.q<HTMLButtonElement>('.mn-tab-clear')!.click()
         expect(fr.result.focusLoopClear()).toBe(false)
         fr.result.destroy()
+    })
+
+    it('sayLoopKept() says nothing with no range set (none, cleared, a wrong `loop:` line) nor on a hidden block (#238)', async () => {
+        const kept = (h: HTMLElement) =>
+            [...h.querySelectorAll('.mn-tab-position [role="status"] > *')].filter(
+                (el) => el.textContent === 'Loop kept'
+            )
+        for (const line of ['', 'loop: 99\n', 'loop: 8-5\n', 'loop: Bridge\n']) {
+            const { h, result, messages } = await drawn(`${line}${plain(64)}`)
+            expect(messages()).toHaveLength(line ? 1 : 0)
+            expect(await sayAged(result)).toBe(false)
+            expect(kept(h)).toHaveLength(0)
+            result.destroy()
+        }
+        const cleared = await drawn(`loop: 5-8\n${plain(64)}`)
+        cleared.q<HTMLButtonElement>('.mn-tab-clear')!.click()
+        expect(await sayAged(cleared.result)).toBe(false)
+        expect(kept(cleared.h)).toHaveLength(0)
+        cleared.result.destroy()
+        // Hidden (a parent with `display: none`): a screen reader would hear nothing.
+        const hidden = await drawn(`loop: 5-8\n${plain(64)}`)
+        hidden.h.style.display = 'none'
+        expect(await sayAged(hidden.result)).toBe(false)
+        expect(kept(hidden.h)).toHaveLength(0)
+        hidden.h.style.display = ''
+        expect(await sayAged(hidden.result)).toBe(true)
+        expect(kept(hidden.h)).toHaveLength(1)
+        hidden.result.destroy()
+    })
+
+    it('sayLoopKept() waits until the live region is 500 ms old, and is true at once; nothing once destroyed (#238)', async () => {
+        const { result, q } = await drawn(`loop: 5-8\n${plain(64)}`)
+        const live = q('.mn-tab-position [role="status"]')!
+        const texts = () => [...live.children].map((el) => el.textContent)
+        // Just drawn: a screen reader may miss the first change of a region just added.
+        expect(result.sayLoopKept()).toBe(true)
+        await sleep(200)
+        expect(texts()).toEqual([])
+        await sleep(450)
+        expect(texts()).toEqual(['Loop kept'])
+        // Old enough: at once (a timer's turn).
+        expect(result.sayLoopKept()).toBe(true)
+        await tick()
+        expect(texts()).toEqual(['Loop kept', 'Loop kept'])
+        result.destroy()
+        // Destroyed before the timer: nothing said.
+        const gone = await drawn(`loop: 5-8\n${plain(64)}`)
+        const region = gone.q('.mn-tab-position [role="status"]')!
+        setSystemTime(new Date(Date.now() + 500))
+        try {
+            expect(gone.result.sayLoopKept()).toBe(true)
+        } finally {
+            setSystemTime()
+        }
+        gone.result.destroy()
+        await tick()
+        expect(region.children).toHaveLength(0)
+    })
+
+    it('Keep: when `onKeepLoop` returns true (the app draws the block again), the old block says nothing; the new one says it (#238)', async () => {
+        const kept: string[] = []
+        const { keep, handles, key, q, result } = await drawn(`loop: 5-8\n${plain(64)}`, {
+            onKeepLoop: (value) => {
+                kept.push(value)
+                return true
+            }
+        })
+        const live = q('.mn-tab-position [role="status"]')!
+        key(handles[1]!, 'ArrowRight')
+        keep!.focus()
+        keep!.click()
+        expect(kept).toEqual(['5-9'])
+        expect(keep!.hidden).toBe(true)
+        expect(document.activeElement).toBe(q('.mn-tab-clear'))
+        await tick()
+        expect([...live.children].map((el) => el.textContent)).not.toContain('Loop kept')
+        result.destroy()
+        // Another value than true (a promise of an async app, a number): said, as before.
+        for (const back of [Promise.resolve(true), 1]) {
+            const old = await drawn(`loop: 5-8\n${plain(64)}`, { onKeepLoop: () => back })
+            old.key(old.handles[1]!, 'ArrowRight')
+            old.keep!.click()
+            expect(old.q('.mn-tab-position [role="status"]')!.textContent).toBe('Loop kept')
+            old.result.destroy()
+        }
+    })
+
+    it('the focus helper: true only when the button has the focus (a block that cannot take it), with no scroll (#238)', async () => {
+        const { h, result, q } = await drawn(`loop: 5-8\n${plain(64)}`)
+        const clear = q<HTMLButtonElement>('.mn-tab-clear')!
+        const settings = q<HTMLButtonElement>('.mn-tab-bar .mn-settings-button')
+        const asked: unknown[] = []
+        for (const button of [clear, settings]) {
+            const focus = button?.focus.bind(button)
+            if (button && focus)
+                button.focus = (options?: FocusOptions) => {
+                    asked.push(options)
+                    focus(options)
+                }
+        }
+        expect(result.focusLoopClear()).toBe(true)
+        expect(asked).toEqual([{ preventScroll: true }])
+        if (settings) {
+            expect(result.focusSettings()).toBe(true)
+            expect(asked).toEqual([{ preventScroll: true }, { preventScroll: true }])
+        }
+        // An inert block takes no focus (as a hidden one in a browser): false, not true.
+        clear.blur()
+        settings?.blur()
+        h.setAttribute('inert', '')
+        expect(result.focusLoopClear()).toBe(false)
+        expect(document.activeElement).not.toBe(clear)
+        if (settings) expect(result.focusSettings()).toBe(false)
+        result.destroy()
     })
 })

@@ -212,9 +212,11 @@ export interface TabOptions {
     /**
      * Called by **Keep**, on the loop's chip, with the line of the loop the reader made (`5-8`,
      * `5`, or a part's name as the list shows it: `Chorus`, `Chorus (2)`), so the app writes
-     * `loop: <value>` in the block (#98). Without it, the chip has no Keep.
+     * `loop: <value>` in the block (#98). Without it, the chip has no Keep. Return `true` when the
+     * app draws the block again (#238): this block then does not say "Loop kept", and the app calls
+     * `sayLoopKept()` on the new one; any other value (none, a promise) and this block says it.
      */
-    onKeepLoop?: (value: string) => void
+    onKeepLoop?: (value: string) => unknown
     /**
      * The app's volume, 0 to 1 (a number, or a function read at each Play and on `volumeChanged`,
      * #85); 0.8 by default. The bar has no volume of its own (#82).
@@ -321,7 +323,7 @@ export type TabSettingKey = (typeof TAB_SETTING_KEYS)[number]
  * the key is group 1 and the value group 2. Made from `TAB_SETTING_KEYS`.
  */
 export const TAB_SETTING_LINE = new RegExp(
-    `^\\s*(${TAB_SETTING_KEYS.join('|')})\\s*:\\s*(.*)$`,
+    `^\\s*(${TAB_SETTING_KEYS.join('|')})\\s*:\\s*(.*)\\r?$`,
     'i'
 )
 
@@ -342,7 +344,7 @@ function trackNumbers(value: string): number[] | null {
  * `mute:`, `solo:`, `hand:` or `loop:` only adds one to `notes` (the music is still worth
  * reading); `mute:` and
  * `solo:` are no setting at all when the block from it on is a text tab (a `Solo:` label), nor
- * is a `loop:` line whose value is not bars (a `Loop: x4` label, #238).
+ * is a `loop:` line whose value is a name or empty (a `Loop: x4` label, #238).
  */
 export function parseTabSource(language: 'tab' | 'score', source: string): TabSource {
     const lines = source.split(/\r?\n/)
@@ -414,9 +416,10 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
             else out.notes.push(t('tab.source.hand', { value }))
         } else if (key === 'loop') {
             // The range drawn with Loop on (#98): a wrong value is said, the music drawn. A text
-            // tab has no parts: a value that is not bars there is a label (`Loop: x4`, #238).
+            // tab has no parts: a name or nothing there is a label (`Loop: x4`, `Loop:`; #238), bars
+            // typed wrong (`8-5`) keep their message.
             const loop = loopLine(value)
-            if (!loop?.bars && label()) break
+            if ((loop ? !loop.bars : !value) && label()) break
             out.loop = loop
             if (!loop) out.notes.push(t('tab.source.loop', { value }))
         } else if (key === 'names') {
@@ -430,11 +433,11 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
                 out[key] = null
                 out.notes.push(t('tab.source.trackList', { key, example: '2 3', value }))
             } else out[key] = tracks
-        } else {
+        } else if (key === 'track' || key === 'tracks') {
             const tracks = trackNumbers(value)
             if (!tracks) throw new Error(t('tab.source.tracks', { value }))
             out.tracks = tracks
-        }
+        } else throw new Error(key) // A key of TAB_SETTING_KEYS with no branch here.
     }
     while (i < lines.length && !lines[i]!.trim()) i++
     out.texLine = i
@@ -706,8 +709,11 @@ export interface TabResult {
     focusLoopClear(): boolean
     /**
      * Says "Loop kept" ("Boucle gardée") once, in the position bar's live region, as Keep does
-     * (#238): for the new block an app draws after **Keep**, once `ready`. True when said; false
-     * without a position bar, before it is drawn, and after `destroy`.
+     * (#238): for the new block an app draws after **Keep** (`onKeepLoop` returned `true`), once
+     * `ready`. It speaks once the region is 500 ms old (a screen reader may miss the first change
+     * of a region just added), never after `destroy`. True at once when it will; false when no
+     * range is set (a wrong `loop:` line sets none), without a position bar, before it is drawn,
+     * after `destroy`, or when the block is hidden.
      */
     sayLoopKept(): boolean
     /**
@@ -1402,6 +1408,8 @@ export function renderTab(
     let partsOf: TabParts | null = null
     /** The position bar (#99), once placed: its loop's chip and its live region (#238). */
     let position: PositionBar | null = null
+    /** When it was placed (`Date.now()`): its live region's age (#238). */
+    let placed = 0
     let gone = false
     let settled = false
     let settle: (result: { ok: boolean; error: string | null } & TabErrorPlace) => void = () => {}
@@ -1655,6 +1663,7 @@ export function renderTab(
                             }
                             lined = null
                             position = made
+                            placed = Date.now()
                             // The parts of the song on it (#99, slice 2); none from another
                             // alphaTab (no sections, a section that throws).
                             try {
@@ -2041,8 +2050,14 @@ export function renderTab(
         focusLoopClear: () =>
             focus(position?.el.querySelector('.mn-tab-chip:not([hidden]) .mn-tab-clear')),
         sayLoopKept() {
-            if (gone || !position) return false
-            position.say(tr('tab.range.kept'))
+            const chip = position?.el.querySelector('.mn-tab-chip:not([hidden])')
+            if (gone || !chip || chip.checkVisibility?.() === false) return false
+            // Once its live region is 500 ms old: a screen reader may miss the first change of a
+            // region just added (decided on 2026-12-20).
+            ;(doc.defaultView ?? globalThis).setTimeout(
+                () => gone || position!.say(tr('tab.range.kept')),
+                Math.max(0, placed + 500 - Date.now())
+            )
             return true
         },
         mixer: () => (gone ? null : (mixerOf?.state() ?? null)),
