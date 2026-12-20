@@ -542,4 +542,21 @@ describe('the ends of the range in the score with the speed trainer and the loop
         time.mockRestore()
         result.destroy()
     })
+
+    it("a `loop:` line's range reaches alphaTab once, at the first Play; a grip dragged away and back to it sends nothing (the same range)", async () => {
+        const { api, result, play, at, press, label } = await trained('loop: 5-8\n')
+        expect(api.calls.filter((c) => c.startsWith('range'))).toEqual([])
+        await play()
+        expect(api.calls.filter((c) => c.startsWith('range'))).toEqual([
+            `range ${4 * BAR}-${8 * BAR}`
+        ])
+        api.calls.length = 0
+        press(1)
+        at(1, 'pointermove', 505, 30)
+        at(1, 'pointermove', 315, 30)
+        at(1, 'pointerup', 315, 30)
+        expect(label()).toBe('Loop: bars 5 to 8')
+        expect(api.calls.filter((c) => /^(range|tickPosition)/.test(c))).toEqual([])
+        result.destroy()
+    })
 })
