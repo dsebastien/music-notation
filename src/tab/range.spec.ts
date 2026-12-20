@@ -1838,6 +1838,33 @@ describe('the loop range of a tab (#98)', () => {
             result.destroy()
         })
 
+        it('released on the same range while it plays: alphaTab gets nothing, the note that rings goes on; the handles of the position bar too', async () => {
+            const { api, result, drag, play, label, handles } = await gripped()
+            await play()
+            api.at = 9 * BAR + 100
+            api.calls.length = 0
+            // The end grip away to bar 19, then back into bar 10, released there.
+            drag(1, [100, 130], [395, 30])
+            expect(label()).toBe('Loop: bar 10')
+            // The end handle of the position bar away and back, released where it was pressed.
+            for (const [type, x] of [
+                ['pointerdown', 101],
+                ['pointermove', 160],
+                ['pointermove', 101],
+                ['pointerup', 101]
+            ] as const)
+                handles[1]!.dispatchEvent(
+                    new PointerEvent(type, { bubbles: true, clientX: x, pointerId: 2 })
+                )
+            expect(label()).toBe('Loop: bar 10')
+            // The setter would seek to the start and back: the note that rings would be cut.
+            expect(api.calls).toEqual([])
+            // A new range still goes to alphaTab.
+            drag(1, [100, 130])
+            expect(api.calls[0]).toBe(`range ${9 * BAR}-${19 * BAR}`)
+            result.destroy()
+        })
+
         it('during a count-in the new range waits for its end, as every change does (#228)', async () => {
             const { h, api, result, drag, play, label } = await gripped()
             await play()
