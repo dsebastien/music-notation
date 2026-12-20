@@ -546,7 +546,8 @@ describe('the loop range of a tab (#98)', () => {
         expect(chip!.hidden).toBe(true)
         await play()
         expect(api.calls).toContain('isLooping true')
-        expect(api.calls.filter((call) => call.startsWith('range'))).toEqual(['range null'])
+        // alphaTab has no range already: none is sent.
+        expect(api.calls.filter((call) => call.startsWith('range'))).toEqual([])
         result.destroy()
     })
 
@@ -1295,9 +1296,9 @@ describe('the loop range of a tab (#98)', () => {
         api.beatMouseUp.fire(beat(11, 3))
         expect(api.calls).toEqual([])
         state(true)
-        // A selection (Loop off): alphaTab gets no range, and the music goes to its start, as after
-        // a drag with no count-in (alphaTab seeks there itself then).
-        expect(api.calls).toEqual(['range null', `tickPosition ${9 * BAR}`])
+        // A selection (Loop off): alphaTab keeps no range (it has none: nothing is sent), and the
+        // music goes to its start, as after a drag with no count-in (alphaTab seeks there itself).
+        expect(api.calls).toEqual([`tickPosition ${9 * BAR}`])
         // A loop, and the count-in started inside the new range: its start too, not back where the
         // count-in started.
         state(false)
@@ -1526,8 +1527,9 @@ describe('the loop range of a tab (#98)', () => {
             api.calls.length = 0
             click(13, 1)
             api.beatMouseDown.fire(beat(13))
-            api.beatMouseMove.fire(beat(14, 3))
-            api.beatMouseUp.fire(beat(14, 3))
+            // With a loop, the bars of a new range (Loop took the selection's as they were).
+            api.beatMouseMove.fire(beat(looped ? 15 : 14, 3))
+            api.beatMouseUp.fire(beat(looped ? 15 : 14, 3))
             // With a loop, alphaTab's range setter seeks to its start (as the fake's does): only that.
             expect(seeks()).toEqual(looped ? [`tickPosition ${12 * BAR}`] : [])
         }

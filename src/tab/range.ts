@@ -193,6 +193,10 @@ export function loopRange(
         // alphaTab's setter seeks: during a count-in every note it skips sounds at once (#228).
         if ((late = Boolean(player.held?.now()))) return
         try {
+            // The range it has already (a drag released on the same bars): its setter would seek
+            // to the start and back, and cut the note that rings.
+            const has = api.playbackRange
+            if (has?.startTick === r?.start && has?.endTick === r?.end) return
             const now = api.tickPosition
             api.playbackRange = r && { startTick: r.start, endTick: r.end }
             if (r && now > r.start && within(now, r)) api.tickPosition = now
