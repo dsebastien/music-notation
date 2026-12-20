@@ -5,6 +5,8 @@ import { listeners } from '../playback/listeners.fixture.js'
 import { playedBars, type PlayedBar } from './position-bar.js'
 import { LONG_PRESS } from './range-handles.js'
 import { barRange, barsOf, placeEnd, rangeKey, snaps } from './range.js'
+import { atRules, cascade } from '../css-cascade.fixture.js'
+import { STYLES } from '../styles.js'
 import { renderTab, type AlphaTabModule } from './index.js'
 
 /** alphaTab's own tick lookup of an alphaTex. */
@@ -304,8 +306,15 @@ describe('the loop range of a tab (#98)', () => {
             await tick()
             await tick()
         }
-        const said = () =>
-            q('.mn-tab-position [role="status"]')?.lastElementChild?.textContent ?? ''
+        // The messages said since the last look, one text a node: a message said twice is
+        // there twice, and fails a spec that waits for it once.
+        const heard = new WeakSet<Element>()
+        const said = () => {
+            const region = q('.mn-tab-position [role="status"]')
+            const added = [...(region?.children ?? [])].filter((n) => !heard.has(n))
+            for (const n of added) heard.add(n)
+            return added.map((n) => n.textContent ?? '')
+        }
         return { h, api, result, q, loop, chip, handles, key, beat, click, play, said }
     }
 
@@ -362,6 +371,93 @@ describe('the loop range of a tab (#98)', () => {
         api.beatMouseUp.fire(beat(5))
         expect(api.settings.player['playerMode']).toBe(0)
         expect(api.calls).toEqual([])
+        result.destroy()
+    })
+
+    it("keeps the clear button's focus ring inside it in every case: the cascade it gets, every rule that reaches it", async () => {
+        // Outside, the ring covered the trainer's pass or the bars just before it ("· 1"); at
+        // the button's edge it touched them: 1 px inside, it leaves a pixel to the text before.
+        // A rule in one case only (touch, forced colors, a narrow block, full screen, a host's
+        // class, a hover) or a later rule (`outline: none !important`) must not move it, take it
+        // away or give it the background's color.
+        const { h, result } = await drawn()
+        const clear = h.querySelector('.mn-tab-clear')!
+        const tab = h.querySelector('.mn-tab')!
+        // The at-rules that hold, as the sheet writes them. None is no mouse: a mouse matches
+        // `(pointer: fine)`, which the sheet does not use yet.
+        const cases = [
+            [],
+            ['@media (pointer: coarse)'],
+            ['@media (pointer: coarse)', '@container mn-tab (max-width: 520px)'],
+            ['@container mn-tab (max-width: 520px)'],
+            ['@container (max-width: 39px)'],
+            ['@container (max-width: 47px)'],
+            ['@media (forced-colors: active)'],
+            [
+                '@media (forced-colors: active)',
+                '@media (pointer: coarse)',
+                '@container mn-tab (max-width: 520px)'
+            ],
+            [
+                '@media (pointer: coarse)',
+                '@media (forced-colors: active)',
+                '@media (prefers-reduced-motion: reduce)',
+                '@media (max-width: 520px)',
+                '@container mn-tab (max-width: 520px)',
+                '@container (max-width: 39px)',
+                '@container (max-width: 47px)'
+            ]
+        ]
+        // Every condition of the sheet is in a case: a rule under a new one (`(pointer: fine)`,
+        // `and`, `not`, another spacing, an unnamed container) fails here until a case has it.
+        const known = new Set(cases.flat())
+        expect(atRules(STYLES).filter((head) => !known.has(head))).toEqual([])
+        // The classes the sheet names that are not the library's (a host's, alphaTab's): each on
+        // the page above the block in turn, as a host's `.theme-dark` would be.
+        const selectors = [
+            ...STYLES.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(?:^|[{}])\s*([^@{}]+)\{/g)
+        ]
+        const hosts = [
+            '',
+            ...new Set(
+                selectors.flatMap(([, head]) =>
+                    [...head!.matchAll(/\.(-?[a-z_][\w-]*)/gi)].map(([, name]) => name!)
+                )
+            )
+        ].filter((name) => !name.startsWith('mn-'))
+        const above = [document.documentElement, document.body, h]
+        const ring = ['outline-style', 'outline-width', 'outline-offset', 'outline-color']
+        const states = [[], ['hover'], ['active'], ['hover', 'active']] as const
+        for (const host of hosts) {
+            for (const el of above) if (host) el.classList.add(host)
+            for (const full of [false, true]) {
+                tab.classList.toggle('mn-fullscreen', full)
+                for (const when of cases)
+                    for (const more of states) {
+                        const got = cascade(STYLES, clear, ring, when, [
+                            'focus-visible',
+                            'focus',
+                            ...more
+                        ])
+                        const [style, width, offset, color] = ring.map((p) => got[p]?.value)
+                        // The case in the result, to say which one fails.
+                        expect({ host, full, when, more, style, width, offset, color }).toEqual({
+                            host,
+                            full,
+                            when,
+                            more,
+                            style: 'solid',
+                            width: '2px',
+                            offset: '-3px',
+                            color: 'var(--mn-fg)'
+                        })
+                        // Without the focus: no ring.
+                        const rest = cascade(STYLES, clear, ['outline-style'], when, more)
+                        expect(rest['outline-style']?.value ?? 'none').toMatch(/^(none|unset)$/)
+                    }
+            }
+            for (const el of above) if (host) el.classList.remove(host)
+        }
         result.destroy()
     })
 
@@ -570,7 +666,7 @@ describe('the loop range of a tab (#98)', () => {
         await play()
         click(6, 2)
         expect(loop.getAttribute('aria-pressed')).toBe('true')
-        expect(said()).toBe('')
+        expect(said()).toEqual([])
         api.calls.length = 0
         // Outside: the loop holds while the press lasts (a slow press, a drag), so the music
         // stays in it; at the release the loop goes, then the music goes to the beat clicked
@@ -580,7 +676,7 @@ describe('the loop range of a tab (#98)', () => {
         api.beatMouseUp.fire(null)
         expect(loop.getAttribute('aria-pressed')).toBe('false')
         expect(api.calls).toEqual(['isLooping false', 'range null', `tickPosition ${19 * BAR}`])
-        expect(said()).toBe('Loop off: bar 20 is outside bars 5 to 8')
+        expect(said()).toEqual(['Loop off: bar 20 is outside bars 5 to 8'])
         expect(chip!.getAttribute('aria-label')).toBe('Selection: bars 5 to 8')
         result.destroy()
     })
@@ -590,7 +686,7 @@ describe('the loop range of a tab (#98)', () => {
         loop.click()
         click(3)
         expect(loop.getAttribute('aria-pressed')).toBe('false')
-        expect(said()).toBe('Loop off: bar 3 is outside bar 1')
+        expect(said()).toEqual(['Loop off: bar 3 is outside bar 1'])
         expect(api.calls).toEqual([])
         result.destroy()
     })
@@ -605,7 +701,7 @@ describe('the loop range of a tab (#98)', () => {
         loop.click()
         click(21)
         expect(loop.getAttribute('aria-pressed')).toBe('false')
-        expect(said()).toBe('Loop off: bar 20 is outside bar 5')
+        expect(said()).toEqual(['Loop off: bar 20 is outside bar 5'])
         result.destroy()
     })
 
@@ -625,7 +721,7 @@ describe('the loop range of a tab (#98)', () => {
         expect(loop.getAttribute('aria-pressed')).toBe('true')
         at('pointerup')
         expect(api.calls).toEqual(['isLooping false', 'range null', `tickPosition ${32 * BAR}`])
-        expect(said()).toBe('Loop off: bar 33 is outside bar 1')
+        expect(said()).toEqual(['Loop off: bar 33 is outside bar 1'])
         result.destroy()
     })
 
@@ -815,7 +911,7 @@ describe('the loop range of a tab (#98)', () => {
         loop.click()
         press(handles[0]!, 36, 37)
         expect(loop.getAttribute('aria-pressed')).toBe('false')
-        expect(said()).toBe('')
+        expect(said()).toEqual([])
         expect(q('.mn-tab-elapsed')!.textContent).toBe('0:07')
         expect(q('.mn-tab-chip')!.getAttribute('aria-label')).toBe('Selection: bar 5')
         // A finger wobbles more: 6 px is still a tap. Loop again, then a tap on the end handle
@@ -888,14 +984,14 @@ describe('the loop range of a tab (#98)', () => {
         // wobble: the start of the loop (8 s), the loop stays, nothing said, nothing loads.
         press(handles[0]!, 36, 37)
         expect(loop.getAttribute('aria-pressed')).toBe('true')
-        expect(said()).toBe('')
+        expect(said()).toEqual([])
         expect(q('.mn-tab-elapsed')!.textContent).toBe('0:08')
         expect(chip()).toBe('Loop: bar 5')
         // A finger's tap on the outer part of the end handle (bar 6, 54 px, 5 px of wobble): the
         // start of the loop's last beat (9.5 s, shown rounded): the bar says a point inside it.
         press(handles[1]!, 52, 57, 'touch')
         expect(loop.getAttribute('aria-pressed')).toBe('true')
-        expect(said()).toBe('')
+        expect(said()).toEqual([])
         expect(q('.mn-tab-elapsed')!.textContent).toBe('0:10')
         expect(q('.mn-tab-track')!.getAttribute('aria-valuetext')).toBe('Bar 5 of 64')
         expect(api.calls).toEqual([])
@@ -908,7 +1004,7 @@ describe('the loop range of a tab (#98)', () => {
         await tick()
         expect(q('.mn-tab-track')!.getAttribute('aria-valuetext')).toBe('Bar 5 of 64')
         expect(loop.getAttribute('aria-pressed')).toBe('true')
-        expect(said()).toBe('')
+        expect(said()).toEqual([])
         // A tap exactly on the loop's end (50 px, the end of bar 5): never the end tick itself, where
         // alphaTab's Play hangs (it keeps a seek past a range's end), but its last beat.
         api.calls.length = 0
@@ -923,7 +1019,7 @@ describe('the loop range of a tab (#98)', () => {
         api.calls.length = 0
         press(q('.mn-tab-lane')!, 65)
         expect(loop.getAttribute('aria-pressed')).toBe('false')
-        expect(said()).toBe('Loop off: bar 7 is outside bar 5')
+        expect(said()).toEqual(['Loop off: bar 7 is outside bar 5'])
         expect(chip()).toBe('Selection: bar 5')
         // With a selection, a tap on a handle is a plain click at that point.
         api.calls.length = 0
@@ -1024,7 +1120,7 @@ describe('the loop range of a tab (#98)', () => {
         // As the first Play: a loop on the Verse, then the Solo's name.
         icons()[1]!.click()
         names()[3]!.click()
-        expect(said()).toBe('Loop off: Solo is outside bars 5 to 8')
+        expect(said()).toEqual(['Loop off: Solo is outside bars 5 to 8'])
         expect(loop.getAttribute('aria-pressed')).toBe('false')
         expect(h.querySelector('.mn-tab-chip')!.getAttribute('aria-label')).toBe(
             'Selection: bars 5 to 8'
@@ -1046,7 +1142,7 @@ describe('the loop range of a tab (#98)', () => {
         h.querySelector('.mn-tab-position [role="status"]')!.textContent = ''
         names()[0]!.click()
         await tick()
-        expect(said()).toBe('Loop off: Intro is outside bars 5 to 8')
+        expect(said()).toEqual(['Loop off: Intro is outside bars 5 to 8'])
         expect(moves()).toEqual(['range null', 'tickPosition 0'])
         expect(api.calls.at(-1)).toBe('playPause')
         // While it plays: a name inside the loop keeps it, and nothing is said.
@@ -1059,12 +1155,12 @@ describe('the loop range of a tab (#98)', () => {
         await tick()
         expect(moves()).toEqual([`tickPosition ${4 * BAR}`])
         expect(loop.getAttribute('aria-pressed')).toBe('true')
-        expect(said()).toBe('')
+        expect(said()).toEqual([])
         // While it plays, a name after the loop: off, said, and there at once.
         api.calls.length = 0
         names()[2]!.click()
         await tick()
-        expect(said()).toBe('Loop off: Chorus is outside bars 5 to 8')
+        expect(said()).toEqual(['Loop off: Chorus is outside bars 5 to 8'])
         expect(moves()).toEqual(['range null', `tickPosition ${8 * BAR}`])
         expect(api.calls).not.toContain('playPause')
         // Control: with a selection (Loop off) nothing is said, the name goes there.
@@ -1073,7 +1169,7 @@ describe('the loop range of a tab (#98)', () => {
         names()[3]!.click()
         await tick()
         expect(moves()).toEqual([`tickPosition ${12 * BAR}`])
-        expect(said()).toBe('')
+        expect(said()).toEqual([])
         result.destroy()
     })
 
@@ -1104,25 +1200,25 @@ describe('the loop range of a tab (#98)', () => {
             // Both passes of the Verse start on printed bar 2: the bar alone can't tell them apart.
             all('.mn-tab-part-loop')[1]!.click()
             all('.mn-tab-part-name')[2]!.click()
-            expect(said()).toBe(first)
+            expect(said()).toEqual([first])
             all('.mn-tab-part-loop')[2]!.click()
             hush()
             all('.mn-tab-part-name')[1]!.click()
-            expect(said()).toBe(second)
+            expect(said()).toEqual([second])
             // From the list too.
             all('.mn-tab-part-loop')[1]!.click()
             hush()
             h.querySelectorAll<HTMLButtonElement>(
                 '.mn-tab-parts-list .mn-tab-part-name'
             )[2]!.click()
-            expect(said()).toBe(first)
+            expect(said()).toEqual([first])
             // A point of the position bar (End, the last bar): the click rule's sentence.
             all('.mn-tab-part-loop')[1]!.click()
             hush()
             h.querySelector<HTMLElement>('.mn-tab-track')!.dispatchEvent(
                 new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true })
             )
-            expect(said()).toBe(point)
+            expect(said()).toEqual([point])
             expect(loop.getAttribute('aria-pressed')).toBe('false')
             result.destroy()
         }
@@ -1145,7 +1241,7 @@ describe('the loop range of a tab (#98)', () => {
         api.calls.length = 0
         // The Solo's name in it: said now; nothing reaches alphaTab until its end.
         names()[3]!.click()
-        expect(said()).toBe('Loop off: Solo is outside bars 5 to 8')
+        expect(said()).toEqual(['Loop off: Solo is outside bars 5 to 8'])
         expect(loop.getAttribute('aria-pressed')).toBe('false')
         expect(moves()).toEqual([])
         state(true)
@@ -1160,7 +1256,7 @@ describe('the loop range of a tab (#98)', () => {
         state(true)
         api.calls.length = 0
         names()[2]!.click()
-        expect(said()).toBe('Loop off: Chorus is outside bars 5 to 8')
+        expect(said()).toEqual(['Loop off: Chorus is outside bars 5 to 8'])
         expect(moves()).toEqual([])
         state(true)
         expect(moves()).toEqual(['range null', `tickPosition ${8 * BAR}`])
@@ -1343,7 +1439,7 @@ describe('the loop range of a tab (#98)', () => {
         loop.click()
         await countIn()
         click(14)
-        expect(said()).toBe('Loop off: bar 14 is outside bar 5')
+        expect(said()).toEqual(['Loop off: bar 14 is outside bar 5'])
         expect(api.calls.filter((c) => !c.startsWith('isLooping'))).toEqual([])
         state(true)
         expect(api.calls.filter((c) => !c.startsWith('isLooping'))).toEqual([
@@ -1829,7 +1925,7 @@ describe('the loop range of a tab (#98)', () => {
             at(0, 'pointerup', 352, 30, { pointerType: 'touch' })
             expect(api.calls).toEqual([`tickPosition ${9 * BAR}`])
             expect(loop.getAttribute('aria-pressed')).toBe('true')
-            expect(said()).toBe('')
+            expect(said()).toEqual([])
             // Past its end: the start of its last beat.
             api.calls.length = 0
             at(1, 'pointerdown', 405, 30)
