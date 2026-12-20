@@ -4,11 +4,12 @@
  * `!important` one that takes a value away is seen here.
  *
  * What it does: the style rules of the sheet (nested at-rules too), the at-rules that hold in the
- * case given (`@media (pointer: coarse)` when `when` lists `(pointer: coarse)`, a container query
- * as `mn-tab (max-width: 520px)`; `@supports` always holds, `@keyframes` never), the selectors the
- * element matches (its states named in `states`: `focus-visible`, `focus`, `hover`, `active`;
- * `focus-within` on it and its ancestors with `focus`), then the winner of each property by
- * importance, specificity and order, the shorthands `all` and `outline` written out.
+ * case given (`when` lists their heads as the sheet writes them, `@media (pointer: coarse)`,
+ * `@container mn-tab (max-width: 520px)`; `@supports` always holds, `@keyframes` never; `atRules`
+ * gives every head, for a spec that must know them all), the selectors the element matches (its
+ * states named in `states`: `focus-visible`, `focus`, `hover`, `active`; `hover` and `active` on
+ * its ancestors too, `focus-within` on it and its ancestors with `focus`), then the winner of each
+ * property by importance, specificity and order, the shorthands `all` and `outline` written out.
  *
  * What it does not: layers, `:host`, inline styles, inheritance, the forced colors' own colors.
  */
@@ -68,11 +69,20 @@ function rulesOf(css: string): Rule[] {
     return rules
 }
 
-/** Whether an at-rule holds: its condition, without the keyword, is one of `when`. */
+/** Whether an at-rule holds: its head, as the sheet writes it, is one of `when`. */
 function holds(head: string, when: readonly string[]): boolean {
-    if (head.startsWith('@supports')) return true
-    const condition = /^@(media|container)\s+(.*)$/.exec(head)
-    return condition !== null && when.includes(condition[2]!.trim())
+    return (
+        head.startsWith('@supports') || (/^@(media|container)\s/.test(head) && when.includes(head))
+    )
+}
+
+/**
+ * Every `@media` and `@container` head of `css`, once each, as the sheet writes it: the cases a
+ * spec must know, so that a rule under a new condition can't go unseen.
+ */
+export function atRules(css: string): string[] {
+    const heads = rulesOf(css).flatMap((rule) => rule.media)
+    return [...new Set(heads.filter((head) => /^@(media|container)\s/.test(head)))]
 }
 
 /** Specificity as one number (ids, classes, types: 1,000,000 / 1,000 / 1). */
@@ -160,9 +170,12 @@ export function cascade(
         el.setAttribute(`data-cascade-${state}`, '')
         marks.push([el, state])
     }
-    for (const state of states) mark(element, state)
-    if (states.includes('focus'))
-        for (let el: Element | null = element; el; el = el.parentElement) mark(el, 'focus-within')
+    // As a browser does: an element hovered or pressed makes its ancestors so too.
+    for (let el: Element | null = element; el; el = el.parentElement) {
+        for (const state of states)
+            if (el === element || state === 'hover' || state === 'active') mark(el, state)
+        if (states.includes('focus')) mark(el, 'focus-within')
+    }
     try {
         const best: Record<string, Winner & { rank: number[] }> = {}
         for (const rule of rulesOf(css)) {

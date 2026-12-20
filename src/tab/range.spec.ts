@@ -5,7 +5,7 @@ import { listeners } from '../playback/listeners.fixture.js'
 import { playedBars, type PlayedBar } from './position-bar.js'
 import { LONG_PRESS } from './range-handles.js'
 import { barRange, barsOf, placeEnd, rangeKey, snaps } from './range.js'
-import { cascade } from '../css-cascade.fixture.js'
+import { atRules, cascade } from '../css-cascade.fixture.js'
 import { STYLES } from '../styles.js'
 import { renderTab, type AlphaTabModule } from './index.js'
 
@@ -377,45 +377,86 @@ describe('the loop range of a tab (#98)', () => {
     it("keeps the clear button's focus ring inside it in every case: the cascade it gets, every rule that reaches it", async () => {
         // Outside, the ring covered the trainer's pass or the bars just before it ("· 1"); at
         // the button's edge it touched them: 1 px inside, it leaves a pixel to the text before.
-        // A rule in one case only (touch, forced colors, a narrow block, full screen) or a later
-        // rule (`outline: none !important`) must not move it or take it away.
+        // A rule in one case only (touch, forced colors, a narrow block, full screen, a host's
+        // class, a hover) or a later rule (`outline: none !important`) must not move it, take it
+        // away or give it the background's color.
         const { h, result } = await drawn()
         const clear = h.querySelector('.mn-tab-clear')!
         const tab = h.querySelector('.mn-tab')!
+        // The at-rules that hold, as the sheet writes them. None is no mouse: a mouse matches
+        // `(pointer: fine)`, which the sheet does not use yet.
         const cases = [
             [],
-            ['(pointer: coarse)'],
-            ['(pointer: coarse)', 'mn-tab (max-width: 520px)'],
-            ['mn-tab (max-width: 520px)'],
-            ['(forced-colors: active)'],
-            ['(forced-colors: active)', '(pointer: coarse)', 'mn-tab (max-width: 520px)'],
+            ['@media (pointer: coarse)'],
+            ['@media (pointer: coarse)', '@container mn-tab (max-width: 520px)'],
+            ['@container mn-tab (max-width: 520px)'],
+            ['@container (max-width: 39px)'],
+            ['@container (max-width: 47px)'],
+            ['@media (forced-colors: active)'],
             [
-                '(pointer: coarse)',
-                '(forced-colors: active)',
-                '(prefers-reduced-motion: reduce)',
-                '(max-width: 520px)',
-                'mn-tab (max-width: 520px)'
+                '@media (forced-colors: active)',
+                '@media (pointer: coarse)',
+                '@container mn-tab (max-width: 520px)'
+            ],
+            [
+                '@media (pointer: coarse)',
+                '@media (forced-colors: active)',
+                '@media (prefers-reduced-motion: reduce)',
+                '@media (max-width: 520px)',
+                '@container mn-tab (max-width: 520px)',
+                '@container (max-width: 39px)',
+                '@container (max-width: 47px)'
             ]
         ]
+        // Every condition of the sheet is in a case: a rule under a new one (`(pointer: fine)`,
+        // `and`, `not`, another spacing, an unnamed container) fails here until a case has it.
+        const known = new Set(cases.flat())
+        expect(atRules(STYLES).filter((head) => !known.has(head))).toEqual([])
+        // The classes the sheet names that are not the library's (a host's, alphaTab's): each on
+        // the page above the block in turn, as a host's `.theme-dark` would be.
+        const selectors = [
+            ...STYLES.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(?:^|[{}])\s*([^@{}]+)\{/g)
+        ]
+        const hosts = [
+            '',
+            ...new Set(
+                selectors.flatMap(([, head]) =>
+                    [...head!.matchAll(/\.(-?[a-z_][\w-]*)/gi)].map(([, name]) => name!)
+                )
+            )
+        ].filter((name) => !name.startsWith('mn-'))
+        const above = [document.documentElement, document.body, h]
         const ring = ['outline-style', 'outline-width', 'outline-offset', 'outline-color']
-        for (const full of [false, true]) {
-            tab.classList.toggle('mn-fullscreen', full)
-            for (const when of cases) {
-                const got = cascade(STYLES, clear, ring, when, ['focus-visible', 'focus'])
-                const [style, width, offset, color] = ring.map((p) => got[p]?.value)
-                // The case in the result, to say which one fails.
-                expect({ full, when, style, width, offset }).toEqual({
-                    full,
-                    when,
-                    style: 'solid',
-                    width: '2px',
-                    offset: '-3px'
-                })
-                expect(color ?? 'unset').not.toMatch(/^(transparent|unset|initial)$/)
-                // Without the focus: no ring.
-                const rest = cascade(STYLES, clear, ['outline-style'], when)
-                expect(rest['outline-style']?.value ?? 'none').toMatch(/^(none|unset)$/)
+        const states = [[], ['hover'], ['active'], ['hover', 'active']] as const
+        for (const host of hosts) {
+            for (const el of above) if (host) el.classList.add(host)
+            for (const full of [false, true]) {
+                tab.classList.toggle('mn-fullscreen', full)
+                for (const when of cases)
+                    for (const more of states) {
+                        const got = cascade(STYLES, clear, ring, when, [
+                            'focus-visible',
+                            'focus',
+                            ...more
+                        ])
+                        const [style, width, offset, color] = ring.map((p) => got[p]?.value)
+                        // The case in the result, to say which one fails.
+                        expect({ host, full, when, more, style, width, offset, color }).toEqual({
+                            host,
+                            full,
+                            when,
+                            more,
+                            style: 'solid',
+                            width: '2px',
+                            offset: '-3px',
+                            color: 'var(--mn-fg)'
+                        })
+                        // Without the focus: no ring.
+                        const rest = cascade(STYLES, clear, ['outline-style'], when, more)
+                        expect(rest['outline-style']?.value ?? 'none').toMatch(/^(none|unset)$/)
+                    }
             }
+            for (const el of above) if (host) el.classList.remove(host)
         }
         result.destroy()
     })
