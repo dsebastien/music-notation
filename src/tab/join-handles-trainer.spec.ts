@@ -140,6 +140,8 @@ class FakeApi {
     }
     set playbackRange(range: Range) {
         this.held = range
+        // As alphaTab: its lookup finds no beat past the end of the range it plays.
+        if (this.tickCache) this.tickCache.playbackRange = range as never
         this.calls.push(range ? `range ${range.startTick}-${range.endTick}` : 'range null')
         if (range) this.tickPosition = range.startTick
     }
@@ -411,5 +413,48 @@ describe('the ends of the range in the score with the speed trainer (#98, slices
             expect(grips[0]!.classList.contains('mn-pressed')).toBe(false)
             result.destroy()
         }
+    })
+
+    it("a range grown in a pass's count-in stays drawn on the score with its grips while it waits for alphaTab, and after", async () => {
+        const { h, api, result, q, count, play, state, grips, at, press, label } = await trained()
+        count('pass')
+        await play()
+        state(true)
+        state(true)
+        expect(api.held).toEqual({ startTick: 9 * BAR, endTick: 10 * BAR })
+        const drawn = () => [
+            h.querySelectorAll('.mn-tab-spans > div').length,
+            ...grips.map((g) => g.hidden)
+        ]
+        api.playerFinished.fire()
+        state(false, true)
+        state(true)
+        // A grip dragged past the end alphaTab plays to: the score shows the new range.
+        press(1)
+        at(1, 'pointermove', 100, 130)
+        expect(drawn()).toEqual([2, false, false])
+        at(1, 'pointerup', 100, 130)
+        expect(label()).toBe('Loop: bars 10 to 19')
+        expect(drawn()).toEqual([2, false, false])
+        expect(grips[1]!.style.top).toBe('104px')
+        state(true)
+        expect(api.held).toEqual({ startTick: 9 * BAR, endTick: 19 * BAR })
+        expect(drawn()).toEqual([2, false, false])
+        // The end handle of the position bar, in the next pass's count-in: the same.
+        api.playerFinished.fire()
+        state(false, true)
+        state(true)
+        const end = q('.mn-tab-position .mn-tab-handle:last-of-type')!
+        for (let i = 0; i < 8; i++)
+            end.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })
+            )
+        expect(label()).toBe('Loop: bars 10 to 27')
+        expect(drawn()).toEqual([2, false, false])
+        expect(grips[1]!.style.top).toBe('104px')
+        expect(grips[1]!.style.left).toBe('440px')
+        state(true)
+        expect(drawn()).toEqual([2, false, false])
+        result.destroy()
     })
 })
