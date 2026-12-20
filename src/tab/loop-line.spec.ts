@@ -135,8 +135,23 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
             fromText: true,
             texLine: 1
         })
-        // Bars typed wrong stay a setting on a text tab, with their message (decision 8).
-        for (const value of ['8-5', '5-', '1.5', '5,8', 'Bars 8-5', '8-5 // the hard bit']) {
+        // Bars typed wrong stay a setting on a text tab, with their message (decision 8): any
+        // dash (em dash, minus sign, non-breaking hyphen), other digits and signs included.
+        for (const value of [
+            '8-5',
+            '5-',
+            '1.5',
+            '5,8',
+            'Bars 8-5',
+            '8-5 // the hard bit',
+            '5—8',
+            '5‑8',
+            '5−8',
+            '５-８',
+            '5/8',
+            '(5-8)',
+            '5-8!'
+        ]) {
             const wrong = parseTabSource('tab', [`loop: ${value}`, ...tab, ...rest].join('\n'))
             expect(wrong).toMatchObject({ loop: null, fromText: true, texLine: 1 })
             expect(wrong.notes).toEqual([
@@ -153,11 +168,49 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
             '1.5',
             '5,8',
             'Bars 8-5',
-            'mes. 3 // x'
+            'mes. 3 // x',
+            '5—8',
+            '5 — 8',
+            '5−8',
+            '5‐8',
+            '5‑8',
+            '５-８',
+            '５',
+            '5/8',
+            '5:8',
+            '(5-8)',
+            '[5-8]',
+            '#5-8',
+            '5-8!',
+            '5~8',
+            '5_8'
         ])
             expect([value, barsTyped(value)]).toEqual([value, true])
-        for (const value of ['', 'x4', '×4', '*2', '(2)', '// 5-8', 'Bars', 'Verse 2', '2x'])
+        for (const value of [
+            '',
+            'x4',
+            '×4',
+            '*2',
+            '(2)',
+            '(x2)',
+            '// 5-8',
+            '// note',
+            'Bars',
+            'Bars: 5-8',
+            'Verse 2',
+            '2x'
+        ])
             expect([value, barsTyped(value)]).toEqual([value, false])
+        // Linear: a long value that is not bars costs no time (no backtracking).
+        const long = '1'.repeat(50_000) + 'x'
+        barsTyped(long)
+        let best = Infinity
+        for (let i = 0; i < 3; i++) {
+            const started = performance.now()
+            expect(barsTyped(long)).toBe(false)
+            best = Math.min(best, performance.now() - started)
+        }
+        expect(best).toBeLessThan(5)
         // In alphaTex, and with a file, a name stays a setting and a wrong value keeps its message.
         expect(parseTabSource('tab', 'loop: x4\n:4 3.3').loop).toEqual({ value: 'x4', bars: null })
         expect(parseTabSource('tab', 'loop: 8-5\n:4 3.3').notes).toHaveLength(1)

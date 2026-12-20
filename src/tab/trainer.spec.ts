@@ -938,8 +938,16 @@ describe('the speed trainer and the count-in of a loop (#98, slice 6)', () => {
         const { trainer, row, percent, result } = await drawn()
         percent()
         trainer!.click()
-        // Passes per step: 2, then 1 (its limit).
+        // Not at a limit, the pressed button keeps the focus: + 2 to 3, then − 3 to 2.
         const passes = row('Passes per step')
+        passes.more.focus()
+        passes.more.click()
+        expect(document.activeElement).toBe(passes.more)
+        passes.less.focus()
+        passes.less.click()
+        expect(passes.less.disabled).toBe(false)
+        expect(document.activeElement).toBe(passes.less)
+        // Passes per step: 2, then 1 (its limit).
         passes.less.focus()
         passes.less.click()
         expect(passes.less.disabled).toBe(true)

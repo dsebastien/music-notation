@@ -1978,6 +1978,32 @@ describe('the loop range of a tab (#98)', () => {
             result.destroy()
         })
 
+        it('a tap on the start grip of a loop whose first bar plays twice inside it goes to the loop’s start, not to the second time', async () => {
+            // Bars 1 |: 2 3 :| 4 to 9, played 1 2 3 2 3 4 5…; `loop: 3-5` plays 3 2 3 4 5.
+            const tex =
+                'loop: 3-5\n\\tempo 120 .\n:4 0.6 0.6 0.6 0.6 | \\ro 0.6 0.6 0.6 0.6 | \\rc 2 0.6 0.6 0.6 0.6 | ' +
+                Array.from({ length: 6 }, () => '0.6 0.6 0.6 0.6').join(' | ')
+            const { api, result, loop, chip, play, h } = await drawn(tex, lines)
+            expect(loop.getAttribute('aria-pressed')).toBe('true')
+            expect(chip!.getAttribute('aria-label')).toBe('Loop: bars 3 to 5')
+            await play()
+            // The start grip, on bar 3 (80 px): the loop's start, the first time bar 3 plays.
+            const grip = h.querySelectorAll<HTMLElement>('.mn-tab-surface .mn-tab-grip')[0]!
+            api.calls.length = 0
+            for (const type of ['pointerdown', 'pointerup'])
+                grip.dispatchEvent(
+                    new PointerEvent(type, {
+                        bubbles: true,
+                        clientX: 82,
+                        clientY: 30,
+                        pointerId: 3
+                    })
+                )
+            expect(api.calls).toEqual([`tickPosition ${2 * BAR}`])
+            expect(loop.getAttribute('aria-pressed')).toBe('true')
+            result.destroy()
+        })
+
         it('dragged while it plays: the music inside the new loop goes on where it is, with no seek to its start after it', async () => {
             const { api, result, drag, play } = await gripped()
             await play()

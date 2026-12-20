@@ -33,12 +33,20 @@ export function loopLine(value: string): LoopLine | null {
 }
 
 /**
- * Whether a `loop:` value reads as bars, right or typed wrong (`5-8`, `8-5`, `5-`, `1.5`, `5,8`,
- * `Bars 8-5`): digits with only spaces and `-–.,` between them, a comment at its end aside. Above
- * a text tab, any other value is a label of the tab (`Loop: x4`, `Loop: ×4`, `Loop:`; #238).
+ * Whether a `loop:` value reads as bars, right or typed wrong (`5-8`, `8-5`, `5—8`, `5-`, `1.5`,
+ * `(5-8)`, `Bars 8-5`): no letter and no `×` or `*`, and two numbers, or a number with a dash, or
+ * a number alone; a comment at its end aside. Above a text tab, any other value is a label of the
+ * tab (`Loop: x4`, `Loop: ×4`, `Loop: (2)`, `Loop:`; #238). Linear: no regex that backtracks.
  */
-export const barsTyped = (value: string): boolean =>
-    /^(?:bars?|mes\.)?[\s\d.,\-–]*\d[\s\d.,\-–]*$/i.test(value.replace(/\/\/.*/, '').trim())
+export function barsTyped(value: string): boolean {
+    const v = value
+        .replace(/\/\/.*/, '')
+        .trim()
+        .replace(/^(?:bars?|mes\.)(?=[\s\p{Nd}])/iu, '')
+    if (/[\p{L}×*]/u.test(v)) return false
+    const numbers = v.match(/\p{Nd}+/gu)?.length ?? 0
+    return numbers > 1 || (numbers === 1 && /[\p{Pd}−]|^\s*\p{Nd}+$/u.test(v))
+}
 
 /**
  * The range a line asks for in a drawn song, or the message that says what to write. Bars as

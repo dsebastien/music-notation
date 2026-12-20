@@ -157,6 +157,7 @@ export function tempoControl(doc: Document, options: TempoOptions): TempoControl
         unitButton.title = toOther
         other.textContent = w.other ? `· ${w.other}` : ''
         other.hidden = !w.other
+        const had = doc.activeElement
         other.disabled = speed === 1
         field.title = tempo
             ? tr('tab.tempo.title', {
@@ -167,6 +168,11 @@ export function tempoControl(doc: Document, options: TempoOptions): TempoControl
             : tr('tab.tempo.speedTitle', { percent: Math.round(speed * 100) })
         down.disabled = speed <= SPEED_MIN
         up.disabled = speed >= SPEED_MAX
+        // Off under the focus: the other one takes it, not the page's body (the reset: +, a
+        // button, not the field, which opens a phone's keyboard).
+        if (had === up && up.disabled) down.focus({ preventScroll: true })
+        if ((had === down && down.disabled) || (had === other && other.disabled))
+            up.focus({ preventScroll: true })
     }
     const set = (next: number) => {
         editing = false
