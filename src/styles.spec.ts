@@ -648,15 +648,21 @@ describe('the loop range (#98)', () => {
         expect(valueOf(CLEAR, 'width', 'pointer: coarse')).toBe('44px')
     })
 
-    it('outlines keyboard focus on the handles and the clear button as on the track (#184)', () => {
+    it('outlines keyboard focus on the handles as on the track (#184), and inside the clear button', () => {
         for (const selector of [
             '.mn-tab-position .mn-tab-track:focus-visible',
-            '.mn-tab-position .mn-tab-handle:focus-visible',
-            `${CLEAR}:focus-visible`
+            '.mn-tab-position .mn-tab-handle:focus-visible'
         ]) {
             expect(valueOf(selector, 'outline')).toBe('2px solid var(--mn-fg)')
             expect(valueOf(selector, 'outline-offset')).toBe('1px')
         }
+        // The clear button takes the row's ring, inside it: around it, the ring covered the
+        // trainer's pass or the bars just before it ("· 1"), and the chip keeps its width.
+        expect(valueOf(`${CLEAR}:focus-visible`, 'outline-offset')).toBeNull()
+        expect(valueOf('.mn-tab-position button:focus-visible', 'outline')).toBe(
+            '2px solid var(--mn-fg)'
+        )
+        expect(valueOf('.mn-tab-position button:focus-visible', 'outline-offset')).toBe('-2px')
     })
 
     it('keeps the range, its handles and the chip in forced colors', () => {
@@ -692,9 +698,9 @@ describe('the parts and the loop range on one position bar (#99, #98)', () => {
         expect(indexOf('.mn-block .mn-tab-position button')).toBeGreaterThan(reset)
         expect(valueOf(CLEAR, 'all')).toBe('unset')
         expect(valueOf(CLEAR, 'border-radius')).toBe('4px')
-        // The row's focus rule (offset -2 px, 0,2,1) is outranked by the clear button's own
-        // (0,3,1): 1 px outside, as on the track (#184).
-        expect(valueOf(`${CLEAR}:focus-visible`, 'outline-offset')).toBe('1px')
+        // The row's focus rule (offset -2 px, 0,2,1) comes after the reset (0,2,1), so it wins:
+        // the clear button's ring is inside it.
+        expect(indexOf('.mn-tab-position button:focus-visible')).toBeGreaterThan(reset)
         expect(valueOf('.mn-tab-position button:focus-visible', 'outline-offset')).toBe('-2px')
         // No later rule takes the hover's background away again.
         const hover = indexOf('.mn-tab-position button:hover')
