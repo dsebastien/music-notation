@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import * as alphaTab from '@coderline/alphatab'
 import { translatorFor, withLanguage } from '../i18n/translate.js'
 import { parseTabSource, renderTab, type AlphaTabModule, type TabOptions } from './index.js'
+import { textTabToAlphaTex } from '../convert/text-tab.js'
 import { lineRange, lineValue, loopLine } from './loop-line.js'
 import { playedBars } from './position-bar.js'
 import { partNamed, shownParts, songParts } from './sections.js'
@@ -95,6 +96,46 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
         // A wrong line after a good one: the last wins, so no loop.
         expect(parseTabSource('tab', 'loop: 1-2\nloop: 0.5\n:4 3.3').loop).toBeNull()
         expect(loopLine('9-3')).toBeNull()
+    })
+
+    it('keeps a Loop: label of a pasted text tab as part of the tab, with no message, as a Solo: label (#238)', () => {
+        const tab = ['e|---5---7---|', 'B|-----------|', 'G|-----------|']
+        const rest = ['D|-----------|', 'A|-----------|', 'E|-----------|']
+        for (const label of [
+            'Loop: x4',
+            'Loop x2',
+            'LOOP: (x2)',
+            'loop: Chorus',
+            'Loop:',
+            'loop: 8-5'
+        ]) {
+            const text = [label, ...tab, ...rest].join('\n')
+            const parsed = parseTabSource('tab', text)
+            // A text tab has no parts to name: the whole text is the tab, label included.
+            expect(parsed).toMatchObject({ loop: null, notes: [], fromText: true, texLine: 0 })
+            expect(parsed.tex).toBe(textTabToAlphaTex(text)!)
+        }
+        // After settings; a line read before it stays.
+        const after = parseTabSource('tab', ['loop: 1-2', 'Loop: x4', ...tab, ...rest].join('\n'))
+        expect(after).toMatchObject({
+            loop: { bars: [1, 2] },
+            notes: [],
+            fromText: true,
+            texLine: 1
+        })
+        // Bars stay a setting on a text tab (what Keep writes there).
+        const bars = parseTabSource('tab', ['loop: 5-8', ...tab, ...rest].join('\n'))
+        expect(bars).toMatchObject({
+            loop: { value: '5-8' },
+            notes: [],
+            fromText: true,
+            texLine: 1
+        })
+        // In alphaTex, and with a file, a name stays a setting and a wrong value keeps its message.
+        expect(parseTabSource('tab', 'loop: x4\n:4 3.3').loop).toEqual({ value: 'x4', bars: null })
+        expect(parseTabSource('tab', 'loop: 8-5\n:4 3.3').notes).toHaveLength(1)
+        const file = parseTabSource('tab', ['file: [[Song.gp]]', 'loop: Chorus', ...tab].join('\n'))
+        expect(file).toMatchObject({ loop: { value: 'Chorus' }, fromText: false })
     })
 
     it('says it in French; the values stay as written', () => {
@@ -707,5 +748,65 @@ describe('a tab block with a `loop:` line (#98, slice 7)', () => {
         const { keep, result } = await drawn(`loop: 5-8\n${plain(64)}`)
         expect(keep).toBeNull()
         result.destroy()
+    })
+
+    it('the Keep flow of an app (#238): the block drawn again with its line, the focus on its clear button, "Loop kept" said once; nothing loads', async () => {
+        let line = 'loop: 5-8'
+        const old = await drawn(`${line}\n${plain(64)}`, {
+            onKeepLoop: (value) => (line = `loop: ${value}`)
+        })
+        old.key(old.handles[1]!, 'ArrowRight')
+        old.keep!.click()
+        expect(line).toBe('loop: 5-9')
+        // The app writes the line; its editor draws the block again.
+        old.result.destroy()
+        const early = renderTab('tab', `${line}\n${plain(64)}`, document.createElement('div'), {
+            alphaTab: fakeModule(),
+            assets
+        })
+        // Before the bar is drawn: nothing to focus, nowhere to say it.
+        expect(early.focusLoopClear()).toBe(false)
+        expect(early.sayLoopKept()).toBe(false)
+        early.destroy()
+        const { result, q, chip, api } = await drawn(`${line}\n${plain(64)}`, {
+            onKeepLoop: () => {}
+        })
+        const live = q('.mn-tab-position [role="status"]')!
+        expect(live.textContent).toBe('')
+        expect(result.focusLoopClear()).toBe(true)
+        expect(document.activeElement).toBe(chip!.querySelector('.mn-tab-clear'))
+        expect(result.sayLoopKept()).toBe(true)
+        expect([...live.children].map((el) => el.textContent)).toEqual(['Loop kept'])
+        expect(q('.mn-tab-keep-loop')!.hidden).toBe(true)
+        // Hard rule 1: before the first Play nothing loads.
+        expect(api.settings.player['playerMode']).toBe(0)
+        expect(api.calls).toEqual([])
+        result.destroy()
+        expect(result.focusLoopClear()).toBe(false)
+        expect(result.sayLoopKept()).toBe(false)
+    })
+
+    it('focusLoopClear() does nothing without a range, nor on a short riff; a selection has its clear button; French', async () => {
+        const none = await drawn(plain(64))
+        const before = document.activeElement
+        expect(none.result.focusLoopClear()).toBe(false)
+        expect(document.activeElement).toBe(before)
+        none.result.destroy()
+        // A short riff has no position bar: no chip, no live region.
+        const riff = await drawn(`loop: 2-3\n${plain(4)}`)
+        expect(riff.result.focusLoopClear()).toBe(false)
+        expect(riff.result.sayLoopKept()).toBe(false)
+        riff.result.destroy()
+        // A range with Loop off (a selection) still has its chip and its clear button.
+        const fr = await drawn(`loop: 5-8\n${plain(64)}`, { language: 'fr' })
+        fr.loop.click()
+        expect(fr.loop.getAttribute('aria-pressed')).toBe('false')
+        expect(fr.result.focusLoopClear()).toBe(true)
+        expect(fr.result.sayLoopKept()).toBe(true)
+        expect(fr.q('.mn-tab-position [role="status"]')!.textContent).toBe('Boucle gardée')
+        // Cleared: nothing to focus.
+        fr.q<HTMLButtonElement>('.mn-tab-clear')!.click()
+        expect(fr.result.focusLoopClear()).toBe(false)
+        fr.result.destroy()
     })
 })
