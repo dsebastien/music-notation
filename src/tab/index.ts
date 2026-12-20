@@ -297,7 +297,33 @@ export interface TabSource {
     fromText: boolean
 }
 
-const SETTING = /^\s*(staves|file|tracks?|engine|layout|names|mute|solo|hand|loop)\s*:\s*(.*)$/i
+/**
+ * The keys of a tab block's settings lines (#238), the ones `parseTabSource` reads: for an app
+ * that splits those lines from the music. Frozen.
+ */
+export const TAB_SETTING_KEYS = Object.freeze([
+    'staves',
+    'file',
+    'track',
+    'tracks',
+    'engine',
+    'layout',
+    'names',
+    'mute',
+    'solo',
+    'hand',
+    'loop'
+] as const)
+export type TabSettingKey = (typeof TAB_SETTING_KEYS)[number]
+
+/**
+ * A settings line, as `parseTabSource` reads it (#238): `key: value`, any case, spaces around;
+ * the key is group 1 and the value group 2. Made from `TAB_SETTING_KEYS`.
+ */
+export const TAB_SETTING_LINE = new RegExp(
+    `^\\s*(${TAB_SETTING_KEYS.join('|')})\\s*:\\s*(.*)$`,
+    'i'
+)
 
 /** Track numbers from 1 (`2 3`, `2, 3`); null when the value isn't that. */
 function trackNumbers(value: string): number[] | null {
@@ -315,7 +341,8 @@ function trackNumbers(value: string): number[] | null {
  * standard notation, unless `staves:` says otherwise. Throws a message for the user; a wrong
  * `mute:`, `solo:`, `hand:` or `loop:` only adds one to `notes` (the music is still worth
  * reading); `mute:` and
- * `solo:` are no setting at all when the block from it on is a text tab (a `Solo:` label).
+ * `solo:` are no setting at all when the block from it on is a text tab (a `Solo:` label), nor
+ * is a `loop:` line whose value is not bars (a `Loop: x4` label, #238).
  */
 export function parseTabSource(language: 'tab' | 'score', source: string): TabSource {
     const lines = source.split(/\r?\n/)
@@ -339,10 +366,17 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
     /** The conversion of a text tab that starts at a `Solo:` label (#96), done once. */
     let textTab: string | null = null
     let i = 0
+    /**
+     * Whether line `i` is a section label of a pasted text tab (`Solo:`, `Solo: (bars 9-16)`,
+     * `Loop: x4`; #96, #238): with no file, the block from it on reads as a text tab, label
+     * included, with no message.
+     */
+    const label = () =>
+        !out.file && (textTab = textTabToAlphaTex(lines.slice(i).join('\n').trimEnd())) !== null
     for (; i < lines.length; i++) {
         const line = lines[i]!
         if (!line.trim() || /^\s*\/\//.test(line)) continue
-        const m = SETTING.exec(line)
+        const m = TAB_SETTING_LINE.exec(line)
         if (!m) break
         const key = m[1]!.toLowerCase()
         const value = m[2]!.trim()
@@ -379,21 +413,19 @@ export function parseTabSource(language: 'tab' | 'score', source: string): TabSo
             if (v === 'left' || v === 'right') out.hand = v
             else out.notes.push(t('tab.source.hand', { value }))
         } else if (key === 'loop') {
-            // The range drawn with Loop on (#98): a wrong value is said, the music drawn.
-            out.loop = loopLine(value)
-            if (!out.loop) out.notes.push(t('tab.source.loop', { value }))
+            // The range drawn with Loop on (#98): a wrong value is said, the music drawn. A text
+            // tab has no parts: a value that is not bars there is a label (`Loop: x4`, #238).
+            const loop = loopLine(value)
+            if (!loop?.bars && label()) break
+            out.loop = loop
+            if (!loop) out.notes.push(t('tab.source.loop', { value }))
         } else if (key === 'names') {
             const names = namesOf(value)
             if (names === null) throw new Error(t('tab.source.names', { value }))
             out.names = names
         } else if (key === 'mute' || key === 'solo') {
             const tracks = trackNumbers(value)
-            if (!tracks && !out.file) {
-                // A section label players write in a pasted text tab (`Solo:`, `Solo: (bars
-                // 9-16)`): the tab starts there, label included, with no message.
-                textTab = textTabToAlphaTex(lines.slice(i).join('\n').trimEnd())
-                if (textTab !== null) break
-            }
+            if (!tracks && label()) break
             if (!tracks) {
                 out[key] = null
                 out.notes.push(t('tab.source.trackList', { key, example: '2 3', value }))
@@ -664,6 +696,20 @@ export interface TabResult {
      * `destroy`, or when the block is hidden.
      */
     focusSettings(): boolean
+    /**
+     * Gives the focus to the clear button of the loop's chip on the position bar (#238): for an
+     * app that draws the block again after **Keep** (`onKeepLoop`), on the new block once `ready`.
+     * Before the first Play too; it loads nothing. True when the button has the focus; false when
+     * no range is set, without a position bar (a short riff, no player bar), before it is drawn,
+     * after `destroy`, or when the block is hidden.
+     */
+    focusLoopClear(): boolean
+    /**
+     * Says "Loop kept" ("Boucle gardée") once, in the position bar's live region, as Keep does
+     * (#238): for the new block an app draws after **Keep**, once `ready`. True when said; false
+     * without a position bar, before it is drawn, and after `destroy`.
+     */
+    sayLoopKept(): boolean
     /**
      * The track mixer (#96), read only (a copy): each track of the score (its name, instrument,
      * whether it is drawn, muted, solo, heard, and its level) and the track picked (a click on its
@@ -1354,6 +1400,8 @@ export function renderTab(
     let neckOf: TabNeck | null = null
     /** The parts on the position bar (#99), once drawn and until destroy. */
     let partsOf: TabParts | null = null
+    /** The position bar (#99), once placed: its loop's chip and its live region (#238). */
+    let position: PositionBar | null = null
     let gone = false
     let settled = false
     let settle: (result: { ok: boolean; error: string | null } & TabErrorPlace) => void = () => {}
@@ -1583,14 +1631,13 @@ export function renderTab(
                             )
                         area.insertBefore(neck.el, bar.bar)
                         mixer.onChange(() => neck.trackChanged())
-                        /**
-                         * The position bar (#99), in a module of its own: between the neck and the
-                         * bar, once alphaTab made the song's MIDI and its tick lookup (with the
-                         * drawing, or just after it); it takes the time off the bar.
-                         */
-                        let position: PositionBar | null = null
                         /** The loop range (#98), on the position bar and the score. */
                         let ranged: LoopRange | null = null
+                        /**
+                         * Places the position bar (#99), in a module of its own: between the neck and
+                         * the bar, once alphaTab made the song's MIDI and its tick lookup (with the
+                         * drawing, or just after it); it takes the time off the bar.
+                         */
                         const place = () => {
                             if (position || gone || !first) return
                             take()
@@ -1969,6 +2016,12 @@ export function renderTab(
             if (!gone) fail(e instanceof Error ? e.message : String(e))
         })
     }
+    /** Gives the focus to a button of the bar, as `focusSettings()` says (#201, #238). */
+    const focus = (button: HTMLElement | null | undefined) => {
+        if (gone || !button?.isConnected) return false
+        button.focus({ preventScroll: true })
+        return button.ownerDocument.activeElement === button
+    }
     return {
         el,
         ready,
@@ -1983,11 +2036,14 @@ export function renderTab(
             mixerOf?.close(false)
             partsOf?.close(false)
         },
-        focusSettings() {
-            const button = panelOf?.button
-            if (gone || !button?.isConnected) return false
-            button.focus({ preventScroll: true })
-            return button.ownerDocument.activeElement === button
+        focusSettings: () => focus(panelOf?.button),
+        // The chip shows while a range is set (#238).
+        focusLoopClear: () =>
+            focus(position?.el.querySelector('.mn-tab-chip:not([hidden]) .mn-tab-clear')),
+        sayLoopKept() {
+            if (gone || !position) return false
+            position.say(tr('tab.range.kept'))
+            return true
         },
         mixer: () => (gone ? null : (mixerOf?.state() ?? null)),
         neck: () => (gone ? null : (neckOf?.state() ?? null)),
