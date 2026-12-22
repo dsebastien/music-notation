@@ -14,11 +14,18 @@
  * alphaTab's builds (the minified one shortens it). So the node is found by what it is: the one
  * audio node the output holds besides its `source` (a public field, like `context`). When nothing
  * is found (another alphaTab, another output), nothing is changed: the sound stays as it was.
+ *
+ * Chromium keeps an `AudioContext` closed while its audio worklet still ran (a tab destroyed as it
+ * plays) until the page goes. Whatever the library leaves on it stays as long, and through it the
+ * tab: so `stop` takes the property off, and lets go of the room, when the last player of a
+ * context goes. In a timer: alphaTab's destroy queues its own disconnect and close, and a room
+ * that went before them changed the last milliseconds of a sound still ringing.
+ *
  * `room.spec.ts` fails when the alphaTab in use no longer has those public fields, or no longer
  * connects to its context's `destination`.
  */
 import type * as AT from '@coderline/alphatab'
-import { ampFor, outputFor, type PlayEffects } from '../playback/effects.js'
+import { ampFor, outputFor, releaseChain, type PlayEffects } from '../playback/effects.js'
 import type { GuitarTone } from '../playback/guitar-tone.js'
 
 /** What alphaTab's output holds, as far as this module reads it. */
@@ -70,11 +77,12 @@ export function contextOf(player: unknown): BaseAudioContext | null {
     return (player as { output?: OutputLike } | null | undefined)?.output?.context ?? null
 }
 
-/** A context whose `destination` is ours: its speakers, and who answers for it now. */
+/** A context whose `destination` is ours: its speakers, and the players that use it. */
 interface Taken {
+    ctx: BaseAudioContext
     speakers: AudioNode
-    owner: object | null
-    entry: ((speakers: AudioNode) => AudioNode) | null
+    /** Where each player's sound goes; the last one to play is last, and answers. */
+    users: Map<object, () => AudioNode>
     /** How many times alphaTab asked for the destination: once per node it connects. */
     asked: number
 }
@@ -85,13 +93,14 @@ const taken = new WeakMap<BaseAudioContext, Taken>()
  * Sends what alphaTab plays through the room and the ceiling, from now on: at each start, its
  * new output node goes to the chain (through an electric guitar's amplifier when one is asked for
  * and one guitar plays). `dry` gives it the speakers. `look` checks it now, for a play alphaTab
- * starts without saying so (the one-time plays of the diagrams' player); `stop` ends it.
+ * starts without saying so (the one-time plays of the diagrams' player); `stop` ends it, and
+ * gives the context back as it was, right after the current task, once no other player uses it.
  */
 export function throughRoom(
     api: AT.AlphaTabApi,
     playing: (state: unknown) => boolean,
     room: RoomOf,
-    win: Pick<Window, 'setTimeout' | 'clearTimeout'>
+    win: Pick<Window, 'setTimeout' | 'clearTimeout' | 'closed'>
 ): { look: () => void; stop: () => void } {
     const routed = new WeakSet<AudioNode>()
     const self = {}
@@ -152,10 +161,32 @@ export function throughRoom(
         }
         return amp.input
     }
+    /** This player no longer uses its context: it doesn't answer for it from now. */
+    const leave = (): Taken | null => {
+        const was = mine
+        mine = null
+        was?.users.delete(self)
+        return was
+    }
+    /** Takes the library's marks off a context, unless a player uses it (also one made since). */
+    const free = (was: Taken | null) => {
+        if (!was || was.users.size || taken.get(was.ctx) !== was) return
+        taken.delete(was.ctx)
+        // Our own property goes: the browser's `destination` is under it.
+        Reflect.deleteProperty(was.ctx, 'destination')
+        releaseChain(was.ctx)
+    }
     /** Gives alphaTab's context a `destination` that is the chain; true when it has one. */
     const take = (): boolean => {
         const ctx = contextOf(api.player)
-        if (!ctx) return false
+        if (!alive || !ctx) return false
+        // alphaTab made another context: the one before is let go.
+        if (mine?.ctx !== ctx) free(leave())
+        const enter = (holder: Taken) => {
+            holder.users.delete(self)
+            holder.users.set(self, () => entry(holder.speakers))
+            mine = holder
+        }
         const entry = (speakers: AudioNode) => {
             const node = entryFor(ctx, speakers)
             // alphaTab made its output node for a new play (#212): it connects it now.
@@ -169,26 +200,24 @@ export function throughRoom(
         const had = taken.get(ctx)
         if (had) {
             // A context two players share: the last one to play answers for it.
-            had.owner = self
-            had.entry = entry
-            mine = had
+            enter(had)
             return true
         }
         try {
-            const holder: Taken = { speakers: ctx.destination, owner: self, entry, asked: 0 }
+            const holder: Taken = { ctx, speakers: ctx.destination, users: new Map(), asked: 0 }
             Object.defineProperty(ctx, 'destination', {
                 configurable: true,
                 get: () => {
                     holder.asked++
                     try {
-                        return holder.entry ? holder.entry(holder.speakers) : holder.speakers
+                        return [...holder.users.values()].pop()!()
                     } catch {
                         return holder.speakers
                     }
                 }
             })
             taken.set(ctx, holder)
-            mine = holder
+            enter(holder)
             return true
         } catch {
             return false
@@ -233,7 +262,7 @@ export function throughRoom(
     const ready = (api as { playerReady?: { on?: (f: () => void) => void } }).playerReady
     if (typeof ready?.on === 'function')
         ready.on(() => {
-            if (alive) take()
+            take()
         })
     api.playerStateChanged.on((e) => {
         if (alive && playing(e.state)) look()
@@ -241,21 +270,19 @@ export function throughRoom(
     return {
         look,
         stop() {
+            if (!alive) return
             alive = false
             for (const id of timers) win.clearTimeout(id)
-            timers = []
-            for (const { id, node } of leaving) {
-                win.clearTimeout(id)
-                cut(node)
+            for (const { id } of leaving) win.clearTimeout(id)
+            const was = leave()
+            const off = () => {
+                for (const { node } of leaving) cut(node)
+                if (amp) cut(amp.output)
+                free(was)
             }
-            leaving = []
-            if (amp) cut(amp.output)
-            amp = null
-            // The context sounds as alphaTab made it again.
-            if (mine && mine.owner === self) {
-                mine.owner = null
-                mine.entry = null
-            }
+            // A closed window runs no timer.
+            if (win.closed) off()
+            else win.setTimeout(off, 0)
         }
     }
 }

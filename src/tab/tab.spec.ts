@@ -371,6 +371,106 @@ describe('createSoundfontPlayer', () => {
     })
 })
 
+describe("destroy gives alphaTab's audio context back", () => {
+    const assets = {
+        scriptFile: null,
+        font: 'data:font/woff2;base64,',
+        soundFont: new Uint8Array()
+    }
+    /** A fake alphaTab whose player has a context already, and what `destroy` found on it. */
+    const withContext = () => {
+        const mod = fakeAlphaTab()
+        const speakers = {}
+        const context = Object.create({ destination: speakers }) as { destination: unknown }
+        const taken = () => Object.getOwnPropertyDescriptor(context, 'destination') !== undefined
+        const Base = mod.AlphaTabApi as unknown as new (...args: unknown[]) => object
+        ;(mod as { AlphaTabApi: unknown }).AlphaTabApi = class extends Base {
+            player = { output: { context } }
+            destroy() {
+                throw new Error('gone already')
+            }
+        }
+        return { mod, taken }
+    }
+
+    it('a tab, also one that alphaTab fails to destroy', async () => {
+        const { mod, taken } = withContext()
+        const result = renderTab('tab', ':4 3.3', document.createElement('div'), {
+            alphaTab: mod,
+            assets
+        })
+        await result.ready
+        expect(taken()).toBe(true)
+        result.destroy()
+        // Once alphaTab has let go of its output, which it does after its destroy returned.
+        expect(taken()).toBe(true)
+        await new Promise((r) => setTimeout(r, 0))
+        expect(taken()).toBe(false)
+        expect(() => result.destroy()).not.toThrow()
+    })
+
+    it("the diagrams' player", async () => {
+        const { mod, taken } = withContext()
+        const player = createSoundfontPlayer(mod, assets, document)
+        player.play([{ midi: 60, time: 0, duration: 1 }], { sound: 'piano', volume: 1 }).stop()
+        expect(taken()).toBe(true)
+        player.destroy()
+        expect(taken()).toBe(true)
+        await new Promise((r) => setTimeout(r, 0))
+        expect(taken()).toBe(false)
+        expect(() => player.destroy()).not.toThrow()
+    })
+
+    it("the diagrams' player in the middle of a play with the app's click: it stops listening", async () => {
+        const mod = fakeAlphaTab()
+        type Fake = { soundFontLoaded: { fire(): void }; playerReady: { fire(): void } }
+        const made: Fake[] = []
+        const reports = new Set<unknown>()
+        const gain = { gain: { value: 1 }, connect() {}, disconnect() {} }
+        const context = Object.assign(
+            Object.create({ destination: {} }) as { destination: unknown },
+            {
+                createGain: () => gain
+            }
+        )
+        const worklet = {
+            connect() {},
+            disconnect() {},
+            port: {
+                addEventListener: (_: string, f: unknown) => reports.add(f),
+                removeEventListener: (_: string, f: unknown) => reports.delete(f)
+            }
+        }
+        const Base = mod.AlphaTabApi as unknown as new (...args: unknown[]) => Fake
+        ;(mod as { AlphaTabApi: unknown }).AlphaTabApi = class extends Base {
+            // alphaTab connects its output node to its context's destination at each play.
+            player = {
+                output: { context, worklet },
+                playOneTimeMidiFile: () => void context.destination,
+                setChannelVolume() {},
+                stop() {}
+            }
+            constructor(...args: unknown[]) {
+                super(...args)
+                made.push(this)
+            }
+        }
+        const real = { ...mod, midi: alphaTab.midi } as unknown as AlphaTabModule
+        const player = createSoundfontPlayer(real, assets, document)
+        player.play([{ midi: 84, time: 0.2, duration: 0.05, kind: 'click' }], {
+            sound: 'guitar',
+            volume: 1,
+            clickSound: () => {}
+        })
+        made[0]!.soundFontLoaded.fire()
+        made[0]!.playerReady.fire()
+        await new Promise((r) => setTimeout(r, 0))
+        expect(reports.size).toBe(1)
+        player.destroy()
+        expect(reports.size).toBe(0)
+    })
+})
+
 describe('createSoundfontPlayer readiness (review)', () => {
     it('plays only once the soundfont is loaded and the player is ready', async () => {
         const mod = fakeAlphaTab()
