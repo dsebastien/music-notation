@@ -18,7 +18,8 @@
  * Chromium keeps an `AudioContext` closed while its audio worklet still ran (a tab destroyed as it
  * plays) until the page goes. Whatever the library leaves on it stays as long, and through it the
  * tab: so `stop` takes the property off, and lets go of the room, when the last player of a
- * context goes.
+ * context goes. In a timer: alphaTab's destroy queues its own disconnect and close, and a room
+ * that went before them changed the last milliseconds of a sound still ringing.
  *
  * `room.spec.ts` fails when the alphaTab in use no longer has those public fields, or no longer
  * connects to its context's `destination`.
@@ -93,13 +94,13 @@ const taken = new WeakMap<BaseAudioContext, Taken>()
  * new output node goes to the chain (through an electric guitar's amplifier when one is asked for
  * and one guitar plays). `dry` gives it the speakers. `look` checks it now, for a play alphaTab
  * starts without saying so (the one-time plays of the diagrams' player); `stop` ends it, and
- * gives the context back as it was once no other player uses it.
+ * gives the context back as it was, right after the current task, once no other player uses it.
  */
 export function throughRoom(
     api: AT.AlphaTabApi,
     playing: (state: unknown) => boolean,
     room: RoomOf,
-    win: Pick<Window, 'setTimeout' | 'clearTimeout'>
+    win: Pick<Window, 'setTimeout' | 'clearTimeout' | 'closed'>
 ): { look: () => void; stop: () => void } {
     const routed = new WeakSet<AudioNode>()
     const self = {}
@@ -160,13 +161,16 @@ export function throughRoom(
         }
         return amp.input
     }
-    /** This player no longer uses its context; the last one to go takes the library's marks off. */
-    const leave = () => {
+    /** This player no longer uses its context: it doesn't answer for it from now. */
+    const leave = (): Taken | null => {
         const was = mine
         mine = null
-        if (!was) return
-        was.users.delete(self)
-        if (was.users.size) return
+        was?.users.delete(self)
+        return was
+    }
+    /** Takes the library's marks off a context, unless a player uses it (also one made since). */
+    const free = (was: Taken | null) => {
+        if (!was || was.users.size || taken.get(was.ctx) !== was) return
         taken.delete(was.ctx)
         // Our own property goes: the browser's `destination` is under it.
         Reflect.deleteProperty(was.ctx, 'destination')
@@ -177,7 +181,7 @@ export function throughRoom(
         const ctx = contextOf(api.player)
         if (!alive || !ctx) return false
         // alphaTab made another context: the one before is let go.
-        if (mine?.ctx !== ctx) leave()
+        if (mine?.ctx !== ctx) free(leave())
         const enter = (holder: Taken) => {
             holder.users.delete(self)
             holder.users.set(self, () => entry(holder.speakers))
@@ -266,17 +270,19 @@ export function throughRoom(
     return {
         look,
         stop() {
+            if (!alive) return
             alive = false
             for (const id of timers) win.clearTimeout(id)
-            timers = []
-            for (const { id, node } of leaving) {
-                win.clearTimeout(id)
-                cut(node)
+            for (const { id } of leaving) win.clearTimeout(id)
+            const was = leave()
+            const off = () => {
+                for (const { node } of leaving) cut(node)
+                if (amp) cut(amp.output)
+                free(was)
             }
-            leaving = []
-            if (amp) cut(amp.output)
-            amp = null
-            leave()
+            // A closed window runs no timer.
+            if (win.closed) off()
+            else win.setTimeout(off, 0)
         }
     }
 }

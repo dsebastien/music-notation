@@ -294,13 +294,16 @@ describe("the app's clicks of a play through alphaTab (#212)", () => {
         await wait(500)
         expect(got).toHaveLength(1)
         expect(failed).toBe(0)
-        // Before the output is known, too: nothing waits for its first report.
-        const early = appClicks(clock, events, () => {}, CLICK_LEAD, 1)
-        early.failed = () => failed++
+    })
+
+    it('a player that is destroyed before its output is known: nothing waits for a first report', async () => {
+        const clock = outputClock(() => null)
+        const clicks = appClicks(clock, events, () => {}, CLICK_LEAD, 1)
+        let failed = 0
+        clicks.failed = () => failed++
         clock.release()
-        clock.connected({} as AudioNode)
-        expect(o.gains).toHaveLength(1)
-        clock.release()
+        await wait(START_WAIT + 50)
+        expect(failed).toBe(0)
     })
 
     it('a first report read late (the page was busy) is corrected before the clicks are handed', () => {

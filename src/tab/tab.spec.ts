@@ -402,16 +402,21 @@ describe("destroy gives alphaTab's audio context back", () => {
         await result.ready
         expect(taken()).toBe(true)
         result.destroy()
+        // Once alphaTab has let go of its output, which it does after its destroy returned.
+        expect(taken()).toBe(true)
+        await new Promise((r) => setTimeout(r, 0))
         expect(taken()).toBe(false)
         expect(() => result.destroy()).not.toThrow()
     })
 
-    it("the diagrams' player", () => {
+    it("the diagrams' player", async () => {
         const { mod, taken } = withContext()
         const player = createSoundfontPlayer(mod, assets, document)
         player.play([{ midi: 60, time: 0, duration: 1 }], { sound: 'piano', volume: 1 }).stop()
         expect(taken()).toBe(true)
         player.destroy()
+        expect(taken()).toBe(true)
+        await new Promise((r) => setTimeout(r, 0))
         expect(taken()).toBe(false)
         expect(() => player.destroy()).not.toThrow()
     })

@@ -82,7 +82,7 @@ function setup(output: object | null) {
     const win = {
         setTimeout: (f: () => void) => timers.push(f),
         clearTimeout: () => {}
-    } as unknown as Pick<Window, 'setTimeout' | 'clearTimeout'>
+    } as unknown as Pick<Window, 'setTimeout' | 'clearTimeout' | 'closed'>
     return {
         api: api as never,
         win,
@@ -294,6 +294,7 @@ describe("alphaTab's context: its destination is the chain (#103)", () => {
         expect(entry).not.toBe('gain1')
         const before = ctx.links.length
         room.stop()
+        run()
         expect(ctx.links[before]).toMatch(/^gain\d+ x$/)
         // The chain goes with it: this was the context's last player.
         expect(ctx.links.slice(before)).toHaveLength(7)
@@ -378,11 +379,14 @@ describe('a player that is destroyed lets go of its context', () => {
 
     it('gives the context back as alphaTab made it, the room disconnected', () => {
         const ctx = context()
-        const { api, win } = setup({ context: ctx })
+        const { api, win, run } = setup({ context: ctx })
         const room = throughRoom(api, () => true, { effects: () => null }, win)
         expect(name(ctx.destination)).toBe('gain1')
         expect(own(ctx)).toBeDefined()
         room.stop()
+        // Not yet: alphaTab lets go of its output, which still sounds, after its destroy returned.
+        expect(cuts(ctx)).toEqual([])
+        run()
         expect(own(ctx)).toBeUndefined()
         expect(name(ctx.destination)).toBe('destination')
         // Every node of the chain: its entry, the level, the room, the sum, the low cut, the ceiling.
@@ -397,6 +401,7 @@ describe('a player that is destroyed lets go of its context', () => {
         const room = throughRoom(api, () => true, { effects: () => null }, win)
         void ctx.destination
         room.stop()
+        run()
         const links = ctx.links.length
         room.stop()
         ready()
@@ -413,12 +418,75 @@ describe('a player that is destroyed lets go of its context', () => {
         const first = throughRoom(one.api, () => true, { effects: () => null }, one.win)
         void ctx.destination
         first.stop()
+        one.run()
         const two = setup({ context: ctx })
         throughRoom(two.api, () => true, { effects: () => null }, two.win)
         expect(name(ctx.destination)).toBe('gain7')
         // The first one's late stop is not the second's.
         first.stop()
+        one.run()
         expect(name(ctx.destination)).toBe('gain7')
+    })
+
+    it('stays with a player made in it before the timer of the one that stopped runs', () => {
+        const ctx = context()
+        const one = setup({ context: ctx })
+        const first = throughRoom(one.api, () => true, { effects: () => null }, one.win)
+        void ctx.destination
+        first.stop()
+        // Nobody answers for it now: the speakers.
+        expect(name(ctx.destination)).toBe('destination')
+        const two = setup({ context: ctx })
+        const second = throughRoom(two.api, () => true, { effects: () => null }, two.win)
+        expect(name(ctx.destination)).toBe('gain1')
+        one.run()
+        expect(cuts(ctx)).toEqual([])
+        expect(name(ctx.destination)).toBe('gain1')
+        // Two that stop together let go of it once, and not of what a third one has there since.
+        const three = setup({ context: ctx })
+        const third = throughRoom(three.api, () => true, { effects: () => null }, three.win)
+        second.stop()
+        third.stop()
+        two.run()
+        expect(own(ctx)).toBeUndefined()
+        const four = setup({ context: ctx })
+        throughRoom(four.api, () => true, { effects: () => null }, four.win)
+        expect(name(ctx.destination)).toBe('gain7')
+        three.run()
+        expect(name(ctx.destination)).toBe('gain7')
+        expect(cuts(ctx)).toHaveLength(6)
+    })
+
+    it('lets go at once in a window that is closed: its timers never run', () => {
+        const ctx = context()
+        const { api, win } = setup({ context: ctx })
+        const room = throughRoom(api, () => true, { effects: () => null }, win)
+        void ctx.destination
+        Object.assign(win, { closed: true })
+        room.stop()
+        expect(own(ctx)).toBeUndefined()
+        expect(cuts(ctx)).toHaveLength(6)
+    })
+
+    it('keeps one chain from play to play: the room still rings from the play before', () => {
+        const ctx = context()
+        const { api, win, say, ready, run } = setup({ context: ctx })
+        const room = throughRoom(api, () => true, { effects: () => null }, win)
+        const entry = ctx.destination
+        const links = ctx.links.length
+        for (let play = 0; play < 2; play++) {
+            ready()
+            say('playing')
+            room.look()
+            run()
+            expect(ctx.destination).toBe(entry)
+        }
+        // Nothing disconnected, nothing connected again.
+        expect(ctx.links).toHaveLength(links)
+        // It counts once: one stop lets go of the context.
+        room.stop()
+        run()
+        expect(own(ctx)).toBeUndefined()
     })
 
     it('leaves no timer and no amplifier behind', () => {
@@ -449,6 +517,14 @@ describe('a player that is destroyed lets go of its context', () => {
         // The looks for a play already begun, and the first amplifier that leaves.
         expect(pending.size).toBeGreaterThan(1)
         room.stop()
+        // One timer, which runs at once: what lets go of the context.
+        expect(pending.size).toBe(1)
+        for (const [one, f] of pending) {
+            pending.delete(one)
+            f()
+        }
+        expect(pending.size).toBe(0)
+        room.stop()
         expect(pending.size).toBe(0)
         // Both amplifiers' last nodes: what was connected to the chain's entry.
         const outs = ctx.links.filter((l) => l.endsWith('>gain1')).map((l) => l.split('>')[0]!)
@@ -468,6 +544,7 @@ describe('a player that is destroyed lets go of its context', () => {
         one.say('playing')
         expect(name(ctx.destination)).toBe('destination')
         a.stop()
+        one.run()
         expect(cuts(ctx)).toEqual([])
         // The one that stays answers, without a play of its own first.
         expect(name(ctx.destination)).toBe('gain1')
@@ -475,6 +552,7 @@ describe('a player that is destroyed lets go of its context', () => {
         a.stop()
         expect(name(ctx.destination)).toBe('gain1')
         b.stop()
+        two.run()
         expect(own(ctx)).toBeUndefined()
         expect(cuts(ctx)).toHaveLength(6)
     })
