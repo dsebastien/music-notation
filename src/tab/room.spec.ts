@@ -519,6 +519,11 @@ describe('a player that is destroyed lets go of its context', () => {
         room.stop()
         // One timer, which runs at once: what lets go of the context.
         expect(pending.size).toBe(1)
+        // Both amplifiers' last nodes: what was connected to the chain's entry. They stay until
+        // alphaTab has let go of its output: cut before, they change the end of the sound.
+        const outs = ctx.links.filter((l) => l.endsWith('>gain1')).map((l) => l.split('>')[0]!)
+        expect(outs).toHaveLength(2)
+        for (const out of outs) expect(cuts(ctx)).not.toContain(out)
         for (const [one, f] of pending) {
             pending.delete(one)
             f()
@@ -526,9 +531,6 @@ describe('a player that is destroyed lets go of its context', () => {
         expect(pending.size).toBe(0)
         room.stop()
         expect(pending.size).toBe(0)
-        // Both amplifiers' last nodes: what was connected to the chain's entry.
-        const outs = ctx.links.filter((l) => l.endsWith('>gain1')).map((l) => l.split('>')[0]!)
-        expect(outs).toHaveLength(2)
         for (const out of outs) expect(cuts(ctx)).toContain(out)
     })
 

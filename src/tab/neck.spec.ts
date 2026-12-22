@@ -233,7 +233,8 @@ describe('what the neck draws for a track (#100)', () => {
                 // Not the same for want of names: solfège and German write them otherwise.
                 if (naming !== 'letters') expect(neck).not.toBe(print(draw()))
             }
-    })
+        // Every neck in every naming: a slow CI machine needs more than the 5 s of a spec.
+    }, 30_000)
 
     it("follows the mixer's track picked, else the first drawn with strings, else one with keys", () => {
         const { score } = scoreOf(MULTI)
