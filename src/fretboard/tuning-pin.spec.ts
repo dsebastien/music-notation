@@ -234,5 +234,6 @@ describe('the tunings of origin/main', () => {
             }
         }
         expect(count).toBe(Object.keys(ON_MAIN).length)
-    })
+        // Hundreds of blocks: a slow CI machine needs more than the 5 s of a spec.
+    }, 30_000)
 })
