@@ -16,6 +16,7 @@ import {
     driveLevel,
     outputFor,
     pageEffects,
+    releaseChain,
     reverbLevel,
     roomImpulse,
     roomSeconds
@@ -98,6 +99,38 @@ function fakeContext(without: string[] = []) {
     for (const name of without) delete ctx[name]
     return { ctx: ctx as unknown as BaseAudioContext, links, made, cuts }
 }
+
+describe('a context that is let go', () => {
+    it('has no chain: every node disconnected, the impulse freed, a new chain for a later play', () => {
+        const { ctx, made, cuts } = fakeContext()
+        const first = outputFor(ctx)
+        const nodes = made.map((n) => n.name)
+        const room = made.find((n) => n.name.startsWith('convolver')) as unknown as {
+            buffer: unknown
+        }
+        expect(room.buffer).not.toBeNull()
+        releaseChain(ctx)
+        expect([...cuts].sort()).toEqual([...nodes].sort())
+        expect(room.buffer).toBeNull()
+        // Once: a second call has nothing to let go.
+        releaseChain(ctx)
+        expect(cuts).toHaveLength(nodes.length)
+        expect(outputFor(ctx)).not.toBe(first)
+    })
+
+    it('is left alone when it never had one, or when its nodes are gone', () => {
+        const { ctx, cuts } = fakeContext()
+        releaseChain(ctx)
+        outputFor(ctx, { dry: true })
+        releaseChain(ctx)
+        expect(cuts).toEqual([])
+        const entry = outputFor(ctx) as unknown as { disconnect: () => void }
+        entry.disconnect = () => {
+            throw new Error('gone')
+        }
+        expect(() => releaseChain(ctx)).not.toThrow()
+    })
+})
 
 describe('the room (#103)', () => {
     it('is light by default (18 dB under the notes), and its level is a number from 0 to 1', () => {

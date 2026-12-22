@@ -1,6 +1,7 @@
 /** alphaTab's sound through the room (#103): the hook, and the alphaTab fields it relies on. */
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import { outputFor } from '../playback/effects.js'
 import { outputNodeOf, throughRoom } from './room.js'
 
 const node = () => {
@@ -48,11 +49,11 @@ function context(frozen = false) {
             buffer: null
         }
     }
-    const ctx = {
+    // The browser's `destination` is its class's, not the object's own.
+    const ctx = Object.assign(Object.create({ destination: { name: 'destination' } }) as object, {
         links,
         sampleRate: 8000,
         currentTime: 0,
-        destination: { name: 'destination' },
         createGain: () => make('gain'),
         createConvolver: () => make('room'),
         createDynamicsCompressor: () => make('limiter'),
@@ -61,7 +62,7 @@ function context(frozen = false) {
         createBuffer: (_c: number, length: number) => ({
             getChannelData: () => new Float32Array(length)
         })
-    }
+    })
     // A context that takes no property of its own: the node is moved, as in the first version.
     return (frozen ? Object.freeze(ctx) : ctx) as unknown as BaseAudioContext & {
         links: string[]
@@ -291,8 +292,12 @@ describe("alphaTab's context: its destination is the chain (#103)", () => {
         guitar = 'clean'
         const entry = name(ctx.destination)
         expect(entry).not.toBe('gain1')
+        const before = ctx.links.length
         room.stop()
-        expect(ctx.links.filter((l) => l.endsWith(' x'))).toHaveLength(3)
+        expect(ctx.links[before]).toMatch(/^gain\d+ x$/)
+        // The chain goes with it: this was the context's last player.
+        expect(ctx.links.slice(before)).toHaveLength(7)
+        expect(ctx.links.slice(before)).toContain('gain1 x')
     })
 
     it('takes the context when the player is ready, and gives it back when stopped', () => {
@@ -361,6 +366,129 @@ describe("alphaTab's context: its destination is the chain (#103)", () => {
         // The first one stops: the context is still the second's.
         first.stop()
         expect(name(ctx.destination)).toBe('gain1')
+    })
+})
+
+describe('a player that is destroyed lets go of its context', () => {
+    const name = (n: unknown) => (n as { name: string }).name
+    const own = (ctx: object) => Object.getOwnPropertyDescriptor(ctx, 'destination')
+    /** The nodes cut so far, by name. */
+    const cuts = (ctx: { links: string[] }) =>
+        ctx.links.filter((l) => l.endsWith(' x')).map((l) => l.slice(0, -2))
+
+    it('gives the context back as alphaTab made it, the room disconnected', () => {
+        const ctx = context()
+        const { api, win } = setup({ context: ctx })
+        const room = throughRoom(api, () => true, { effects: () => null }, win)
+        expect(name(ctx.destination)).toBe('gain1')
+        expect(own(ctx)).toBeDefined()
+        room.stop()
+        expect(own(ctx)).toBeUndefined()
+        expect(name(ctx.destination)).toBe('destination')
+        // Every node of the chain: its entry, the level, the room, the sum, the low cut, the ceiling.
+        expect(cuts(ctx).sort()).toEqual(['filter5', 'gain1', 'gain2', 'gain4', 'room3', 'shaper6'])
+        // Out of the map: another play in this context gets a chain of its own.
+        expect(name(outputFor(ctx))).toBe('gain7')
+    })
+
+    it('is let go once: a second stop, a play or a ready player after it change nothing', () => {
+        const ctx = context()
+        const { api, win, say, ready, run } = setup({ context: ctx })
+        const room = throughRoom(api, () => true, { effects: () => null }, win)
+        void ctx.destination
+        room.stop()
+        const links = ctx.links.length
+        room.stop()
+        ready()
+        say('playing')
+        room.look()
+        run()
+        expect(own(ctx)).toBeUndefined()
+        expect(ctx.links).toHaveLength(links)
+    })
+
+    it('can be taken again by another player, with a new room', () => {
+        const ctx = context()
+        const one = setup({ context: ctx })
+        const first = throughRoom(one.api, () => true, { effects: () => null }, one.win)
+        void ctx.destination
+        first.stop()
+        const two = setup({ context: ctx })
+        throughRoom(two.api, () => true, { effects: () => null }, two.win)
+        expect(name(ctx.destination)).toBe('gain7')
+        // The first one's late stop is not the second's.
+        first.stop()
+        expect(name(ctx.destination)).toBe('gain7')
+    })
+
+    it('leaves no timer and no amplifier behind', () => {
+        const ctx = context()
+        const pending = new Map<number, () => void>()
+        let id = 0
+        const win = {
+            setTimeout: (f: () => void) => {
+                pending.set(++id, f)
+                return id
+            },
+            clearTimeout: (one: number) => pending.delete(one)
+        } as never
+        const output: { context: BaseAudioContext | null } = { context: null }
+        const { api, say } = setup(output)
+        let drive = 0.5
+        const room = throughRoom(
+            api,
+            () => true,
+            { effects: () => ({ amp: { drive } }), guitar: () => 'overdrive' },
+            win
+        )
+        output.context = ctx
+        say('playing')
+        void ctx.destination
+        drive = 0.8
+        void ctx.destination
+        // The looks for a play already begun, and the first amplifier that leaves.
+        expect(pending.size).toBeGreaterThan(1)
+        room.stop()
+        expect(pending.size).toBe(0)
+        // Both amplifiers' last nodes: what was connected to the chain's entry.
+        const outs = ctx.links.filter((l) => l.endsWith('>gain1')).map((l) => l.split('>')[0]!)
+        expect(outs).toHaveLength(2)
+        for (const out of outs) expect(cuts(ctx)).toContain(out)
+    })
+
+    it('stays with the player that plays on when two share it, until the last one stops', () => {
+        const ctx = context()
+        const one = setup({ context: ctx })
+        const two = setup({ context: ctx })
+        const a = throughRoom(one.api, () => true, { effects: () => ({ dry: true }) }, one.win)
+        const b = throughRoom(two.api, () => true, { effects: () => null }, two.win)
+        two.say('playing')
+        expect(name(ctx.destination)).toBe('gain1')
+        // The other one played last, then goes: nothing of the room is touched.
+        one.say('playing')
+        expect(name(ctx.destination)).toBe('destination')
+        a.stop()
+        expect(cuts(ctx)).toEqual([])
+        // The one that stays answers, without a play of its own first.
+        expect(name(ctx.destination)).toBe('gain1')
+        // A second stop of the first doesn't count for the other.
+        a.stop()
+        expect(name(ctx.destination)).toBe('gain1')
+        b.stop()
+        expect(own(ctx)).toBeUndefined()
+        expect(cuts(ctx)).toHaveLength(6)
+    })
+
+    it('lets go of the context alphaTab left for another one', () => {
+        const old = context()
+        const output: { context: BaseAudioContext } = { context: old }
+        const { api, win, ready } = setup(output)
+        throughRoom(api, () => true, { effects: () => null }, win)
+        const next = context()
+        output.context = next
+        ready()
+        expect(own(old)).toBeUndefined()
+        expect(own(next)).toBeDefined()
     })
 })
 

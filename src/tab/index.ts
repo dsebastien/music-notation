@@ -1399,6 +1399,8 @@ export function renderTab(
     /** The player bar's speed, once the bar exists. */
     let speedOf = (): number => 1
     let unbar = (): void => {}
+    /** Gives alphaTab's audio context back as it was (its room, #103). */
+    let unroom = (): void => {}
     /** The bar's Settings panel, once the bar is drawn and until destroy (#201). */
     let panelOf: SettingsPanel | null = null
     /** The track mixer (#96), once the bar is drawn and until destroy. */
@@ -1503,7 +1505,7 @@ export function renderTab(
             // so no amplifier.
             const roomWindow = host.ownerDocument.defaultView
             if (roomWindow)
-                throughRoom(
+                unroom = throughRoom(
                     current,
                     (state) => Number(state) === Number(at.synth.PlayerState.Playing),
                     {
@@ -1513,7 +1515,7 @@ export function renderTab(
                                 : options.effects
                     },
                     roomWindow
-                )
+                ).stop
             // What may scroll when the score follows the music: the score's own area, which
             // scrolls only in full screen (#113), never the page (alphaTab's default, and it
             // keeps the first element it finds). Set here, not in the settings above: those go
@@ -1525,6 +1527,7 @@ export function renderTab(
             const first = options.player !== false ? firstPlay(current, surface) : null
             if (gone) {
                 current.destroy()
+                unroom()
                 return
             }
             options.onApi?.(current)
@@ -2079,6 +2082,7 @@ export function renderTab(
             } catch {
                 // Already gone.
             }
+            unroom()
             el.remove()
             settle({ ok: false, error: null })
         }
@@ -2473,11 +2477,14 @@ export function createSoundfontPlayer(
             }
         },
         destroy() {
+            clock.release()
             try {
                 api?.destroy()
             } catch {
                 // Already gone.
             }
+            room?.stop()
+            room = null
             host?.remove()
             api = null
             ready = null

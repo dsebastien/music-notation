@@ -83,6 +83,8 @@ export interface OutputWatch {
     connected(ctx: BaseAudioContext, entry: AudioNode): void
     /** A report: the context time it was read at, and the frames played in total. */
     report(at: number, frames: number): void
+    /** The player is destroyed: its context's clock stands still from now. */
+    released?(): void
 }
 
 export interface OutputClock {
@@ -90,6 +92,8 @@ export interface OutputClock {
     next(watch: OutputWatch): () => void
     /** alphaTab connects a play's output node to `entry` (from `throughRoom`). */
     connected(entry: AudioNode): void
+    /** The player is destroyed: every watch ends. */
+    release(): void
 }
 
 interface PortLike {
@@ -146,6 +150,9 @@ export function outputClock(player: () => unknown): OutputClock {
             }
             port.addEventListener('message', listener)
             listening.set(watch, () => port.removeEventListener('message', listener))
+        },
+        release() {
+            for (const watch of [waiting, ...listening.keys()]) watch?.released?.()
         }
     }
 }
@@ -266,6 +273,12 @@ export function appClicks(
                 )
             }
             feed.pump()
+        },
+        // No fade: the context closes, and a timer on its clock would never end.
+        released() {
+            gain?.disconnect()
+            gain = null
+            finish()
         }
     })
     const self: AppClicks = {

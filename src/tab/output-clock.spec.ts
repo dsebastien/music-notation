@@ -275,6 +275,34 @@ describe("the app's clicks of a play through alphaTab (#212)", () => {
         expect(o.gains[0]!.gain.target).toEqual([0.3, 0])
     })
 
+    it("a player that is destroyed: the clicks end at once, with no timer on the context's clock", async () => {
+        const o = fakeOutput()
+        const clock = outputClock(() => ({ output: o.output }))
+        const got: Click[] = []
+        const clicks = appClicks(clock, events, (c) => void got.push(c), CLICK_LEAD, 1)
+        let failed = 0
+        clicks.failed = () => failed++
+        clock.connected({} as AudioNode)
+        onTime(o, 5, 1, 2)
+        expect(got).toHaveLength(1)
+        clock.release()
+        // Cut at once (its context closes), and no longer listening.
+        expect(o.gains[0]!.cut).toBe(true)
+        expect(o.listeners.size).toBe(0)
+        // The clock of a closed context stands still: a timer that waits for a click never ends.
+        o.ctx.currentTime = 5 + 0.55
+        await wait(500)
+        expect(got).toHaveLength(1)
+        expect(failed).toBe(0)
+        // Before the output is known, too: nothing waits for its first report.
+        const early = appClicks(clock, events, () => {}, CLICK_LEAD, 1)
+        early.failed = () => failed++
+        clock.release()
+        clock.connected({} as AudioNode)
+        expect(o.gains).toHaveLength(1)
+        clock.release()
+    })
+
     it('a first report read late (the page was busy) is corrected before the clicks are handed', () => {
         const o = fakeOutput()
         const clock = outputClock(() => ({ output: o.output }))

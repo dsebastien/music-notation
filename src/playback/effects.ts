@@ -283,6 +283,8 @@ interface Chain {
     room: ConvolverNode
     /** The length of the room in the convolver now. */
     seconds: number
+    /** Every node of the chain, to disconnect them when the context is let go. */
+    nodes: AudioNode[]
 }
 
 const chains = new WeakMap<BaseAudioContext, Chain>()
@@ -320,6 +322,7 @@ function build(ctx: BaseAudioContext, speakers: AudioNode, seconds: number): Cha
     room.buffer = roomBuffer(ctx, seconds)
     // Where the notes and the room meet.
     const sum = ctx.createGain()
+    const nodes: AudioNode[] = [input, wet, room, sum]
     input.connect(sum)
     input.connect(room)
     if (typeof ctx.createBiquadFilter === 'function') {
@@ -329,6 +332,7 @@ function build(ctx: BaseAudioContext, speakers: AudioNode, seconds: number): Cha
         lowCut.Q.value = 0.7
         room.connect(lowCut)
         lowCut.connect(wet)
+        nodes.push(lowCut)
     } else room.connect(wet)
     wet.connect(sum)
     if (typeof ctx.createWaveShaper === 'function') {
@@ -338,8 +342,9 @@ function build(ctx: BaseAudioContext, speakers: AudioNode, seconds: number): Cha
         sum.gain.value = 1 / CEILING.range
         sum.connect(ceiling)
         ceiling.connect(speakers)
+        nodes.push(ceiling)
     } else sum.connect(speakers)
-    return { input, wet, room, seconds }
+    return { input, wet, room, seconds, nodes }
 }
 
 /**
@@ -378,6 +383,22 @@ export function outputFor(
         chain.wet.gain.setTargetAtTime(level, ctx.currentTime, 0.02)
     else chain.wet.gain.value = level
     return chain.input
+}
+
+/**
+ * Lets go of a context's chain: its nodes disconnected, the room's impulse freed. For a context
+ * that nothing plays in any more; a later play there gets a new chain.
+ */
+export function releaseChain(ctx: BaseAudioContext): void {
+    const chain = chains.get(ctx)
+    if (!chain) return
+    chains.delete(ctx)
+    try {
+        for (const node of chain.nodes) node.disconnect()
+        chain.room.buffer = null
+    } catch {
+        // Gone already.
+    }
 }
 
 /** How hard the amplifier's curve bends at a drive of 0 to 1. */
