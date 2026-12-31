@@ -347,7 +347,9 @@ describe('play all in turn (#58)', () => {
         })
         ;(el.querySelector('.mn-play-loop') as HTMLButtonElement).click()
         ;(el.querySelector('.mn-play-all') as HTMLButtonElement).click()
-        await wait(600)
+        // Two pauses of 250 ms; a busy machine runs their timers late.
+        const start = performance.now()
+        while (calls.length < 3 && performance.now() - start < 4000) await wait(20)
         expect(calls.length).toBeGreaterThanOrEqual(3)
         expect(midis(calls[2]!.events)).toEqual([45, 52, 57, 61, 64])
         ;(el.querySelector('.mn-play-toggle') as HTMLButtonElement).click()
