@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { parseHTML } from 'linkedom'
+import { expectLinear, LINEAR_TIMEOUT } from '../test-setup.js'
 import { checkNote, expand, globToRegExp, run, type BlockReport } from './check.js'
 import { renderBlock } from '../render/render-block.js'
 import type {
@@ -259,16 +260,21 @@ describe('review fixes', () => {
         expect(reports.map((r) => r.status)).toEqual(['empty', 'empty'])
     })
 
-    test('a long run of spaces in an error message takes no time', () => {
-        const start = performance.now()
-        const [report] = checkNote(
-            's.md',
-            '```keyboard\nnotes: C' + ' '.repeat(40_000) + 'X\n```\n',
-            document
-        )
-        expect(report!.status).toBe('error')
-        expect(performance.now() - start).toBeLessThan(500)
-    })
+    test(
+        'a long run of spaces in an error message takes no time',
+        () => {
+            expectLinear((k) => {
+                const spaces = ' '.repeat(10_000 * k)
+                const [report] = checkNote(
+                    's.md',
+                    '```keyboard\nnotes: C' + spaces + 'X\n```\n',
+                    document
+                )
+                expect(report!.status).toBe('error')
+            })
+        },
+        LINEAR_TIMEOUT
+    )
 
     test('a list with a root draws and checks', () => {
         const [report] = checkNote(

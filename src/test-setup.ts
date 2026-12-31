@@ -3,6 +3,12 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator'
 
 GlobalRegistrator.register()
 
+/*
+ * The limits of the specs that guard speed, in one place. CI runs on one slow, shared CPU: a limit in
+ * milliseconds fails there on the machine, not on the code. So the specs count the work
+ * (`expectWork`) or compare its growth (`expectLinear`); a time-out only ends what hangs.
+ */
+
 /**
  * How long a test or a hook with real, heavy work may take (ms): hundreds of drawings, a chord
  * search for every key, the compression of a font. On a busy CI runner such work takes ten times
@@ -50,4 +56,26 @@ export function expectLinear(run: (scale: number) => void): void {
     // The first run within the limit settles it: the best can only be lower.
     for (let i = 0; i < 2 && four >= limit; i++) four = Math.min(four, time(4))
     expect(four).toBeLessThan(limit)
+}
+
+/**
+ * Work as a count (calls, reads, `countReads`): the same number on every machine, so no slow runner
+ * fails it and twice the work always does. `usual` is what the code does today. Half of it fails
+ * too: either the code got quicker or the spec no longer sees the work, and the number follows.
+ */
+export function expectWork(count: number, usual: number): void {
+    expect(count).toBeGreaterThan(usual / 2)
+    expect(count).toBeLessThan(usual * 1.5)
+}
+
+/** The array, and how often its elements were read: the work of the code it is given to. */
+export function countReads<T>(array: readonly T[]): { array: T[]; reads: () => number } {
+    let reads = 0
+    const counted = new Proxy([...array], {
+        get(target, key, receiver) {
+            if (typeof key === 'string' && /^\d+$/.test(key)) reads++
+            return Reflect.get(target, key, receiver) as unknown
+        }
+    })
+    return { array: counted, reads: () => reads }
 }

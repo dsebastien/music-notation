@@ -1,5 +1,5 @@
 import { describe, expect, it, setDefaultTimeout } from 'bun:test'
-import { HEAVY_TIMEOUT } from '../test-setup.js'
+import { expectLinear, HEAVY_TIMEOUT } from '../test-setup.js'
 import { parseChordPro, parseLyrics } from './chordpro.js'
 import { renderChart } from './chart.js'
 import { lookupGuitarVoicing } from '../voicings/index.js'
@@ -57,9 +57,8 @@ describe('parseChordPro', () => {
     })
 
     it('parses long malformed lines in linear time', () => {
-        const start = performance.now()
-        parseChordPro(`{a${' '.repeat(5000)}x\n{title${' '.repeat(5000)}`)
-        expect(performance.now() - start).toBeLessThan(100)
+        expectLinear((k) => parseChordPro(`{a${' '.repeat(10_000 * k)}x`))
+        expectLinear((k) => parseChordPro(`{title${' '.repeat(10_000 * k)}`))
     })
 
     it('reads directive values with colons and spaces', () => {

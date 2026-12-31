@@ -1,5 +1,6 @@
 import { describe, expect, it, setSystemTime } from 'bun:test'
 import * as alphaTab from '@coderline/alphatab'
+import { expectLinear, LINEAR_TIMEOUT } from '../test-setup.js'
 import { translatorFor, withLanguage } from '../i18n/translate.js'
 import { parseTabSource, renderTab, type AlphaTabModule, type TabOptions } from './index.js'
 import { textTabToAlphaTex } from '../convert/text-tab.js'
@@ -201,22 +202,18 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
             '2x'
         ])
             expect([value, barsTyped(value)]).toEqual([value, false])
-        // Linear: a long value that is not bars costs no time (no backtracking).
-        const long = '1'.repeat(50_000) + 'x'
-        barsTyped(long)
-        let best = Infinity
-        for (let i = 0; i < 3; i++) {
-            const started = performance.now()
-            expect(barsTyped(long)).toBe(false)
-            best = Math.min(best, performance.now() - started)
-        }
-        expect(best).toBeLessThan(5)
         // In alphaTex, and with a file, a name stays a setting and a wrong value keeps its message.
         expect(parseTabSource('tab', 'loop: x4\n:4 3.3').loop).toEqual({ value: 'x4', bars: null })
         expect(parseTabSource('tab', 'loop: 8-5\n:4 3.3').notes).toHaveLength(1)
         const file = parseTabSource('tab', ['file: [[Song.gp]]', 'loop: Chorus', ...tab].join('\n'))
         expect(file).toMatchObject({ loop: { value: 'Chorus' }, fromText: false })
     })
+
+    it(
+        'reads a long value that is not bars in linear time (no backtracking)',
+        () => expectLinear((k) => expect(barsTyped('1'.repeat(10_000 * k) + 'x')).toBe(false)),
+        LINEAR_TIMEOUT
+    )
 
     it('says it in French; the values stay as written', () => {
         const fr = withLanguage('fr', () => parseTabSource('tab', 'loop: 8-5\n:4 3.3').notes)

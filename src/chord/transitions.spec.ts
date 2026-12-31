@@ -1,5 +1,6 @@
-import { describe, expect, it, setDefaultTimeout } from 'bun:test'
-import { HEAVY_TIMEOUT } from '../test-setup.js'
+import { describe, expect, it, setDefaultTimeout, spyOn } from 'bun:test'
+import { countReads, expectWork, HEAVY_TIMEOUT } from '../test-setup.js'
+import * as generator from './generate.js'
 import { smoothProgression, transition } from './transitions.js'
 import { renderBlock } from '../render/render-block.js'
 import { lookupGuitarVoicing, type VoicingLookup } from '../voicings/index.js'
@@ -180,9 +181,30 @@ describe('smoothProgression', () => {
             'C Am F G Dm7 G7 Cmaj7 E7 Am Dm Bb F C/E G/B F#m7b5 B7 Em Ebmaj7 Ab Db Gb B E A D G C#m F#m G#m D#m Bbm Fm'.split(
                 ' '
             )
-        const start = performance.now()
-        expect(smoothProgression(chords, { voicings: lookupGuitarVoicing })).toHaveLength(32)
-        expect(performance.now() - start).toBeLessThan(1500)
+        const steps = smoothProgression(chords, { voicings: lookupGuitarVoicing })
+        expect(steps).toHaveLength(32)
+        // Again with its work counted: the database has its voicings now, so every call of the
+        // generator is the progression's own.
+        const { generateVoicings } = generator
+        const counters: (() => number)[] = []
+        const generate = spyOn(generator, 'generateVoicings').mockImplementation((...args) =>
+            generateVoicings(...args).map((voicing) => {
+                const { array, reads } = countReads(voicing.frets)
+                counters.push(reads)
+                return { ...voicing, frets: array }
+            })
+        )
+        try {
+            const counted = smoothProgression(chords, { voicings: lookupGuitarVoicing })
+            // The shapes weighed and the moves between them read the frets.
+            const reads = counters.reduce((sum, count) => sum + count(), 0)
+            expectWork(reads, 229_934)
+            // One search a chord; a chord that comes back has its voicings already.
+            expect(generate).toHaveBeenCalledTimes(new Set(chords).size)
+            expect(counted).toEqual(steps)
+        } finally {
+            generate.mockRestore()
+        }
     })
 
     it('returns nothing when a chord is unknown', () => {

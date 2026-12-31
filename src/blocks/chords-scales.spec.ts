@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, spyOn } from 'bun:test'
+import { expectLinear, expectWork, LINEAR_TIMEOUT } from '../test-setup.js'
 import { renderBlock } from '../render/render-block.js'
 import { parseChord } from '../theory/chord-symbol.js'
+import * as chordName from '../theory/chord-name.js'
 import { parseChordName, readChord } from '../theory/chord-name.js'
 import { detectChordFromFrets, detectChordFromPitches } from '../theory/detect.js'
 import { blockFromProperties, instrumentOf, DEFAULT_PROPERTY_NAMES } from './properties.js'
@@ -670,11 +672,23 @@ describe('after review', () => {
         expect(result.el.classList.contains('mn-empty')).toBe(true)
     })
 
-    it('stays quick on a very long shorthand line', () => {
-        const started = performance.now()
-        renderBlock('chord', Array.from({ length: 3000 }, () => 'x02220').join(' '), host())
-        expect(performance.now() - started).toBeLessThan(500)
-    })
+    it(
+        'stays quick on a very long shorthand line',
+        () => {
+            const draw = (words: number) =>
+                renderBlock('chord', Array(words).fill('x02220').join(' '), host())
+            // The starts of the line that are tried as a chord: the short ones, not all 3000.
+            const tries = spyOn(chordName, 'readChord')
+            try {
+                expect(draw(3000).ok).toBe(true)
+                expectWork(tries.mock.calls.length, 8)
+            } finally {
+                tries.mockRestore()
+            }
+            expectLinear((k) => draw(3000 * k))
+        },
+        LINEAR_TIMEOUT
+    )
 
     it('reads more ways of writing chords in words', () => {
         expect(readChord('C over G')?.symbol).toBe('C/G')
