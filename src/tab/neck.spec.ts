@@ -200,44 +200,47 @@ describe('what the neck draws for a track (#100)', () => {
         expect(lit()).toEqual(['1:27'])
     })
 
-    it('names its notes in every naming as withNaming does, without the chord reading', () => {
-        // The neck's light naming (the tab bundle has no tonal) draws the same as the library's.
-        const draws: [string, () => SVGElement][] = []
-        for (const preferFlats of [false, true]) {
-            const set = { ...emptyNoteSet('Lead guitar'), preferFlats }
-            for (const hand of ['right', 'left'] as const)
-                for (const [tuning, capo] of [
-                    [[40, 45, 50, 55, 59, 64], 0],
-                    [[35, 40, 45, 50, 55, 59, 64], 2],
-                    [[28, 33, 38, 43], 0]
-                ] as const)
-                    draws.push([
-                        `fretboard ${preferFlats} ${hand} ${tuning.length} ${capo}`,
-                        () =>
-                            renderFretboard(document, set, {
-                                tuning: [...tuning],
-                                capo,
-                                frets: [0, 24],
-                                hand,
-                                live: true
-                            })
-                    ])
-            draws.push([
-                `keyboard ${preferFlats}`,
-                () => renderKeyboard(document, set, { range: [21, 108], live: true })
-            ])
-        }
-        const print = (el: SVGElement) =>
-            el.outerHTML.replace(/mn-name-[a-z0-9]+-\d+/g, 'ID').replace(/id="[^"]*"/g, 'id=""')
-        for (const naming of NAMINGS)
-            for (const [name, draw] of draws) {
+    // The neck's light naming (the tab bundle has no tonal) draws the same as the library's.
+    const draws: [string, () => SVGElement][] = []
+    for (const preferFlats of [false, true]) {
+        const set = { ...emptyNoteSet('Lead guitar'), preferFlats }
+        for (const hand of ['right', 'left'] as const)
+            for (const [tuning, capo] of [
+                [[40, 45, 50, 55, 59, 64], 0],
+                [[35, 40, 45, 50, 55, 59, 64], 2],
+                [[28, 33, 38, 43], 0]
+            ] as const)
+                draws.push([
+                    `fretboard ${preferFlats} ${hand} ${tuning.length} ${capo}`,
+                    () =>
+                        renderFretboard(document, set, {
+                            tuning: [...tuning],
+                            capo,
+                            frets: [0, 24],
+                            hand,
+                            live: true
+                        })
+                ])
+        draws.push([
+            `keyboard ${preferFlats}`,
+            () => renderKeyboard(document, set, { range: [21, 108], live: true })
+        ])
+    }
+    const print = (el: SVGElement) =>
+        el.outerHTML.replace(/mn-name-[a-z0-9]+-\d+/g, 'ID').replace(/id="[^"]*"/g, 'id=""')
+
+    for (const naming of NAMINGS)
+        it.each(draws)(
+            `names its notes in ${naming} as withNaming does, without the chord reading: %s`,
+            (name, draw) => {
                 const library = print(withNaming(naming, draw))
                 const neck = print(drawShown(neckNaming(naming), draw))
                 expect(`${naming} ${name} ${neck === library}`).toBe(`${naming} ${name} true`)
                 // Not the same for want of names: solfège and German write them otherwise.
                 if (naming !== 'letters') expect(neck).not.toBe(print(draw()))
-            }
-    })
+            },
+            HEAVY_TIMEOUT
+        )
 
     it("follows the mixer's track picked, else the first drawn with strings, else one with keys", () => {
         const { score } = scoreOf(MULTI)

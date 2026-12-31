@@ -378,61 +378,67 @@ describe('the loop range of a tab (#98)', () => {
         result.destroy()
     })
 
-    it("keeps the clear button's focus ring inside it in every case: the cascade it gets, every rule that reaches it", async () => {
-        // Outside, the ring covered the trainer's pass or the bars just before it ("· 1"); at
-        // the button's edge it touched them: 1 px inside, it leaves a pixel to the text before.
-        // A rule in one case only (touch, forced colors, a narrow block, full screen, a host's
-        // class, a hover) or a later rule (`outline: none !important`) must not move it, take it
-        // away or give it the background's color.
-        const { h, result } = await drawn()
-        const clear = h.querySelector('.mn-tab-clear')!
-        const tab = h.querySelector('.mn-tab')!
-        // The at-rules that hold, as the sheet writes them. None is no mouse: a mouse matches
-        // `(pointer: fine)`, which the sheet does not use yet.
-        const cases = [
-            [],
-            ['@media (pointer: coarse)'],
-            ['@media (pointer: coarse)', '@container mn-tab (max-width: 520px)'],
-            ['@container mn-tab (max-width: 520px)'],
-            ['@container (max-width: 39px)'],
-            ['@container (max-width: 47px)'],
-            ['@media (forced-colors: active)'],
-            [
-                '@media (forced-colors: active)',
-                '@media (pointer: coarse)',
-                '@container mn-tab (max-width: 520px)'
-            ],
-            [
-                '@media (pointer: coarse)',
-                '@media (forced-colors: active)',
-                '@media (prefers-reduced-motion: reduce)',
-                '@media (max-width: 520px)',
-                '@container mn-tab (max-width: 520px)',
-                '@container (max-width: 39px)',
-                '@container (max-width: 47px)'
-            ]
+    // The at-rules that hold, as the sheet writes them. None is no mouse: a mouse matches
+    // `(pointer: fine)`, which the sheet does not use yet.
+    const cases = [
+        [],
+        ['@media (pointer: coarse)'],
+        ['@media (pointer: coarse)', '@container mn-tab (max-width: 520px)'],
+        ['@container mn-tab (max-width: 520px)'],
+        ['@container (max-width: 39px)'],
+        ['@container (max-width: 47px)'],
+        ['@media (forced-colors: active)'],
+        [
+            '@media (forced-colors: active)',
+            '@media (pointer: coarse)',
+            '@container mn-tab (max-width: 520px)'
+        ],
+        [
+            '@media (pointer: coarse)',
+            '@media (forced-colors: active)',
+            '@media (prefers-reduced-motion: reduce)',
+            '@media (max-width: 520px)',
+            '@container mn-tab (max-width: 520px)',
+            '@container (max-width: 39px)',
+            '@container (max-width: 47px)'
         ]
+    ]
+
+    // The classes the sheet names that are not the library's (a host's, alphaTab's): each on
+    // the page above the block in turn, as a host's `.theme-dark` would be.
+    const selectors = [
+        ...STYLES.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(?:^|[{}])\s*([^@{}]+)\{/g)
+    ]
+    const hosts = [
+        '',
+        ...new Set(
+            selectors.flatMap(([, head]) =>
+                [...head!.matchAll(/\.(-?[a-z_][\w-]*)/gi)].map(([, name]) => name!)
+            )
+        )
+    ].filter((name) => !name.startsWith('mn-'))
+
+    it("knows every condition of the sheet, for the cases of the clear button's focus ring", () => {
         // Every condition of the sheet is in a case: a rule under a new one (`(pointer: fine)`,
         // `and`, `not`, another spacing, an unnamed container) fails here until a case has it.
         const known = new Set(cases.flat())
         expect(atRules(STYLES).filter((head) => !known.has(head))).toEqual([])
-        // The classes the sheet names that are not the library's (a host's, alphaTab's): each on
-        // the page above the block in turn, as a host's `.theme-dark` would be.
-        const selectors = [
-            ...STYLES.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(?:^|[{}])\s*([^@{}]+)\{/g)
-        ]
-        const hosts = [
-            '',
-            ...new Set(
-                selectors.flatMap(([, head]) =>
-                    [...head!.matchAll(/\.(-?[a-z_][\w-]*)/gi)].map(([, name]) => name!)
-                )
-            )
-        ].filter((name) => !name.startsWith('mn-'))
-        const above = [document.documentElement, document.body, h]
-        const ring = ['outline-style', 'outline-width', 'outline-offset', 'outline-color']
-        const states = [[], ['hover'], ['active'], ['hover', 'active']] as const
-        for (const host of hosts) {
+    })
+
+    it.each(hosts)(
+        "keeps the clear button's focus ring inside it in every case: the cascade it gets, every rule that reaches it (host class %j)",
+        async (host) => {
+            // Outside, the ring covered the trainer's pass or the bars just before it ("· 1"); at
+            // the button's edge it touched them: 1 px inside, it leaves a pixel to the text before.
+            // A rule in one case only (touch, forced colors, a narrow block, full screen, a host's
+            // class, a hover) or a later rule (`outline: none !important`) must not move it, take it
+            // away or give it the background's color.
+            const { h, result } = await drawn()
+            const clear = h.querySelector('.mn-tab-clear')!
+            const tab = h.querySelector('.mn-tab')!
+            const above = [document.documentElement, document.body, h]
+            const ring = ['outline-style', 'outline-width', 'outline-offset', 'outline-color']
+            const states = [[], ['hover'], ['active'], ['hover', 'active']] as const
             for (const el of above) if (host) el.classList.add(host)
             for (const full of [false, true]) {
                 tab.classList.toggle('mn-fullscreen', full)
@@ -461,9 +467,10 @@ describe('the loop range of a tab (#98)', () => {
                     }
             }
             for (const el of above) if (host) el.classList.remove(host)
-        }
-        result.destroy()
-    })
+            result.destroy()
+        },
+        HEAVY_TIMEOUT
+    )
 
     it('says its names in French', async () => {
         const { result, loop, chip, handles, key } = await drawn(bars(64), () => {}, 'fr')

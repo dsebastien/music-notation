@@ -77,16 +77,19 @@ const DETECTED = new Set(
 const UNREAD = new Set(['aug9', 'mmaj11', '7sg'])
 
 describe('every database voicing (#62)', () => {
-    it('plays its chord, with the root or the slash bass lowest, and fingers a hand can use', () => {
-        const failures: string[] = []
-        let checkedCount = 0
-        for (const [key, chords] of Object.entries(db.chords)) {
+    it.each(Object.entries(db.chords))(
+        '%s: plays its chord, with the root or the slash bass lowest, and fingers a hand can use',
+        (key, chords) => {
+            const failures: string[] = []
+            let checkedCount = 0
+            let readCount = 0
             for (const chord of chords) {
                 const symbol = symbolOf(key, chord.suffix)
                 if (UNREAD.has(chord.suffix)) {
                     expect(parseChord(symbol)).toBeNull()
                     continue
                 }
+                readCount++
                 const parts = splitChordSymbol(symbol)!
                 const suffix = canonicalSuffix(parts.suffix)
                 const root = chromaOf(parts.root)!
@@ -121,9 +124,14 @@ describe('every database voicing (#62)', () => {
                     }
                 }
             }
+            expect(failures).toEqual([])
+            expect(checkedCount).toBeGreaterThan(3.8 * readCount)
         }
-        expect(failures).toEqual([])
-        expect(checkedCount).toBeGreaterThan(1900)
+    )
+
+    it('are more than 1,900: more than 500 chords, each key 3.8 voicings a chord or more', () => {
+        const chords = Object.values(db.chords).flat()
+        expect(chords.filter((chord) => !UNREAD.has(chord.suffix)).length).toBeGreaterThan(500)
     })
 
     it('starts with the shapes teachers expect', () => {

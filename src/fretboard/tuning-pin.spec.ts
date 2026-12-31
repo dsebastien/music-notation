@@ -8,7 +8,7 @@ import { renderBlock } from '../render/render-block.js'
 import type { NotationLanguage } from '../blocks/renderers.js'
 import { parseTuning } from './tuning.js'
 
-// Hundreds of blocks in one test.
+// Nine blocks drawn in each test.
 setDefaultTimeout(HEAVY_TIMEOUT)
 
 const OLD_NAMES = [
@@ -224,19 +224,20 @@ afterEach(() => {
 })
 
 describe('the tunings of origin/main', () => {
-    it('draw every block as before', () => {
-        let count = 0
-        for (const name of OLD_NAMES) {
-            for (const [language, source] of pinSources(name, parseTuning(name)!.length)) {
-                const host = document.body.appendChild(document.createElement('div'))
-                const { el } = renderBlock(language, source, host)
-                const key = `${language}|${source}`
-                const hash = Bun.hash(normalized(el.outerHTML)).toString(36)
-                expect([key, hash]).toEqual([key, ON_MAIN[key]!])
-                document.body.innerHTML = ''
-                count++
-            }
+    const blocksOf = (name: string) => pinSources(name, parseTuning(name)!.length)
+
+    it.each(OLD_NAMES)('draw every block as before: %s', (name) => {
+        for (const [language, source] of blocksOf(name)) {
+            const host = document.body.appendChild(document.createElement('div'))
+            const { el } = renderBlock(language, source, host)
+            const key = `${language}|${source}`
+            const hash = Bun.hash(normalized(el.outerHTML)).toString(36)
+            expect([key, hash]).toEqual([key, ON_MAIN[key]!])
+            document.body.innerHTML = ''
         }
-        expect(count).toBe(Object.keys(ON_MAIN).length)
+    })
+
+    it('are all drawn above, each block that has a hash', () => {
+        expect(OLD_NAMES.flatMap(blocksOf)).toHaveLength(Object.keys(ON_MAIN).length)
     })
 })
