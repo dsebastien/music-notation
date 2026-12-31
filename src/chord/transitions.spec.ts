@@ -198,7 +198,7 @@ describe('smoothProgression', () => {
             const counted = smoothProgression(chords, { voicings: lookupGuitarVoicing })
             // The shapes weighed and the moves between them read the frets.
             const reads = counters.reduce((sum, count) => sum + count(), 0)
-            expectWork(reads, 229_934)
+            expectWork(reads, 228_098)
             // One search a chord; a chord that comes back has its voicings already.
             expect(generate).toHaveBeenCalledTimes(new Set(chords).size)
             expect(counted).toEqual(steps)

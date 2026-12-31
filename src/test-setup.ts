@@ -64,12 +64,16 @@ export function expectLinear(run: (scale: number) => void): void {
 
 /**
  * Work as a count (calls, reads, `countReads`): the same number on every machine, so no slow runner
- * fails it and twice the work always does. `usual` is what the code does today. Half of it fails
- * too: either the code got quicker or the spec no longer sees the work, and the number follows.
+ * fails it, and twice the counted work always does. It sees nothing else: a pass that reads and
+ * calls nothing counted can get far slower. `usual` is what the code does today. Less than half of
+ * it fails too: the code got quicker, or the spec no longer sees it.
  */
 export function expectWork(count: number, usual: number): void {
-    expect(count).toBeGreaterThan(usual / 2)
-    expect(count).toBeLessThan(usual * 1.5)
+    expect(
+        count,
+        'less than half the usual work: if the code got quicker, write the new count as the usual one'
+    ).toBeGreaterThan(usual / 2)
+    expect(count, 'half as much work again as usual').toBeLessThan(usual * 1.5)
 }
 
 /** The array, and how often its elements were read: the work of the code it is given to. */
