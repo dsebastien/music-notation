@@ -6,15 +6,19 @@ GlobalRegistrator.register()
 /*
  * The limits of the specs that guard speed, in one place. CI runs on one slow, shared CPU: a limit in
  * milliseconds fails there on the machine, not on the code. So the specs count the work
- * (`expectWork`) or compare its growth (`expectLinear`); a time-out only ends what hangs.
+ * (`expectWork`) or compare its growth (`expectLinear`). A time-out is no such limit: it ends a test
+ * that waits for ever, but code that never waits runs to its end first, then fails. An endless loop
+ * there hangs the whole run.
  */
 
 /**
  * How long a test or a hook with real, heavy work may take (ms): hundreds of drawings, a chord
  * search for every key, the compression of a font. On a busy CI runner such work takes ten times
- * what it takes on a free CPU, and passes the 5 s a test gets by default. A spec file with such
- * tests starts with `setDefaultTimeout(HEAVY_TIMEOUT)` (Bun keeps that default for one file, so it
- * can't be set here for all).
+ * what it takes on a free CPU, and passes the 5 s a test gets by default. First split such a test by
+ * its cases (`it.each`). A file whose tests all run without waiting starts with
+ * `setDefaultTimeout(HEAVY_TIMEOUT)` (Bun keeps that default for one file, so it can't be set here
+ * for all). In a file with many tests that wait, only the heavy ones get it, as third argument: each
+ * of the others would wait 30 s for what never comes.
  */
 export const HEAVY_TIMEOUT = 30_000
 

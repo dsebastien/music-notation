@@ -1,5 +1,5 @@
 import { describe, expect, it, spyOn } from 'bun:test'
-import { expectLinear, expectWork, LINEAR_TIMEOUT } from '../test-setup.js'
+import { expectLinear, expectWork, HEAVY_TIMEOUT, LINEAR_TIMEOUT } from '../test-setup.js'
 import { renderBlock } from '../render/render-block.js'
 import { parseChord } from '../theory/chord-symbol.js'
 import * as chordName from '../theory/chord-name.js'
@@ -304,23 +304,27 @@ describe('scales and modes', () => {
         )
     })
 
-    it('draws every position of a scale in a row', () => {
-        const h = host()
-        expect(renderBlock('fretboard', 'A minor pentatonic\npositions: all', h).ok).toBe(true)
-        expect(titles(h)).toEqual([1, 2, 3, 4, 5].map((n) => `A minor pentatonic, box ${n}`))
-        const caged = host()
-        renderBlock('fretboard', 'C major\npositions: 1 4', caged)
-        expect(titles(caged)).toEqual(['C major, E shape', 'C major, A shape'])
-        const nps = host()
-        renderBlock('fretboard', 'G major\nshape: 3nps\npositions: all', nps)
-        expect(titles(nps)).toHaveLength(7)
-        expect(renderBlock('fretboard', 'C major\npositions: 6', host()).error).toBe(
-            'positions: use all, or numbers from 1 to 5 for C major'
-        )
-        expect(renderBlock('fretboard', 'positions: all', host()).error).toContain(
-            'positions needs a scale or a chord'
-        )
-    })
+    it(
+        'draws every position of a scale in a row',
+        () => {
+            const h = host()
+            expect(renderBlock('fretboard', 'A minor pentatonic\npositions: all', h).ok).toBe(true)
+            expect(titles(h)).toEqual([1, 2, 3, 4, 5].map((n) => `A minor pentatonic, box ${n}`))
+            const caged = host()
+            renderBlock('fretboard', 'C major\npositions: 1 4', caged)
+            expect(titles(caged)).toEqual(['C major, E shape', 'C major, A shape'])
+            const nps = host()
+            renderBlock('fretboard', 'G major\nshape: 3nps\npositions: all', nps)
+            expect(titles(nps)).toHaveLength(7)
+            expect(renderBlock('fretboard', 'C major\npositions: 6', host()).error).toBe(
+                'positions: use all, or numbers from 1 to 5 for C major'
+            )
+            expect(renderBlock('fretboard', 'positions: all', host()).error).toContain(
+                'positions needs a scale or a chord'
+            )
+        },
+        HEAVY_TIMEOUT
+    )
 
     it('draws arpeggio positions of a chord', () => {
         const h = host()

@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { parseHTML } from 'linkedom'
-import { expectLinear, LINEAR_TIMEOUT } from '../test-setup.js'
+import { expectLinear, HEAVY_TIMEOUT, LINEAR_TIMEOUT } from '../test-setup.js'
 import { checkNote, expand, globToRegExp, run, type BlockReport } from './check.js'
 import { renderBlock } from '../render/render-block.js'
 import type {
@@ -206,25 +206,29 @@ describe('rows a block draws itself', () => {
         checkNote('a.md', `\`\`\`chord\n${source}\n\`\`\``, document)[0]!
             .diagrams as GuitarChordDiagram[]
 
-    test('voicings:, triads: and transitions draw a diagram each', () => {
-        expect(diagrams('G7\nvoicings: 3').map((d) => d.chord)).toEqual(['G7', 'G7', 'G7'])
-        expect(diagrams('key: G major\ntriads: 1-3').map((d) => d.title)).toEqual([
-            'I · G',
-            'ii · Am',
-            'iii · Bm',
-            'IV · C',
-            'V · D',
-            'vi · Em',
-            'vii° · F#dim'
-        ])
-        expect(diagrams('progression: C G').map((d) => d.chord)).toEqual(['C', 'G'])
-        const [from, to] = diagrams('from: C x32010\nto: Am\ncount: 1')
-        expect(from!.chord).toBe('C')
-        expect(to!.strings.filter((s) => s.mark).map((s) => [s.string, s.mark])).toEqual([
-            [4, 'anchor'],
-            [2, 'anchor']
-        ])
-    })
+    test(
+        'voicings:, triads: and transitions draw a diagram each',
+        () => {
+            expect(diagrams('G7\nvoicings: 3').map((d) => d.chord)).toEqual(['G7', 'G7', 'G7'])
+            expect(diagrams('key: G major\ntriads: 1-3').map((d) => d.title)).toEqual([
+                'I · G',
+                'ii · Am',
+                'iii · Bm',
+                'IV · C',
+                'V · D',
+                'vi · Em',
+                'vii° · F#dim'
+            ])
+            expect(diagrams('progression: C G').map((d) => d.chord)).toEqual(['C', 'G'])
+            const [from, to] = diagrams('from: C x32010\nto: Am\ncount: 1')
+            expect(from!.chord).toBe('C')
+            expect(to!.strings.filter((s) => s.mark).map((s) => [s.string, s.mark])).toEqual([
+                [4, 'anchor'],
+                [2, 'anchor']
+            ])
+        },
+        HEAVY_TIMEOUT
+    )
 })
 
 test('--describe says where the capo is and what the shape sounds', () => {
