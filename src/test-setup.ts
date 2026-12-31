@@ -4,27 +4,41 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator'
 GlobalRegistrator.register()
 
 /**
- * How long a growth check may take (ms). It runs its work seven times, up to four times the size:
- * on a busy CI runner that passed the 5 s a test gets by default (5.8 s and 7.7 s for one check),
- * and the check failed on its time, not on its growth.
+ * How long a growth check may take (ms): it runs its work up to seven times, some at four times the
+ * size.
  */
 export const LINEAR_TIMEOUT = 30_000
+
+/** The steps of a process's CPU clock (ms): 1/64 s on Windows, far less elsewhere. */
+const CPU_CLOCK_STEP = 16
+
+/**
+ * The time of a run (ms) without the time other processes had the CPU: on a shared CPU a run of 60
+ * ms may wait 200 ms for its turns, and the wait is not work.
+ */
+function workTime(run: () => void): number {
+    const cpu = process.cpuUsage()
+    const start = performance.now()
+    run()
+    const wall = performance.now() - start
+    const { user, system } = process.cpuUsage(cpu)
+    return Math.min(wall, (user + system) / 1000 + CPU_CLOCK_STEP)
+}
 
 /**
  * Linear time, measured as growth so a slow CI runner doesn't fail it: the work at four times the
  * size must take less than eight times as long (linear is about 4x, quadratic 16x), plus 50 ms of
- * timer noise. A first run at size 1 warms the code up.
+ * timer noise. A first run at size 1 warms the code up. Choose a size 1 at which the slow code
+ * this guards against would take 100 ms or more: below, the timer noise hides it.
  */
 export function expectLinear(run: (scale: number) => void): void {
-    const time = (k: number) => {
-        const start = performance.now()
-        run(k)
-        return performance.now() - start
-    }
+    const time = (k: number) => workTime(() => run(k))
     // The best of three runs at each size: a garbage collection or a busy CI runner slows one run,
     // rarely all three.
-    const best = (k: number) => Math.min(time(k), time(k), time(k))
     time(1)
-    const one = best(1)
-    expect(best(4)).toBeLessThan(8 * one + 50)
+    const limit = 8 * Math.min(time(1), time(1), time(1)) + 50
+    let four = time(4)
+    // The first run within the limit settles it: the best can only be lower.
+    for (let i = 0; i < 2 && four >= limit; i++) four = Math.min(four, time(4))
+    expect(four).toBeLessThan(limit)
 }
