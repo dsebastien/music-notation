@@ -1,5 +1,5 @@
 import { describe, expect, it, setDefaultTimeout, spyOn } from 'bun:test'
-import { countReads, expectWork, HEAVY_TIMEOUT } from '../test-setup.js'
+import { countReads, expectCoarse, expectWork, HEAVY_TIMEOUT } from '../test-setup.js'
 import * as generator from './generate.js'
 import { smoothProgression, transition } from './transitions.js'
 import { renderBlock } from '../render/render-block.js'
@@ -205,6 +205,8 @@ describe('smoothProgression', () => {
         } finally {
             generate.mockRestore()
         }
+        // What no count sees.
+        expectCoarse(() => smoothProgression(chords, { voicings: lookupGuitarVoicing }), 17)
     })
 
     it('returns nothing when a chord is unknown', () => {

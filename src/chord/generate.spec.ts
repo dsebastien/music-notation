@@ -1,6 +1,6 @@
 import { describe, expect, it, setDefaultTimeout, spyOn } from 'bun:test'
 import * as noteSet from '../theory/note-set.js'
-import { countReads, expectWork, HEAVY_TIMEOUT } from '../test-setup.js'
+import { countReads, expectCoarse, expectWork, HEAVY_TIMEOUT } from '../test-setup.js'
 import { STANDARD_TUNING } from './guitar.js'
 import { fingerVoicing, generateVoicings, voicingShape, isJazzGrip } from './generate.js'
 import { parseTuning } from '../fretboard/tuning.js'
@@ -196,9 +196,9 @@ describe('generateVoicings', () => {
         const tuning = countReads(STANDARD_TUNING)
         const lookups = spyOn(noteSet, 'chordNoteSet')
         const sorts = spyOn(Array.prototype, 'sort')
+        const symbols = ['C', 'G13', 'Cmaj9', 'F#m7b5', 'E7#9']
         try {
-            for (const symbol of ['C', 'G13', 'Cmaj9', 'F#m7b5', 'E7#9'])
-                generateVoicings(symbol, { tuning: tuning.array })
+            for (const symbol of symbols) generateVoicings(symbol, { tuning: tuning.array })
             // The search and its candidates read the strings' pitches.
             expectWork(tuning.reads(), 38_384)
             // The chord, and the CAGED letters' chords of its quality.
@@ -209,6 +209,10 @@ describe('generateVoicings', () => {
             lookups.mockRestore()
             sorts.mockRestore()
         }
+        // What no count sees, three times over: once is short next to the clock's steps.
+        expectCoarse(() => {
+            for (let i = 0; i < 3; i++) for (const symbol of symbols) generateVoicings(symbol)
+        }, 25)
     })
 })
 
@@ -319,6 +323,9 @@ describe('after the review', () => {
         const widest = search(6)
         expectWork(widest.reads, 27_848)
         expect(search(50)).toEqual(widest)
+        expectCoarse(() => {
+            for (let i = 0; i < 4; i++) generateVoicings('Em7', { maxSpan: 50 })
+        }, 20)
     })
 
     it('knows altered chords', () => {

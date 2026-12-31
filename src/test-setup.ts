@@ -6,9 +6,9 @@ GlobalRegistrator.register()
 /*
  * The limits of the specs that guard speed, in one place. CI runs on one slow, shared CPU: a limit in
  * milliseconds fails there on the machine, not on the code. So the specs count the work
- * (`expectWork`) or compare its growth (`expectLinear`). A time-out is no such limit: it ends a test
- * that waits for ever, but code that never waits runs to its end first, then fails. An endless loop
- * there hangs the whole run.
+ * (`expectWork`), with a coarse net for what no count sees (`expectCoarse`), or compare its growth
+ * (`expectLinear`). A time-out is no such limit: it ends a test that waits for ever, but code that
+ * never waits runs to its end first, then fails. An endless loop there hangs the whole run.
  */
 
 /**
@@ -65,8 +65,8 @@ export function expectLinear(run: (scale: number) => void): void {
 /**
  * Work as a count (calls, reads, `countReads`): the same number on every machine, so no slow runner
  * fails it, and twice the counted work always does. It sees nothing else: a pass that reads and
- * calls nothing counted can get far slower. `usual` is what the code does today. Less than half of
- * it fails too: the code got quicker, or the spec no longer sees it.
+ * calls nothing counted can get far slower (`expectCoarse` is for that). `usual` is what the code
+ * does today. Less than half of it fails too: the code got quicker, or the spec no longer sees it.
  */
 export function expectWork(count: number, usual: number): void {
     expect(
@@ -74,6 +74,36 @@ export function expectWork(count: number, usual: number): void {
         'less than half the usual work: if the code got quicker, write the new count as the usual one'
     ).toBeGreaterThan(usual / 2)
     expect(count, 'half as much work again as usual').toBeLessThan(usual * 1.5)
+}
+
+/** A fixed amount of plain work (maps, spreads, sorts, strings): some 80 ms on a free CPU. */
+function plainWork(): number {
+    let length = 0
+    for (let i = 0; i < 40_000; i++) {
+        const strings = new Map<number, number[]>()
+        for (let s = 0; s < 6; s++) {
+            const fret = (i * 7 + s * 5) % 9
+            strings.set(fret, [...(strings.get(fret) ?? []), s])
+        }
+        length += [...strings.keys()].sort((a, b) => a - b).join(',').length
+    }
+    return length
+}
+
+/**
+ * A coarse net beside the counts, for slow code that they don't see: the run must take less than
+ * `limit` times a fixed loop of plain work timed just before, so a slow machine slows both. It sees
+ * code some twenty times slower, never twice. Give it work that takes as long as the loop or twice
+ * that, and a limit at least five times the highest ratio measured on a free and on a shared CPU:
+ * the clock's steps and a compiler that waits for its turn move the ratio by a factor of four.
+ */
+export function expectCoarse(run: () => void, limit: number): void {
+    plainWork()
+    const loop = Math.min(workTime(plainWork), workTime(plainWork), workTime(plainWork))
+    let time = workTime(run)
+    // The first run within the limit settles it: the best can only be lower.
+    for (let i = 0; i < 2 && time >= limit * loop; i++) time = Math.min(time, workTime(run))
+    expect(time / loop, 'times as slow as plain work').toBeLessThan(limit)
 }
 
 /** The array, and how often its elements were read: the work of the code it is given to. */
