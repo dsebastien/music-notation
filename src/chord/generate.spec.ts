@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
 import { fingerVoicing, generateVoicings, voicingShape, isJazzGrip } from './generate.js'
 import { parseTuning } from '../fretboard/tuning.js'
+
+// Every voicing of 108 chords in one test.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 const frets = (text: string) =>
     (/-/.test(text) ? text.split('-') : [...text]).map((t) => (t === 'x' ? null : Number(t)))

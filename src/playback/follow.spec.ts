@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
 import { followNotes, noteTargets, PLAYING_CLASS, START_WAIT } from './follow.js'
 import { lightPlayer, sequenceOf, type NoteEvent, type NotePlayer } from './player.js'
 import { renderBlock } from '../render/render-block.js'
 import { injectStyles, STYLES } from '../styles.js'
 import type { NotationLanguage } from '../blocks/renderers.js'
+
+// The cascade computed for every mark of seven blocks (#93).
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 /** A window with a clock the test moves: timers run when their time comes. */
 function fakeWindow() {
@@ -297,6 +301,5 @@ describe('styles', () => {
         // The marks the test covers, so a renderer change that drops one shows here.
         for (const c of ['mn-passing', 'mn-root', 'mn-tone', 'mn-char', 'mn-on', 'mn-circle-cell'])
             expect(classes).toContain(c)
-        // The cascade computed for every mark of seven blocks: past Bun's 5 s on CI (#93).
-    }, 30_000)
+    })
 })

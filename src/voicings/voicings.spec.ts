@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
 import db from '@tombatossals/chords-db/lib/guitar.json'
 import { lookupGuitarVoicing, voicingCount } from './index.js'
 import { fingeringProblem, strummable, voicingProblem } from './check.js'
@@ -6,6 +7,9 @@ import { detectChordFromFrets } from '../theory/detect.js'
 import { parseChord } from '../theory/chord-symbol.js'
 import { chromaOf, splitChordSymbol } from '../theory/pitch.js'
 import { canonicalSuffix } from '../theory/suffix.js'
+
+// Every chord of the database, checked and some generated.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 describe('lookupGuitarVoicing', () => {
     it('finds open chords with absolute frets', () => {
@@ -120,8 +124,7 @@ describe('every database voicing (#62)', () => {
         }
         expect(failures).toEqual([])
         expect(checkedCount).toBeGreaterThan(1900)
-        // Every chord of the database, checked and some generated: a few seconds.
-    }, 30_000)
+    })
 
     it('starts with the shapes teachers expect', () => {
         const first: Record<string, string> = {

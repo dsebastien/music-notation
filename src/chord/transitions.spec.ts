@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
 import { smoothProgression, transition } from './transitions.js'
 import { renderBlock } from '../render/render-block.js'
 import { lookupGuitarVoicing, type VoicingLookup } from '../voicings/index.js'
+
+// The voicings of 76 chords in one test, of 128 in another.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 const frets = (text: string) =>
     (/-/.test(text) ? text.split('-') : [...text]).map((t) => (t === 'x' ? null : Number(t)))

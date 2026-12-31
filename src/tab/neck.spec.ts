@@ -3,7 +3,8 @@
  * lights, and the follower fed with alphaTab's own score and tick lookup and fake player events
  * (position, state), with a fake output latency.
  */
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
 import * as alphaTab from '@coderline/alphatab'
 import { translatorFor } from '../i18n/translate.js'
 import { settingsPanel } from '../playback/settings-panel.js'
@@ -27,6 +28,9 @@ import { renderKeyboard } from '../keyboard/keyboard.js'
 import { emptyNoteSet } from '../theory/note-set.js'
 import { NAMINGS, withNaming } from '../theory/naming.js'
 import { drawShown } from '../theory/shown.js'
+
+// Every neck in every naming, and tests that draw a score and wait for a dozen frames.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 /** alphaTab's score of an alphaTex, and its tick lookup: what its API makes as the score loads. */
 function scoreOf(tex: string) {
@@ -233,8 +237,7 @@ describe('what the neck draws for a track (#100)', () => {
                 // Not the same for want of names: solfège and German write them otherwise.
                 if (naming !== 'letters') expect(neck).not.toBe(print(draw()))
             }
-        // Every neck in every naming: a slow CI machine needs more than the 5 s of a spec.
-    }, 30_000)
+    })
 
     it("follows the mixer's track picked, else the first drawn with strings, else one with keys", () => {
         const { score } = scoreOf(MULTI)

@@ -1,4 +1,5 @@
-import { describe, expect, it, spyOn } from 'bun:test'
+import { describe, expect, it, setDefaultTimeout, spyOn } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
 import { readFileSync } from 'node:fs'
 import * as alphaTab from '@coderline/alphatab'
 import { listeners } from '../playback/listeners.fixture.js'
@@ -8,6 +9,9 @@ import { barRange, barsOf, placeEnd, rangeKey, snaps } from './range.js'
 import { atRules, cascade } from '../css-cascade.fixture.js'
 import { STYLES } from '../styles.js'
 import { renderTab, type AlphaTabModule } from './index.js'
+
+// The cascade of one button computed in 360 cases.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 /** alphaTab's own tick lookup of an alphaTex. */
 function lookupOf(tex: string) {

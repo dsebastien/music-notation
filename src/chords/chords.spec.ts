@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
 import { parseChordPro, parseLyrics } from './chordpro.js'
 import { renderChart } from './chart.js'
 import { lookupGuitarVoicing } from '../voicings/index.js'
+
+// Eight charts in one test, the first ones drawn: most of it is code that runs the first time.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 const SONG = `{title: Example Song}
 {artist: Someone}

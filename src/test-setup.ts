@@ -4,10 +4,19 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator'
 GlobalRegistrator.register()
 
 /**
+ * How long a test or a hook with real, heavy work may take (ms): hundreds of drawings, a chord
+ * search for every key, the compression of a font. On a busy CI runner such work takes ten times
+ * what it takes on a free CPU, and passes the 5 s a test gets by default. A spec file with such
+ * tests starts with `setDefaultTimeout(HEAVY_TIMEOUT)` (Bun keeps that default for one file, so it
+ * can't be set here for all).
+ */
+export const HEAVY_TIMEOUT = 30_000
+
+/**
  * How long a growth check may take (ms): it runs its work up to seven times, some at four times the
  * size.
  */
-export const LINEAR_TIMEOUT = 30_000
+export const LINEAR_TIMEOUT = HEAVY_TIMEOUT
 
 /** The steps of a process's CPU clock (ms): 1/64 s on Windows, far less elsewhere. */
 const CPU_CLOCK_STEP = 16

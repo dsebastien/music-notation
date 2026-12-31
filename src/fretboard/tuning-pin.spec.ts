@@ -2,10 +2,14 @@
  * No block drawn with a tuning name of origin/main draws differently (#188): each block below was
  * drawn on origin/main (0.28.1), without the ids a page makes unique, and its hash kept here.
  */
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
 import { renderBlock } from '../render/render-block.js'
 import type { NotationLanguage } from '../blocks/renderers.js'
 import { parseTuning } from './tuning.js'
+
+// Hundreds of blocks in one test.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 const OLD_NAMES = [
     'standard',
@@ -234,6 +238,5 @@ describe('the tunings of origin/main', () => {
             }
         }
         expect(count).toBe(Object.keys(ON_MAIN).length)
-        // Hundreds of blocks: a slow CI machine needs more than the 5 s of a spec.
-    }, 30_000)
+    })
 })

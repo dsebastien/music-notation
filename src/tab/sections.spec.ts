@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
 import { readFileSync } from 'node:fs'
 import * as alphaTab from '@coderline/alphatab'
 import { translatorFor } from '../i18n/translate.js'
@@ -9,6 +10,9 @@ import { renderTab, type AlphaTabModule } from './index.js'
 import { playedBars, positionBar, type PlayedBar } from './position-bar.js'
 import type { LoopRange, Range } from './range.js'
 import { partAt, partName, songParts, tabParts, type Part } from './sections.js'
+
+// Twelve scores drawn in one test.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 /** alphaTab's own score, MIDI and tick lookup of an alphaTex: what its API makes. */
 function midiOf(tex: string) {

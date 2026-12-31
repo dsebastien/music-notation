@@ -1,6 +1,10 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
 import { renderBlock } from '../render/render-block.js'
 import { lookupGuitarVoicing } from '../voicings/index.js'
+
+// Some fifteen blocks of piano chords in one test, most of them led from chord to chord.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 const host = () => document.createElement('div')
 
