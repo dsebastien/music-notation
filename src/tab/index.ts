@@ -1061,11 +1061,12 @@ function playerBar(
                 // alphaTab reads the count-in as it starts: this Play only.
                 if (once) api.countInVolume = 1
                 try {
-                    api.playPause()
                     // A point asked before it is answered before it.
                     if (!sent++) asked = null
+                    api.playPause()
                 } catch {
                     // Another alphaTab: no count-in waits, the settings come back, Play plays again.
+                    sent = 0
                     counting = null
                     hold(false)
                 }
@@ -1180,6 +1181,8 @@ function playerBar(
         ],
         level()
     )
+    // A player made again (an app turned it off and on) never answers what the old one was told.
+    api.playerReady.on(() => (sent = 0))
     api.playerStateChanged.on((e) => {
         const paused = playing && e.stopped === false
         if (sent && !e.stopped) sent--

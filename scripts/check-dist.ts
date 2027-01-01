@@ -174,10 +174,11 @@ for (const file of [...Object.keys(expect), ...BROWSER_BUNDLES]) {
 // destroyed player gives its audio context back (the room, the click's clock): 184 and 246 (to
 // 93,425 and 119,806); after alphaTab has let go of it: 42 and 71 (to 93,467 and 119,877). Each
 // limit grows by that, no more. A pause that stays in its pass of a repeat (#241) adds 437 and 584
-// (to 93,905 and 120,462): each limit grows by that, no more.
+// (to 93,905 and 120,462): each limit grows by that, no more. What is asked after a pause, kept until
+// the pause is answered, adds 42 to the second (to 120,504).
 const GZIP_LIMITS: Record<string, number> = {
     'dist/music-notation.tab.min.js': 92_823 + 221 + 208 + 184 + 42 + 437,
-    'dist/tab/index.js': 118_728 + 601 + 263 + 246 + 71 + 584
+    'dist/tab/index.js': 118_728 + 601 + 263 + 246 + 71 + 584 + 42
 }
 for (const [file, limit] of Object.entries(GZIP_LIMITS)) {
     const size = gzipSync(await readFile(file), { level: 9 }).length

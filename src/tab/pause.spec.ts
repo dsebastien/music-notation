@@ -706,6 +706,41 @@ describe('Pause in a later pass of a repeat (#241)', () => {
         result.destroy()
     })
 
+    it('a press that no player answers is not waited for: later pauses are where the music is', async () => {
+        const { api, press, result } = await playing(3 * BAR)
+        await press()
+        // An app turned alphaTab's player off: two presses get no answer. Then it is back.
+        api.playPause = () => {}
+        await press()
+        await press()
+        Reflect.deleteProperty(api, 'playPause')
+        api.playerReady.fire()
+        for (let i = 0; i < 2; i++) {
+            api.click(1920)
+            await press()
+            api.music(13026)
+            await press()
+            expect(api.worker).toMatchObject({ playing: false, tick: 12480 })
+        }
+        result.destroy()
+    })
+
+    it('a player that answers at once (an app gave alphaTab another one): the same', async () => {
+        const { api, press, result } = await playing(3 * BAR)
+        await press()
+        api.playPause = () => {
+            api.worker.playing = !api.worker.playing
+            api['state'](api.worker.playing)
+        }
+        await press()
+        api.click(1920)
+        await wait()
+        api.music(13026)
+        await press()
+        expect(api.worker).toMatchObject({ playing: false, tick: 12480 })
+        result.destroy()
+    })
+
     it("a point just after the pause counts too when alphaTab's cursor has no beat: it seeks nowhere", async () => {
         // Just after a click in the score, before a frame.
         for (const [, ask, tick] of asked.slice(0, 2)) {
