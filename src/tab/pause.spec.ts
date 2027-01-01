@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, setDefaultTimeout } from 'bun:test'
 import * as alphaTab from '@coderline/alphatab'
 import { HEAVY_TIMEOUT } from '../test-setup.js'
 import { renderTab, type AlphaTabModule } from './index.js'
 import { pausedAt } from './pause.js'
+
+// Tabs drawn with alphaTab's real score and lookup; no test waits for what may not come.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 type Found = alphaTab.midi.MidiTickLookupFindBeatResult
 
@@ -623,44 +626,40 @@ describe('Pause in a later pass of a repeat (#241)', () => {
         ['a Stop', ({ button }) => button('.mn-tab-stop').click(), 0]
     ]
     for (const [name, ask, tick] of asked)
-        it(
-            `${name} just after the pause counts, not the pause`,
-            async () => {
-                const bar = await playing(0)
-                const { api, seen, result } = bar
-                const from = async (tick: number) => {
-                    if (api.playbackRange) api.playbackRange = null
-                    api.tickPosition = tick
-                    api.play()
-                    await wait()
-                }
-                // In the second pass and in the first; positions of the music that come after it: none,
-                // one with no frame, one with a frame.
-                for (const last of [13026, 5366])
-                    for (const frame of [null, 0, Infinity]) {
-                        await from(last - 1500)
-                        api.music(last)
-                        api.pause()
-                        ask(bar)
-                        if (frame !== null) api.music(last + 40, frame)
-                        seen.length = 0
-                        await wait()
-                        expect(api.worker.playing).toBe(false)
-                        // Each seek may say a tick more (rounding).
-                        expect(api.worker.tick - tick).toBeOneOf([0, 1])
-                        // The position bar (seconds) shows no other place meanwhile.
-                        expect(new Set(seen)).toEqual(new Set([Math.round(tick / 3840)]))
-                    }
-                // It counts once: the next pause is where the music is.
-                await from(3 * BAR)
-                api.music(13026)
-                api.pause()
+        it(`${name} just after the pause counts, not the pause`, async () => {
+            const bar = await playing(0)
+            const { api, seen, result } = bar
+            const from = async (tick: number) => {
+                if (api.playbackRange) api.playbackRange = null
+                api.tickPosition = tick
+                api.play()
                 await wait()
-                expect(api.worker.tick).toBe(12480)
-                result.destroy()
-            },
-            HEAVY_TIMEOUT
-        )
+            }
+            // In the second pass and in the first; positions of the music that come after it: none,
+            // one with no frame, one with a frame.
+            for (const last of [13026, 5366])
+                for (const frame of [null, 0, Infinity]) {
+                    await from(last - 1500)
+                    api.music(last)
+                    api.pause()
+                    ask(bar)
+                    if (frame !== null) api.music(last + 40, frame)
+                    seen.length = 0
+                    await wait()
+                    expect(api.worker.playing).toBe(false)
+                    // Each seek may say a tick more (rounding).
+                    expect(api.worker.tick - tick).toBeOneOf([0, 1])
+                    // The position bar (seconds) shows no other place meanwhile.
+                    expect(new Set(seen)).toEqual(new Set([Math.round(tick / 3840)]))
+                }
+            // It counts once: the next pause is where the music is.
+            await from(3 * BAR)
+            api.music(13026)
+            api.pause()
+            await wait()
+            expect(api.worker.tick).toBe(12480)
+            result.destroy()
+        })
 
     it("a point just after the pause counts too when alphaTab's cursor has no beat: it seeks nowhere", async () => {
         // Just after a click in the score, before a frame.
@@ -690,31 +689,27 @@ describe('Pause in a later pass of a repeat (#241)', () => {
         result.destroy()
     })
 
-    it(
-        'a point chosen while it plays counts once: a later pause is where the music is',
-        async () => {
-            const { api, button, result } = await playing(3 * BAR)
-            for (const [ask, last, to] of [
-                [() => button('.mn-tab-part-name').click(), 5366, 4800],
-                [() => api.click(3 * BAR), 17900, 17280],
-                // A press on the score that seeks nowhere (a drag that a finger takes back).
-                [() => api.beatMouseUp.fire(null), 17900, 17280]
-            ] as const) {
-                api.tickPosition = 3 * BAR
-                api.play()
-                await wait()
-                api.music(13026)
-                ask()
-                await wait()
-                api.music(last)
-                api.pause()
-                await wait()
-                expect(api.worker).toMatchObject({ playing: false, tick: to })
-            }
-            result.destroy()
-        },
-        HEAVY_TIMEOUT
-    )
+    it('a point chosen while it plays counts once: a later pause is where the music is', async () => {
+        const { api, button, result } = await playing(3 * BAR)
+        for (const [ask, last, to] of [
+            [() => button('.mn-tab-part-name').click(), 5366, 4800],
+            [() => api.click(3 * BAR), 17900, 17280],
+            // A press on the score that seeks nowhere (a drag that a finger takes back).
+            [() => api.beatMouseUp.fire(null), 17900, 17280]
+        ] as const) {
+            api.tickPosition = 3 * BAR
+            api.play()
+            await wait()
+            api.music(13026)
+            ask()
+            await wait()
+            api.music(last)
+            api.pause()
+            await wait()
+            expect(api.worker).toMatchObject({ playing: false, tick: to })
+        }
+        result.destroy()
+    })
 
     it('of two points the later one counts, also when it comes after the pause is said', async () => {
         const { api, button, result } = await playing(3 * BAR)
@@ -755,38 +750,34 @@ describe('Pause in a later pass of a repeat (#241)', () => {
         result.destroy()
     })
 
-    it(
-        'Loop, or a new speed, just after the pause is no other place: the start of the beat',
-        async () => {
-            const bar = await playing(0)
-            const { api, button, result } = bar
-            const loop = button('.mn-tab-loop')
-            for (const [last, to] of [
-                [13026, 12480],
-                [5366, 4800]
-            ] as const)
-                for (const late of [false, true])
-                    for (const ask of [
-                        // Its range is the bar that plays: alphaTab goes to its start, the library back.
-                        () => loop.click(),
-                        () => (api.playbackSpeed = 0.5)
-                    ]) {
-                        api.tickPosition = last - 1500
-                        api.play()
-                        await wait()
-                        api.music(last)
-                        api.pause()
-                        ask()
-                        if (late) api.music(last + 40)
-                        await wait()
-                        expect(api.worker).toMatchObject({ playing: false, tick: to })
-                        if (loop.getAttribute('aria-pressed') === 'true') loop.click()
-                        await wait()
-                    }
-            result.destroy()
-        },
-        HEAVY_TIMEOUT
-    )
+    it('Loop, or a new speed, just after the pause is no other place: the start of the beat', async () => {
+        const bar = await playing(0)
+        const { api, button, result } = bar
+        const loop = button('.mn-tab-loop')
+        for (const [last, to] of [
+            [13026, 12480],
+            [5366, 4800]
+        ] as const)
+            for (const late of [false, true])
+                for (const ask of [
+                    // Its range is the bar that plays: alphaTab goes to its start, the library back.
+                    () => loop.click(),
+                    () => (api.playbackSpeed = 0.5)
+                ]) {
+                    api.tickPosition = last - 1500
+                    api.play()
+                    await wait()
+                    api.music(last)
+                    api.pause()
+                    ask()
+                    if (late) api.music(last + 40)
+                    await wait()
+                    expect(api.worker).toMatchObject({ playing: false, tick: to })
+                    if (loop.getAttribute('aria-pressed') === 'true') loop.click()
+                    await wait()
+                }
+        result.destroy()
+    })
 
     it('Pause and Play in a row with a count-in the library did not start: its seeks get no answer', async () => {
         const { api, seen, result } = await playing(3 * BAR)
