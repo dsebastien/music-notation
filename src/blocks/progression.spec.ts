@@ -1,6 +1,12 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, setDefaultTimeout, spyOn } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
+import * as find from '../theory/find.js'
+import * as numerals from '../theory/numerals.js'
 import { renderBlock } from '../render/render-block.js'
 import { lookupGuitarVoicing } from '../voicings/index.js'
+
+// Some fifteen blocks of piano chords in one test, most of them led from chord to chord.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 const host = () => document.createElement('div')
 
@@ -446,12 +452,25 @@ describe('progression block', () => {
         expect(error('I IV V\nkey: C\ninstrument: piano\nhands: three')).toContain('hands: use')
         expect(error(`${Array(33).fill('I').join(' ')}\nkey: C`)).toContain('At most 32 chords')
         expect(error('G Dxyz')).toContain('Didn\'t read "Dxyz"')
-        // Counted before reading: 800 chords (and one that doesn't read) fail fast on the count.
-        const start = performance.now()
-        expect(error(`${Array(800).fill('G').join(' ')} Xyz`)).toBe(
-            'At most 32 chords per block, found 801'
-        )
-        expect(performance.now() - start).toBeLessThan(100)
+    })
+
+    it('counts the chords before it reads one or looks for their key', () => {
+        const key = spyOn(find, 'findKey')
+        const read = spyOn(numerals, 'progressionChord')
+        try {
+            // 800 chords, and one that doesn't read: the count is the error.
+            const long = renderBlock('progression', `${Array(800).fill('G').join(' ')} Xyz`, host())
+            expect(long.error).toBe('At most 32 chords per block, found 801')
+            expect(key).toHaveBeenCalledTimes(0)
+            expect(read).toHaveBeenCalledTimes(0)
+            // A block that is short enough: one key, each chord read once.
+            expect(renderBlock('progression', 'G D Em C', host()).error).toBeNull()
+            expect(key).toHaveBeenCalledTimes(1)
+            expect(read).toHaveBeenCalledTimes(4)
+        } finally {
+            key.mockRestore()
+            read.mockRestore()
+        }
     })
 })
 

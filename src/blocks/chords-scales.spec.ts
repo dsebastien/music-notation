@@ -1,12 +1,17 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, setDefaultTimeout, spyOn } from 'bun:test'
+import { expectLinear, expectWork, HEAVY_TIMEOUT, LINEAR_TIMEOUT } from '../test-setup.js'
 import { renderBlock } from '../render/render-block.js'
 import { parseChord } from '../theory/chord-symbol.js'
+import * as chordName from '../theory/chord-name.js'
 import { parseChordName, readChord } from '../theory/chord-name.js'
 import { detectChordFromFrets, detectChordFromPitches } from '../theory/detect.js'
 import { blockFromProperties, instrumentOf, DEFAULT_PROPERTY_NAMES } from './properties.js'
 import { lookupGuitarVoicing } from '../voicings/index.js'
 import { chordNoteSet, labelOf, scaleNoteSet } from '../theory/note-set.js'
 import { accessibleName } from '../render/dom.js'
+
+// Rows of diagrams, most of them the first ones drawn: no test here waits.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 const host = () => document.createElement('div')
 const titles = (h: HTMLElement) => [...h.querySelectorAll('.mn-title')].map((t) => t.textContent)
@@ -302,23 +307,27 @@ describe('scales and modes', () => {
         )
     })
 
-    it('draws every position of a scale in a row', () => {
-        const h = host()
-        expect(renderBlock('fretboard', 'A minor pentatonic\npositions: all', h).ok).toBe(true)
-        expect(titles(h)).toEqual([1, 2, 3, 4, 5].map((n) => `A minor pentatonic, box ${n}`))
-        const caged = host()
-        renderBlock('fretboard', 'C major\npositions: 1 4', caged)
-        expect(titles(caged)).toEqual(['C major, E shape', 'C major, A shape'])
-        const nps = host()
-        renderBlock('fretboard', 'G major\nshape: 3nps\npositions: all', nps)
-        expect(titles(nps)).toHaveLength(7)
-        expect(renderBlock('fretboard', 'C major\npositions: 6', host()).error).toBe(
-            'positions: use all, or numbers from 1 to 5 for C major'
-        )
-        expect(renderBlock('fretboard', 'positions: all', host()).error).toContain(
-            'positions needs a scale or a chord'
-        )
-    })
+    it(
+        'draws every position of a scale in a row',
+        () => {
+            const h = host()
+            expect(renderBlock('fretboard', 'A minor pentatonic\npositions: all', h).ok).toBe(true)
+            expect(titles(h)).toEqual([1, 2, 3, 4, 5].map((n) => `A minor pentatonic, box ${n}`))
+            const caged = host()
+            renderBlock('fretboard', 'C major\npositions: 1 4', caged)
+            expect(titles(caged)).toEqual(['C major, E shape', 'C major, A shape'])
+            const nps = host()
+            renderBlock('fretboard', 'G major\nshape: 3nps\npositions: all', nps)
+            expect(titles(nps)).toHaveLength(7)
+            expect(renderBlock('fretboard', 'C major\npositions: 6', host()).error).toBe(
+                'positions: use all, or numbers from 1 to 5 for C major'
+            )
+            expect(renderBlock('fretboard', 'positions: all', host()).error).toContain(
+                'positions needs a scale or a chord'
+            )
+        },
+        HEAVY_TIMEOUT
+    )
 
     it('draws arpeggio positions of a chord', () => {
         const h = host()
@@ -670,11 +679,23 @@ describe('after review', () => {
         expect(result.el.classList.contains('mn-empty')).toBe(true)
     })
 
-    it('stays quick on a very long shorthand line', () => {
-        const started = performance.now()
-        renderBlock('chord', Array.from({ length: 3000 }, () => 'x02220').join(' '), host())
-        expect(performance.now() - started).toBeLessThan(500)
-    })
+    it(
+        'stays quick on a very long shorthand line',
+        () => {
+            const draw = (words: number) =>
+                renderBlock('chord', Array(words).fill('x02220').join(' '), host())
+            // The starts of the line that are tried as a chord: the short ones, not all 3000.
+            const tries = spyOn(chordName, 'readChord')
+            try {
+                expect(draw(3000).ok).toBe(true)
+                expectWork(tries.mock.calls.length, 8)
+            } finally {
+                tries.mockRestore()
+            }
+            expectLinear((k) => draw(3000 * k))
+        },
+        LINEAR_TIMEOUT
+    )
 
     it('reads more ways of writing chords in words', () => {
         expect(readChord('C over G')?.symbol).toBe('C/G')

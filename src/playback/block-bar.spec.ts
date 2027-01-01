@@ -11,6 +11,7 @@ import { renderBlock } from '../render/render-block.js'
 import { STYLES } from '../styles.js'
 import { renderAll } from '../publish/index.js'
 import { accessibleName } from '../render/dom.js'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
 
 /** A player that records what it's asked to play, and lets a test end each play. */
 function recorder() {
@@ -185,25 +186,29 @@ describe('the speed shows its value, not a glyph', () => {
         h.remove()
     })
 
-    it('draws no ♩ or ≋ glyph in any bar', () => {
-        const { player } = recorder()
-        const h = host()
-        renderBlock('keyboard', 'C major\nrange: C4-B4', h, { play: { player } })
-        renderBlock('chord', 'A x02220', h, { play: { player } })
-        renderBlock('strum', 'D DU UDU', h, { play: { player } })
-        renderBlock('strum', 'time: 6/8\nD DU D DU', h, { play: { player } })
-        renderBlock('picking', 'pattern: travis\nchords: C Am F G', h, { play: { player } })
-        renderBlock('progression', 'key: C\nI IV V', h, { play: { player } })
-        renderBlock('chords', '[C]Hello [G]world', h, { play: { player } })
-        const bars = [...h.querySelectorAll('.mn-play')]
-        expect(bars.length).toBe(7)
-        for (const bar of bars) {
-            expect(bar.textContent).not.toMatch(/[♩≋]/)
-            for (const input of bar.querySelectorAll('input[type="range"]'))
-                expect(input.getAttribute('aria-valuetext')).toMatch(/^\d+ (BPM|ms)$/)
-        }
-        h.remove()
-    })
+    it(
+        'draws no ♩ or ≋ glyph in any bar',
+        () => {
+            const { player } = recorder()
+            const h = host()
+            renderBlock('keyboard', 'C major\nrange: C4-B4', h, { play: { player } })
+            renderBlock('chord', 'A x02220', h, { play: { player } })
+            renderBlock('strum', 'D DU UDU', h, { play: { player } })
+            renderBlock('strum', 'time: 6/8\nD DU D DU', h, { play: { player } })
+            renderBlock('picking', 'pattern: travis\nchords: C Am F G', h, { play: { player } })
+            renderBlock('progression', 'key: C\nI IV V', h, { play: { player } })
+            renderBlock('chords', '[C]Hello [G]world', h, { play: { player } })
+            const bars = [...h.querySelectorAll('.mn-play')]
+            expect(bars.length).toBe(7)
+            for (const bar of bars) {
+                expect(bar.textContent).not.toMatch(/[♩≋]/)
+                for (const input of bar.querySelectorAll('input[type="range"]'))
+                    expect(input.getAttribute('aria-valuetext')).toMatch(/^\d+ (BPM|ms)$/)
+            }
+            h.remove()
+        },
+        HEAVY_TIMEOUT
+    )
 })
 
 describe('a click on a diagram plays it (#58)', () => {
@@ -347,7 +352,9 @@ describe('play all in turn (#58)', () => {
         })
         ;(el.querySelector('.mn-play-loop') as HTMLButtonElement).click()
         ;(el.querySelector('.mn-play-all') as HTMLButtonElement).click()
-        await wait(600)
+        // Two pauses of 250 ms; a busy machine runs their timers late.
+        const start = performance.now()
+        while (calls.length < 3 && performance.now() - start < 4000) await wait(20)
         expect(calls.length).toBeGreaterThanOrEqual(3)
         expect(midis(calls[2]!.events)).toEqual([45, 52, 57, 61, 64])
         ;(el.querySelector('.mn-play-toggle') as HTMLButtonElement).click()

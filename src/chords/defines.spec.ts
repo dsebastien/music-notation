@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { expectLinear, LINEAR_TIMEOUT } from '../test-setup.js'
 import { absoluteFrets, chordKey, findDefinition, parseDefinition } from './defines.js'
 
 describe('parseDefinition', () => {
@@ -107,12 +108,14 @@ describe('parseDefinition', () => {
         expect(copied.definition!.fingers).toBeNull()
     })
 
-    it('parses long malformed values in linear time', () => {
-        const start = performance.now()
-        parseDefinition(`A ${'"'.repeat(1)}${' x'.repeat(20000)}`)
-        parseDefinition(`A frets ${'1 '.repeat(20000)}`)
-        expect(performance.now() - start).toBeLessThan(200)
-    })
+    it(
+        'parses long malformed values in linear time',
+        () => {
+            expectLinear((k) => parseDefinition(`A "${' x'.repeat(40_000 * k)}`))
+            expectLinear((k) => parseDefinition(`A frets ${'1 '.repeat(5000 * k)}`))
+        },
+        LINEAR_TIMEOUT
+    )
 })
 
 describe('findDefinition', () => {

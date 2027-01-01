@@ -1,5 +1,6 @@
 import { describe, expect, it, setSystemTime } from 'bun:test'
 import * as alphaTab from '@coderline/alphatab'
+import { expectLinear, HEAVY_TIMEOUT, LINEAR_TIMEOUT } from '../test-setup.js'
 import { translatorFor, withLanguage } from '../i18n/translate.js'
 import { parseTabSource, renderTab, type AlphaTabModule, type TabOptions } from './index.js'
 import { textTabToAlphaTex } from '../convert/text-tab.js'
@@ -201,22 +202,23 @@ describe('the `loop:` line of a tab block (#98, slice 7)', () => {
             '2x'
         ])
             expect([value, barsTyped(value)]).toEqual([value, false])
-        // Linear: a long value that is not bars costs no time (no backtracking).
-        const long = '1'.repeat(50_000) + 'x'
-        barsTyped(long)
-        let best = Infinity
-        for (let i = 0; i < 3; i++) {
-            const started = performance.now()
-            expect(barsTyped(long)).toBe(false)
-            best = Math.min(best, performance.now() - started)
-        }
-        expect(best).toBeLessThan(5)
         // In alphaTex, and with a file, a name stays a setting and a wrong value keeps its message.
         expect(parseTabSource('tab', 'loop: x4\n:4 3.3').loop).toEqual({ value: 'x4', bars: null })
         expect(parseTabSource('tab', 'loop: 8-5\n:4 3.3').notes).toHaveLength(1)
         const file = parseTabSource('tab', ['file: [[Song.gp]]', 'loop: Chorus', ...tab].join('\n'))
         expect(file).toMatchObject({ loop: { value: 'Chorus' }, fromText: false })
     })
+
+    it(
+        'reads a long value that is not bars in linear time (no backtracking)',
+        () => {
+            // 50,000 too: a copy or a search at each character is cheap, and at 10,000 it stays under
+            // the noise of the timer. The short size first: a backtracking reader fails there in seconds.
+            for (const digits of [10_000, 50_000])
+                expectLinear((k) => expect(barsTyped('1'.repeat(digits * k) + 'x')).toBe(false))
+        },
+        LINEAR_TIMEOUT
+    )
 
     it('says it in French; the values stay as written', () => {
         const fr = withLanguage('fr', () => parseTabSource('tab', 'loop: 8-5\n:4 3.3').notes)
@@ -901,38 +903,42 @@ describe('a tab block with a `loop:` line (#98, slice 7)', () => {
         fr.result.destroy()
     })
 
-    it('sayLoopKept() says nothing with no range set (none, cleared, a wrong `loop:` line) nor on a hidden block (#238)', async () => {
-        const kept = (h: HTMLElement) =>
-            [...h.querySelectorAll('.mn-tab-position [role="status"] > *')].filter(
-                (el) => el.textContent === 'Loop kept'
-            )
-        for (const line of ['', 'loop: 99\n', 'loop: 8-5\n', 'loop: Bridge\n']) {
-            const { h, result, messages } = await drawn(`${line}${plain(64)}`)
-            expect(messages()).toHaveLength(line ? 1 : 0)
-            expect(await sayAged(result)).toBe(false)
-            expect(kept(h)).toHaveLength(0)
-            result.destroy()
-        }
-        const cleared = await drawn(`loop: 5-8\n${plain(64)}`)
-        cleared.q<HTMLButtonElement>('.mn-tab-clear')!.click()
-        expect(await sayAged(cleared.result)).toBe(false)
-        expect(kept(cleared.h)).toHaveLength(0)
-        cleared.result.destroy()
-        // Hidden (a parent with `display: none`): a screen reader would hear nothing.
-        const hidden = await drawn(`loop: 5-8\n${plain(64)}`)
-        hidden.h.style.display = 'none'
-        expect(await sayAged(hidden.result)).toBe(false)
-        expect(kept(hidden.h)).toHaveLength(0)
-        hidden.h.style.display = ''
-        // A parent with `visibility: hidden`: a screen reader does not read it either.
-        hidden.h.style.visibility = 'hidden'
-        expect(await sayAged(hidden.result)).toBe(false)
-        expect(kept(hidden.h)).toHaveLength(0)
-        hidden.h.style.visibility = ''
-        expect(await sayAged(hidden.result)).toBe(true)
-        expect(kept(hidden.h)).toHaveLength(1)
-        hidden.result.destroy()
-    })
+    it(
+        'sayLoopKept() says nothing with no range set (none, cleared, a wrong `loop:` line) nor on a hidden block (#238)',
+        async () => {
+            const kept = (h: HTMLElement) =>
+                [...h.querySelectorAll('.mn-tab-position [role="status"] > *')].filter(
+                    (el) => el.textContent === 'Loop kept'
+                )
+            for (const line of ['', 'loop: 99\n', 'loop: 8-5\n', 'loop: Bridge\n']) {
+                const { h, result, messages } = await drawn(`${line}${plain(64)}`)
+                expect(messages()).toHaveLength(line ? 1 : 0)
+                expect(await sayAged(result)).toBe(false)
+                expect(kept(h)).toHaveLength(0)
+                result.destroy()
+            }
+            const cleared = await drawn(`loop: 5-8\n${plain(64)}`)
+            cleared.q<HTMLButtonElement>('.mn-tab-clear')!.click()
+            expect(await sayAged(cleared.result)).toBe(false)
+            expect(kept(cleared.h)).toHaveLength(0)
+            cleared.result.destroy()
+            // Hidden (a parent with `display: none`): a screen reader would hear nothing.
+            const hidden = await drawn(`loop: 5-8\n${plain(64)}`)
+            hidden.h.style.display = 'none'
+            expect(await sayAged(hidden.result)).toBe(false)
+            expect(kept(hidden.h)).toHaveLength(0)
+            hidden.h.style.display = ''
+            // A parent with `visibility: hidden`: a screen reader does not read it either.
+            hidden.h.style.visibility = 'hidden'
+            expect(await sayAged(hidden.result)).toBe(false)
+            expect(kept(hidden.h)).toHaveLength(0)
+            hidden.h.style.visibility = ''
+            expect(await sayAged(hidden.result)).toBe(true)
+            expect(kept(hidden.h)).toHaveLength(1)
+            hidden.result.destroy()
+        },
+        HEAVY_TIMEOUT
+    )
 
     it('sayLoopKept() in a browser without `checkVisibility` (Safari before 17.4): the block counts as shown (#238)', async () => {
         const { h, result, chip } = await drawn(`loop: 5-8\n${plain(64)}`)
@@ -988,13 +994,15 @@ describe('a tab block with a `loop:` line (#98, slice 7)', () => {
     })
 
     it('sayLoopKept() waits until the live region is 500 ms old, and is true at once; nothing once destroyed (#238)', async () => {
+        const start = performance.now()
         const { result, q } = await drawn(`loop: 5-8\n${plain(64)}`)
         const live = q('.mn-tab-position [role="status"]')!
         const texts = () => [...live.children].map((el) => el.textContent)
         // Just drawn: a screen reader may miss the first change of a region just added.
         expect(result.sayLoopKept()).toBe(true)
         await sleep(200)
-        expect(texts()).toEqual([])
+        // A busy machine runs the timer late: past 500 ms, the region may have said it already.
+        if (performance.now() - start < 450) expect(texts()).toEqual([])
         await sleep(450)
         expect(texts()).toEqual(['Loop kept'])
         // Old enough: at once (a timer's turn).

@@ -4,6 +4,7 @@
  * (position, state), with a fake output latency.
  */
 import { afterEach, describe, expect, it } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
 import * as alphaTab from '@coderline/alphatab'
 import { translatorFor } from '../i18n/translate.js'
 import { settingsPanel } from '../playback/settings-panel.js'
@@ -183,58 +184,64 @@ describe('what the neck draws for a track (#100)', () => {
         expect(keysOf(Infinity, -Infinity)).toEqual([60, 71])
     })
 
-    it('draws and lights a note above fret 24 where it is (fret 27)', async () => {
-        const stand = standIn('\\tempo 120\n.\n:4 12.1 27.1 24.2 r')
-        expect(neckTrackOf(stand.score.tracks[0] as never)!.frets).toBe(27)
-        const { neck, lit } = neckOn(stand)
-        neck.show(true)
-        expect(neck.el.querySelectorAll('.mn-live-cell[data-mn-string="1"]').length).toBe(28)
-        stand.start(0.005)
-        stand.state(PLAYING)
-        stand.position(Q + 5)
-        await wait(30)
-        expect(lit()).toEqual(['1:27'])
-    })
+    it(
+        'draws and lights a note above fret 24 where it is (fret 27)',
+        async () => {
+            const stand = standIn('\\tempo 120\n.\n:4 12.1 27.1 24.2 r')
+            expect(neckTrackOf(stand.score.tracks[0] as never)!.frets).toBe(27)
+            const { neck, lit } = neckOn(stand)
+            neck.show(true)
+            expect(neck.el.querySelectorAll('.mn-live-cell[data-mn-string="1"]').length).toBe(28)
+            stand.start(0.005)
+            stand.state(PLAYING)
+            stand.position(Q + 5)
+            await wait(30)
+            expect(lit()).toEqual(['1:27'])
+        },
+        HEAVY_TIMEOUT
+    )
 
-    it('names its notes in every naming as withNaming does, without the chord reading', () => {
-        // The neck's light naming (the tab bundle has no tonal) draws the same as the library's.
-        const draws: [string, () => SVGElement][] = []
-        for (const preferFlats of [false, true]) {
-            const set = { ...emptyNoteSet('Lead guitar'), preferFlats }
-            for (const hand of ['right', 'left'] as const)
-                for (const [tuning, capo] of [
-                    [[40, 45, 50, 55, 59, 64], 0],
-                    [[35, 40, 45, 50, 55, 59, 64], 2],
-                    [[28, 33, 38, 43], 0]
-                ] as const)
-                    draws.push([
-                        `fretboard ${preferFlats} ${hand} ${tuning.length} ${capo}`,
-                        () =>
-                            renderFretboard(document, set, {
-                                tuning: [...tuning],
-                                capo,
-                                frets: [0, 24],
-                                hand,
-                                live: true
-                            })
-                    ])
-            draws.push([
-                `keyboard ${preferFlats}`,
-                () => renderKeyboard(document, set, { range: [21, 108], live: true })
-            ])
-        }
-        const print = (el: SVGElement) =>
-            el.outerHTML.replace(/mn-name-[a-z0-9]+-\d+/g, 'ID').replace(/id="[^"]*"/g, 'id=""')
-        for (const naming of NAMINGS)
-            for (const [name, draw] of draws) {
+    // The neck's light naming (the tab bundle has no tonal) draws the same as the library's.
+    const draws: [string, () => SVGElement][] = []
+    for (const preferFlats of [false, true]) {
+        const set = { ...emptyNoteSet('Lead guitar'), preferFlats }
+        for (const hand of ['right', 'left'] as const)
+            for (const [tuning, capo] of [
+                [[40, 45, 50, 55, 59, 64], 0],
+                [[35, 40, 45, 50, 55, 59, 64], 2],
+                [[28, 33, 38, 43], 0]
+            ] as const)
+                draws.push([
+                    `fretboard ${preferFlats} ${hand} ${tuning.length} ${capo}`,
+                    () =>
+                        renderFretboard(document, set, {
+                            tuning: [...tuning],
+                            capo,
+                            frets: [0, 24],
+                            hand,
+                            live: true
+                        })
+                ])
+        draws.push([
+            `keyboard ${preferFlats}`,
+            () => renderKeyboard(document, set, { range: [21, 108], live: true })
+        ])
+    }
+    const print = (el: SVGElement) =>
+        el.outerHTML.replace(/mn-name-[a-z0-9]+-\d+/g, 'ID').replace(/id="[^"]*"/g, 'id=""')
+
+    for (const naming of NAMINGS)
+        it.each(draws)(
+            `names its notes in ${naming} as withNaming does, without the chord reading: %s`,
+            (name, draw) => {
                 const library = print(withNaming(naming, draw))
                 const neck = print(drawShown(neckNaming(naming), draw))
                 expect(`${naming} ${name} ${neck === library}`).toBe(`${naming} ${name} true`)
                 // Not the same for want of names: solfège and German write them otherwise.
                 if (naming !== 'letters') expect(neck).not.toBe(print(draw()))
-            }
-        // Every neck in every naming: a slow CI machine needs more than the 5 s of a spec.
-    }, 30_000)
+            },
+            HEAVY_TIMEOUT
+        )
 
     it("follows the mixer's track picked, else the first drawn with strings, else one with keys", () => {
         const { score } = scoreOf(MULTI)
@@ -360,51 +367,59 @@ describe('the neck follows the music (#100)', () => {
         expect(lit('mn-live-at')).toEqual(['1:5'])
     })
 
-    it('lights the notes that sound once the output latency has passed, only while playing', async () => {
-        const stand = standIn(GUITAR)
-        const { neck, lit } = neckOn(stand)
-        neck.show(true)
-        stand.start(0.03)
-        stand.state(PLAYING)
-        stand.position(Q + 10)
-        expect(lit()).toEqual([])
-        await wait(60)
-        expect(lit()).toEqual(['5:2'])
-        expect(lit('mn-live-at')).toEqual([])
-        stand.position(2 * Q + 5)
-        await wait(60)
-        expect(lit()).toEqual(['2:1', '3:0'])
-        // A rest: nothing lit.
-        stand.position(3 * Q + 5)
-        await wait(60)
-        expect(lit()).toEqual([])
-    })
+    it(
+        'lights the notes that sound once the output latency has passed, only while playing',
+        async () => {
+            const stand = standIn(GUITAR)
+            const { neck, lit } = neckOn(stand)
+            neck.show(true)
+            stand.start(0.03)
+            stand.state(PLAYING)
+            stand.position(Q + 10)
+            expect(lit()).toEqual([])
+            await wait(60)
+            expect(lit()).toEqual(['5:2'])
+            expect(lit('mn-live-at')).toEqual([])
+            stand.position(2 * Q + 5)
+            await wait(60)
+            expect(lit()).toEqual(['2:1', '3:0'])
+            // A rest: nothing lit.
+            stand.position(3 * Q + 5)
+            await wait(60)
+            expect(lit()).toEqual([])
+        },
+        HEAVY_TIMEOUT
+    )
 
-    it('leaves nothing lit as sounding at a pause, and shows where the play is', async () => {
-        const stand = standIn(GUITAR)
-        const { neck, lit } = neckOn(stand)
-        neck.show(true)
-        stand.start(0.01)
-        stand.state(PLAYING)
-        stand.position(Q + 10)
-        await wait(30)
-        stand.state(PAUSED)
-        await wait(30)
-        expect(lit()).toEqual([])
-        expect(lit('mn-live-at')).toEqual(['5:2'])
-        // Resume inside the beat: alphaTab doesn't sound it again, so it isn't lit twice.
-        stand.api.tickPosition = Q + 200
-        stand.state(PLAYING)
-        stand.position(Q + 200)
-        await wait(30)
-        expect(lit()).toEqual([])
-        expect(lit('mn-live-at')).toEqual(['5:2'])
-        // The next beat sounds.
-        stand.position(2 * Q)
-        await wait(30)
-        expect(lit()).toEqual(['2:1', '3:0'])
-        expect(lit('mn-live-at')).toEqual([])
-    })
+    it(
+        'leaves nothing lit as sounding at a pause, and shows where the play is',
+        async () => {
+            const stand = standIn(GUITAR)
+            const { neck, lit } = neckOn(stand)
+            neck.show(true)
+            stand.start(0.01)
+            stand.state(PLAYING)
+            stand.position(Q + 10)
+            await wait(30)
+            stand.state(PAUSED)
+            await wait(30)
+            expect(lit()).toEqual([])
+            expect(lit('mn-live-at')).toEqual(['5:2'])
+            // Resume inside the beat: alphaTab doesn't sound it again, so it isn't lit twice.
+            stand.api.tickPosition = Q + 200
+            stand.state(PLAYING)
+            stand.position(Q + 200)
+            await wait(30)
+            expect(lit()).toEqual([])
+            expect(lit('mn-live-at')).toEqual(['5:2'])
+            // The next beat sounds.
+            stand.position(2 * Q)
+            await wait(30)
+            expect(lit()).toEqual(['2:1', '3:0'])
+            expect(lit('mn-live-at')).toEqual([])
+        },
+        HEAVY_TIMEOUT
+    )
 
     it('shows the start where the play is after Stop (alphaTab seeks to 0 while stopped)', async () => {
         const stand = standIn(GUITAR)
@@ -421,48 +436,52 @@ describe('the neck follows the music (#100)', () => {
         expect(lit('mn-live-at')).toEqual(['6:3'])
     })
 
-    it('keeps the start where the play is during a count-in, and lights it as the music starts', async () => {
-        // alphaTab plays a count-in at each Play when its volume is on: it says Playing at once,
-        // and the tick stays at the start (no position of its own) until the music starts.
-        for (const start of [0, 2 * Q]) {
-            const stand = standIn(GUITAR)
-            const { neck, lit } = neckOn(stand)
-            neck.show(true)
-            stand.start(0.01)
-            ;(stand.api as { countInVolume?: number }).countInVolume = 1
-            stand.position(start, true)
-            stand.state(PLAYING)
-            await wait(30)
-            const first = start === 0 ? ['6:3'] : ['2:1', '3:0']
-            expect(lit()).toEqual([])
-            expect(lit('mn-live-at')).toEqual(first)
-            // The count-in ends: alphaTab sets the time of the start (the tick still there).
-            stand.position(start + 1, true)
-            await wait(30)
-            expect(lit()).toEqual([])
-            // The music has started: the tick passes the start.
-            stand.position(start + 40)
-            await wait(30)
-            expect(lit()).toEqual(first)
-            expect(lit('mn-live-at')).toEqual([])
-            // A loop back to the start: no count-in then (alphaTab counts in at Play only).
-            stand.position(start + Q - 5)
-            stand.position(start, true)
-            await wait(30)
-            expect(lit()).toEqual(first)
-            // Paused, and Play again: it counts in again.
-            stand.state(PAUSED)
-            stand.api.tickPosition = start
-            stand.state(PLAYING)
-            await wait(30)
-            expect(lit()).toEqual([])
-            expect(lit('mn-live-at')).toEqual(first)
-            stand.position(start + 40)
-            await wait(30)
-            expect(lit()).toEqual(first)
-            neck.destroy()
-        }
-    })
+    it(
+        'keeps the start where the play is during a count-in, and lights it as the music starts',
+        async () => {
+            // alphaTab plays a count-in at each Play when its volume is on: it says Playing at once,
+            // and the tick stays at the start (no position of its own) until the music starts.
+            for (const start of [0, 2 * Q]) {
+                const stand = standIn(GUITAR)
+                const { neck, lit } = neckOn(stand)
+                neck.show(true)
+                stand.start(0.01)
+                ;(stand.api as { countInVolume?: number }).countInVolume = 1
+                stand.position(start, true)
+                stand.state(PLAYING)
+                await wait(30)
+                const first = start === 0 ? ['6:3'] : ['2:1', '3:0']
+                expect(lit()).toEqual([])
+                expect(lit('mn-live-at')).toEqual(first)
+                // The count-in ends: alphaTab sets the time of the start (the tick still there).
+                stand.position(start + 1, true)
+                await wait(30)
+                expect(lit()).toEqual([])
+                // The music has started: the tick passes the start.
+                stand.position(start + 40)
+                await wait(30)
+                expect(lit()).toEqual(first)
+                expect(lit('mn-live-at')).toEqual([])
+                // A loop back to the start: no count-in then (alphaTab counts in at Play only).
+                stand.position(start + Q - 5)
+                stand.position(start, true)
+                await wait(30)
+                expect(lit()).toEqual(first)
+                // Paused, and Play again: it counts in again.
+                stand.state(PAUSED)
+                stand.api.tickPosition = start
+                stand.state(PLAYING)
+                await wait(30)
+                expect(lit()).toEqual([])
+                expect(lit('mn-live-at')).toEqual(first)
+                stand.position(start + 40)
+                await wait(30)
+                expect(lit()).toEqual(first)
+                neck.destroy()
+            }
+        },
+        HEAVY_TIMEOUT
+    )
 
     it('lights the start at once without a count-in', async () => {
         const stand = standIn(GUITAR)
@@ -494,48 +513,56 @@ describe('the neck follows the music (#100)', () => {
         expect(lit('mn-live-at')).toEqual([])
     })
 
-    it("keeps a tie's second note lit with no new attack, and marks a note struck again", async () => {
-        const stand = standIn(GUITAR)
-        const { neck } = neckOn(stand)
-        neck.show(true)
-        stand.start(0.005)
-        stand.state(PLAYING)
-        const cell = (key: string) =>
-            neck.el.querySelector(
-                `.mn-live-cell[data-mn-string="${key.split(':')[0]}"][data-mn-fret="${key.split(':')[1]}"]`
-            )!
-        const hit = (key: string) =>
-            [...cell(key).classList].filter((c) => c.startsWith('mn-live-hit')).join()
-        stand.position(4 * Q + 5)
-        await wait(20)
-        expect(hit('1:5')).toBe('')
-        stand.position(5 * Q + 5)
-        await wait(20)
-        // The tie: lit, no new attack.
-        expect(cell('1:5').classList.contains('mn-live-now')).toBe(true)
-        expect(hit('1:5')).toBe('')
-        stand.position(6 * Q + 5)
-        stand.position(7 * Q + 5)
-        await wait(20)
-        // 7 on string 2, struck again on the next beat: its mark starts again.
-        expect(hit('2:7')).toBe('mn-live-hit-a')
-    })
+    it(
+        "keeps a tie's second note lit with no new attack, and marks a note struck again",
+        async () => {
+            const stand = standIn(GUITAR)
+            const { neck } = neckOn(stand)
+            neck.show(true)
+            stand.start(0.005)
+            stand.state(PLAYING)
+            const cell = (key: string) =>
+                neck.el.querySelector(
+                    `.mn-live-cell[data-mn-string="${key.split(':')[0]}"][data-mn-fret="${key.split(':')[1]}"]`
+                )!
+            const hit = (key: string) =>
+                [...cell(key).classList].filter((c) => c.startsWith('mn-live-hit')).join()
+            stand.position(4 * Q + 5)
+            await wait(20)
+            expect(hit('1:5')).toBe('')
+            stand.position(5 * Q + 5)
+            await wait(20)
+            // The tie: lit, no new attack.
+            expect(cell('1:5').classList.contains('mn-live-now')).toBe(true)
+            expect(hit('1:5')).toBe('')
+            stand.position(6 * Q + 5)
+            stand.position(7 * Q + 5)
+            await wait(20)
+            // 7 on string 2, struck again on the next beat: its mark starts again.
+            expect(hit('2:7')).toBe('mn-live-hit-a')
+        },
+        HEAVY_TIMEOUT
+    )
 
-    it('keeps a let-ring note lit while it rings', async () => {
-        const stand = standIn('\\tempo 120\n.\n:4 5.2{lr} 7.1 7.2 r')
-        const { neck, lit } = neckOn(stand)
-        neck.show(true)
-        stand.start(0.005)
-        stand.state(PLAYING)
-        stand.position(5)
-        await wait(20)
-        stand.position(Q + 5)
-        await wait(20)
-        expect(lit()).toEqual(['1:7', '2:5'])
-        stand.position(2 * Q + 5)
-        await wait(20)
-        expect(lit()).toEqual(['2:7'])
-    })
+    it(
+        'keeps a let-ring note lit while it rings',
+        async () => {
+            const stand = standIn('\\tempo 120\n.\n:4 5.2{lr} 7.1 7.2 r')
+            const { neck, lit } = neckOn(stand)
+            neck.show(true)
+            stand.start(0.005)
+            stand.state(PLAYING)
+            stand.position(5)
+            await wait(20)
+            stand.position(Q + 5)
+            await wait(20)
+            expect(lit()).toEqual(['1:7', '2:5'])
+            stand.position(2 * Q + 5)
+            await wait(20)
+            expect(lit()).toEqual(['2:7'])
+        },
+        HEAVY_TIMEOUT
+    )
 
     it('marks a dead note with the x of its string', () => {
         const stand = standIn('\\tempo 120\n.\n:4 x.3 3.3')
@@ -624,31 +651,35 @@ describe('the neck follows the music (#100)', () => {
         expect(name.textContent).toContain('left-handed')
     })
 
-    it('paints the changes in their order when the output latency changes between them', async () => {
-        const stand = standIn(GUITAR)
-        const { neck, lit } = neckOn(stand)
-        neck.show(true)
-        stand.start(0.06)
-        const context = (stand.api.player as { output: { context: { outputLatency: number } } })
-            .output.context
-        stand.state(PLAYING)
-        stand.position(Q + 5)
-        // The latency drops (alphaTab's output settling): the next change waits for this one.
-        context.outputLatency = 0.01
-        stand.position(2 * Q + 5)
-        await wait(30)
-        expect(lit()).toEqual([])
-        await wait(60)
-        expect(lit()).toEqual(['2:1', '3:0'])
-        // A pause right after a change, with no latency then: nothing stays lit as sounding.
-        context.outputLatency = 0.06
-        stand.position(4 * Q + 5)
-        context.outputLatency = 0
-        stand.state(PAUSED)
-        await wait(100)
-        expect(lit()).toEqual([])
-        expect(lit('mn-live-at')).toEqual(['1:5'])
-    })
+    it(
+        'paints the changes in their order when the output latency changes between them',
+        async () => {
+            const stand = standIn(GUITAR)
+            const { neck, lit } = neckOn(stand)
+            neck.show(true)
+            stand.start(0.06)
+            const context = (stand.api.player as { output: { context: { outputLatency: number } } })
+                .output.context
+            stand.state(PLAYING)
+            stand.position(Q + 5)
+            // The latency drops (alphaTab's output settling): the next change waits for this one.
+            context.outputLatency = 0.01
+            stand.position(2 * Q + 5)
+            await wait(30)
+            expect(lit()).toEqual([])
+            await wait(60)
+            expect(lit()).toEqual(['2:1', '3:0'])
+            // A pause right after a change, with no latency then: nothing stays lit as sounding.
+            context.outputLatency = 0.06
+            stand.position(4 * Q + 5)
+            context.outputLatency = 0
+            stand.state(PAUSED)
+            await wait(100)
+            expect(lit()).toEqual([])
+            expect(lit('mn-live-at')).toEqual(['1:5'])
+        },
+        HEAVY_TIMEOUT
+    )
 
     it('stops listening and its timers when closed or destroyed', async () => {
         const stand = standIn(GUITAR)

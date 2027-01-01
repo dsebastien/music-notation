@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
 import { readFileSync } from 'node:fs'
 import * as alphaTab from '@coderline/alphatab'
 import { translatorFor } from '../i18n/translate.js'
@@ -961,27 +962,31 @@ describe('the parts of a tab (#99)', () => {
         result.destroy()
     })
 
-    it('a plain Play, then a name while the sounds load: no count-in (not a stop); two names while they load: one start', async () => {
-        // Decision 3: a count-in only from a stop. A Play that waits for its sounds is not one.
-        const plain = await drawn()
-        plain.h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
-        plain.names()[2]!.click()
-        await ready(plain.api)
-        expect(plain.api.calls).toContain(`tickPosition ${8 * 3840}`)
-        expect(plain.api.calls).toContain('playPause')
-        expect(plain.api.calls).not.toContain('countIn 1')
-        plain.result.destroy()
-        // A second name while the first one's sounds load moves the start, never cancels it.
-        const twice = await drawn()
-        twice.names()[1]!.click()
-        twice.names()[2]!.click()
-        await ready(twice.api)
-        expect(new Set(twice.api.calls.filter((c) => c.startsWith('tickPosition')))).toEqual(
-            new Set([`tickPosition ${8 * 3840}`])
-        )
-        expect(twice.api.calls.slice(-3)).toEqual(['countIn 1', 'playPause', 'countIn 0'])
-        twice.result.destroy()
-    })
+    it(
+        'a plain Play, then a name while the sounds load: no count-in (not a stop); two names while they load: one start',
+        async () => {
+            // Decision 3: a count-in only from a stop. A Play that waits for its sounds is not one.
+            const plain = await drawn()
+            plain.h.querySelector<HTMLButtonElement>('.mn-tab-bar .mn-play-toggle')!.click()
+            plain.names()[2]!.click()
+            await ready(plain.api)
+            expect(plain.api.calls).toContain(`tickPosition ${8 * 3840}`)
+            expect(plain.api.calls).toContain('playPause')
+            expect(plain.api.calls).not.toContain('countIn 1')
+            plain.result.destroy()
+            // A second name while the first one's sounds load moves the start, never cancels it.
+            const twice = await drawn()
+            twice.names()[1]!.click()
+            twice.names()[2]!.click()
+            await ready(twice.api)
+            expect(new Set(twice.api.calls.filter((c) => c.startsWith('tickPosition')))).toEqual(
+                new Set([`tickPosition ${8 * 3840}`])
+            )
+            expect(twice.api.calls.slice(-3)).toEqual(['countIn 1', 'playPause', 'countIn 0'])
+            twice.result.destroy()
+        },
+        HEAVY_TIMEOUT
+    )
 
     /** The first Play done and paused: alphaTab's player runs, nothing plays. */
     async function paused(volume?: () => number) {
@@ -1003,32 +1008,41 @@ describe('the parts of a tab (#99)', () => {
         return { ...page, playButton, stopButton, state, label, press }
     }
 
-    it("a Pause in a part's count-in: its rest is silent, then the player pauses at the part, and the next Play counts in from there", async () => {
-        const { api, names, playButton, state, label, press, result } = await paused()
-        await press(names()[1]!)
-        expect(api.calls).toEqual([
-            `tickPosition ${4 * 3840}`,
-            'countIn 1',
-            'playPause',
-            'countIn 0'
-        ])
-        state(true) // The count-in starts.
-        api.calls.length = 0
-        await press(playButton) // Pause in it.
-        // alphaTab 1.9.0 doesn't end a count-in on a pause: nothing is sent to it but silence.
-        expect(api.calls).toEqual(['volume 0'])
-        expect(label()).toBe('Play')
-        state(true) // The count-in ends: alphaTab plays the part, silenced.
-        expect(api.calls).toEqual(['volume 0', 'pause'])
-        expect(label()).toBe('Play')
-        state(false) // Paused: back to the part's start, the sound back.
-        expect(api.calls).toEqual(['volume 0', 'pause', `tickPosition ${4 * 3840}`, 'volume 0.8'])
-        expect(label()).toBe('Play')
-        api.calls.length = 0
-        await press(playButton)
-        expect(api.calls).toEqual(['countIn 1', 'playPause', 'countIn 0'])
-        result.destroy()
-    })
+    it(
+        "a Pause in a part's count-in: its rest is silent, then the player pauses at the part, and the next Play counts in from there",
+        async () => {
+            const { api, names, playButton, state, label, press, result } = await paused()
+            await press(names()[1]!)
+            expect(api.calls).toEqual([
+                `tickPosition ${4 * 3840}`,
+                'countIn 1',
+                'playPause',
+                'countIn 0'
+            ])
+            state(true) // The count-in starts.
+            api.calls.length = 0
+            await press(playButton) // Pause in it.
+            // alphaTab 1.9.0 doesn't end a count-in on a pause: nothing is sent to it but silence.
+            expect(api.calls).toEqual(['volume 0'])
+            expect(label()).toBe('Play')
+            state(true) // The count-in ends: alphaTab plays the part, silenced.
+            expect(api.calls).toEqual(['volume 0', 'pause'])
+            expect(label()).toBe('Play')
+            state(false) // Paused: back to the part's start, the sound back.
+            expect(api.calls).toEqual([
+                'volume 0',
+                'pause',
+                `tickPosition ${4 * 3840}`,
+                'volume 0.8'
+            ])
+            expect(label()).toBe('Play')
+            api.calls.length = 0
+            await press(playButton)
+            expect(api.calls).toEqual(['countIn 1', 'playPause', 'countIn 0'])
+            result.destroy()
+        },
+        HEAVY_TIMEOUT
+    )
 
     it('a Pause in the count-in of the Count-in switch does the same', async () => {
         const { h, api, playButton, state, press, result } = await paused()
@@ -1208,44 +1222,48 @@ describe('the parts of a tab (#99)', () => {
         result.destroy()
     })
 
-    it('while a Pause of a count-in settles: Play twice or Play then Stop stays paused; a name there counts in from it', async () => {
-        const { api, names, playButton, stopButton, state, press, result } = await paused()
-        /** A name's count-in, paused in it, and its end: the pause settles. */
-        const settling = async (i = 1) => {
-            await press(names()[i]!)
-            state(true)
+    it(
+        'while a Pause of a count-in settles: Play twice or Play then Stop stays paused; a name there counts in from it',
+        async () => {
+            const { api, names, playButton, stopButton, state, press, result } = await paused()
+            /** A name's count-in, paused in it, and its end: the pause settles. */
+            const settling = async (i = 1) => {
+                await press(names()[i]!)
+                state(true)
+                await press(playButton)
+                state(true)
+                api.calls.length = 0
+            }
+            const tick = () => new Promise((r) => setTimeout(r, 0))
+            await settling()
             await press(playButton)
-            state(true)
-            api.calls.length = 0
-        }
-        const tick = () => new Promise((r) => setTimeout(r, 0))
-        await settling()
-        await press(playButton)
-        await press(playButton)
-        state(false)
-        await tick()
-        expect(api.calls).toEqual([`tickPosition ${4 * 3840}`, 'volume 0.8'])
-        await settling()
-        await press(playButton)
-        await press(stopButton)
-        state(false)
-        await tick()
-        expect(api.calls).toEqual([`tickPosition ${4 * 3840}`, 'volume 0.8'])
-        // A name while it settles: it pauses there, then plays it with a count-in (that
-        // count-in never ended).
-        await settling()
-        names()[3]!.click()
-        state(false)
-        await new Promise((r) => setTimeout(r, 0))
-        expect(api.calls).toEqual([
-            `tickPosition ${12 * 3840}`,
-            'volume 0.8',
-            'countIn 1',
-            'playPause',
-            'countIn 0'
-        ])
-        result.destroy()
-    })
+            await press(playButton)
+            state(false)
+            await tick()
+            expect(api.calls).toEqual([`tickPosition ${4 * 3840}`, 'volume 0.8'])
+            await settling()
+            await press(playButton)
+            await press(stopButton)
+            state(false)
+            await tick()
+            expect(api.calls).toEqual([`tickPosition ${4 * 3840}`, 'volume 0.8'])
+            // A name while it settles: it pauses there, then plays it with a count-in (that
+            // count-in never ended).
+            await settling()
+            names()[3]!.click()
+            state(false)
+            await new Promise((r) => setTimeout(r, 0))
+            expect(api.calls).toEqual([
+                `tickPosition ${12 * 3840}`,
+                'volume 0.8',
+                'countIn 1',
+                'playPause',
+                'countIn 0'
+            ])
+            result.destroy()
+        },
+        HEAVY_TIMEOUT
+    )
 
     it("a point while a count-in's Pause settles: it pauses there, not where that count-in began", async () => {
         const { api, names, track, key, playButton, state, press, result } = await paused()
@@ -1418,41 +1436,47 @@ describe('the parts of a tab (#99)', () => {
         watch.stop()
     })
 
-    it('a note full of tabs with parts costs nothing until one plays: no timer, frame or observer', async () => {
-        const made: string[] = []
-        const win = globalThis as unknown as Record<string, unknown>
-        const saved = ['setTimeout', 'setInterval', 'requestAnimationFrame'].map(
-            (name) => [name, win[name]] as const
-        )
-        const Observers = ['ResizeObserver', 'IntersectionObserver', 'MutationObserver'].map(
-            (name) => [name, win[name]] as const
-        )
-        const results: { destroy(): void }[] = []
-        try {
-            for (const [name, fn] of saved)
-                win[name] = (...args: unknown[]) => {
-                    made.push(name)
-                    return (fn as (...a: unknown[]) => unknown)(...args)
-                }
-            for (const [name] of Observers)
-                win[name] = class {
-                    constructor() {
+    it(
+        'a note full of tabs with parts costs nothing until one plays: no timer, frame or observer',
+        async () => {
+            const made: string[] = []
+            const win = globalThis as unknown as Record<string, unknown>
+            const saved = ['setTimeout', 'setInterval', 'requestAnimationFrame'].map(
+                (name) => [name, win[name]] as const
+            )
+            const Observers = ['ResizeObserver', 'IntersectionObserver', 'MutationObserver'].map(
+                (name) => [name, win[name]] as const
+            )
+            const results: { destroy(): void }[] = []
+            try {
+                for (const [name, fn] of saved)
+                    win[name] = (...args: unknown[]) => {
                         made.push(name)
+                        return (fn as (...a: unknown[]) => unknown)(...args)
                     }
-                    observe() {}
-                    disconnect() {}
+                for (const [name] of Observers)
+                    win[name] = class {
+                        constructor() {
+                            made.push(name)
+                        }
+                        observe() {}
+                        disconnect() {}
+                    }
+                for (let i = 0; i < 12; i++) {
+                    const { result } = await drawn()
+                    results.push(result)
                 }
-            for (let i = 0; i < 12; i++) {
-                const { result } = await drawn()
-                results.push(result)
+            } finally {
+                for (const [name, fn] of [...saved, ...Observers]) win[name] = fn
             }
-        } finally {
-            for (const [name, fn] of [...saved, ...Observers]) win[name] = fn
-        }
-        expect(document.querySelectorAll('.mn-tab-part-names').length).toBeGreaterThanOrEqual(12)
-        expect(made).toEqual([])
-        for (const result of results) result.destroy()
-    })
+            expect(document.querySelectorAll('.mn-tab-part-names').length).toBeGreaterThanOrEqual(
+                12
+            )
+            expect(made).toEqual([])
+            for (const result of results) result.destroy()
+        },
+        HEAVY_TIMEOUT
+    )
 })
 
 describe('the alphaTab the library is built with (#99)', () => {

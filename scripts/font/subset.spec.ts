@@ -1,4 +1,5 @@
-import { beforeAll, describe, expect, it } from 'bun:test'
+import { beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../../src/test-setup.ts'
 import * as hb from 'harfbuzzjs'
 import {
     bravura,
@@ -9,6 +10,9 @@ import {
     type Glyphs
 } from './subset.ts'
 import { readCffNames, readNames, readSfnt } from './sfnt.ts'
+
+// The WOFF2 compression of the font, in the hook and for the second cut the last test compares.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 /** A HarfBuzz font of the bytes, and its code points. */
 const fontOf = (bytes: Uint8Array) => {

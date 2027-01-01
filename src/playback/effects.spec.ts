@@ -1,5 +1,6 @@
 /** The room, the limiter and the amplifier after the notes (#103). */
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
 import {
     CABINET_TRIM_DB,
     CEILING,
@@ -24,6 +25,9 @@ import {
 import { effectsOf, playerFor, toned } from './controls.js'
 import { sendOut, type NoteEvent, type NotePlayer } from './player.js'
 import { renderBlock } from '../render/render-block.js'
+
+// The level of eight impulses, each measured at 120 frequencies.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 const energy = (data: Float32Array, from = 0, to = data.length) => {
     let sum = 0

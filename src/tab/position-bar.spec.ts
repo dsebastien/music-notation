@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
 import * as alphaTab from '@coderline/alphatab'
 import { listeners } from '../playback/listeners.fixture.js'
 import { translatorFor } from '../i18n/translate.js'
@@ -853,39 +854,43 @@ describe('the position bar of a tab (#99)', () => {
         result.destroy()
     })
 
-    it('a note full of tabs costs nothing until one plays: no timer, frame or observer', async () => {
-        const made: string[] = []
-        const win = globalThis as unknown as Record<string, unknown>
-        const saved = ['setTimeout', 'setInterval', 'requestAnimationFrame'].map(
-            (name) => [name, win[name]] as const
-        )
-        const Observers = ['ResizeObserver', 'IntersectionObserver', 'MutationObserver'].map(
-            (name) => [name, win[name]] as const
-        )
-        const results: { destroy(): void }[] = []
-        try {
-            for (const [name, fn] of saved)
-                win[name] = (...args: unknown[]) => {
-                    made.push(name)
-                    return (fn as (...a: unknown[]) => unknown)(...args)
-                }
-            for (const [name] of Observers)
-                win[name] = class {
-                    constructor() {
+    it(
+        'a note full of tabs costs nothing until one plays: no timer, frame or observer',
+        async () => {
+            const made: string[] = []
+            const win = globalThis as unknown as Record<string, unknown>
+            const saved = ['setTimeout', 'setInterval', 'requestAnimationFrame'].map(
+                (name) => [name, win[name]] as const
+            )
+            const Observers = ['ResizeObserver', 'IntersectionObserver', 'MutationObserver'].map(
+                (name) => [name, win[name]] as const
+            )
+            const results: { destroy(): void }[] = []
+            try {
+                for (const [name, fn] of saved)
+                    win[name] = (...args: unknown[]) => {
                         made.push(name)
+                        return (fn as (...a: unknown[]) => unknown)(...args)
                     }
-                    observe() {}
-                    disconnect() {}
+                for (const [name] of Observers)
+                    win[name] = class {
+                        constructor() {
+                            made.push(name)
+                        }
+                        observe() {}
+                        disconnect() {}
+                    }
+                for (let i = 0; i < 12; i++) {
+                    const { result } = await drawn()
+                    results.push(result)
                 }
-            for (let i = 0; i < 12; i++) {
-                const { result } = await drawn()
-                results.push(result)
+            } finally {
+                for (const [name, fn] of [...saved, ...Observers]) win[name] = fn
             }
-        } finally {
-            for (const [name, fn] of [...saved, ...Observers]) win[name] = fn
-        }
-        expect(document.querySelectorAll('.mn-tab-position').length).toBeGreaterThanOrEqual(12)
-        expect(made).toEqual([])
-        for (const result of results) result.destroy()
-    })
+            expect(document.querySelectorAll('.mn-tab-position').length).toBeGreaterThanOrEqual(12)
+            expect(made).toEqual([])
+            for (const result of results) result.destroy()
+        },
+        HEAVY_TIMEOUT
+    )
 })

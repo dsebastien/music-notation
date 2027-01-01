@@ -2,10 +2,14 @@
  * No block drawn with a tuning name of origin/main draws differently (#188): each block below was
  * drawn on origin/main (0.28.1), without the ids a page makes unique, and its hash kept here.
  */
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { HEAVY_TIMEOUT } from '../test-setup.js'
 import { renderBlock } from '../render/render-block.js'
 import type { NotationLanguage } from '../blocks/renderers.js'
 import { parseTuning } from './tuning.js'
+
+// Nine blocks drawn in each test.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 const OLD_NAMES = [
     'standard',
@@ -220,20 +224,20 @@ afterEach(() => {
 })
 
 describe('the tunings of origin/main', () => {
-    it('draw every block as before', () => {
-        let count = 0
-        for (const name of OLD_NAMES) {
-            for (const [language, source] of pinSources(name, parseTuning(name)!.length)) {
-                const host = document.body.appendChild(document.createElement('div'))
-                const { el } = renderBlock(language, source, host)
-                const key = `${language}|${source}`
-                const hash = Bun.hash(normalized(el.outerHTML)).toString(36)
-                expect([key, hash]).toEqual([key, ON_MAIN[key]!])
-                document.body.innerHTML = ''
-                count++
-            }
+    const blocksOf = (name: string) => pinSources(name, parseTuning(name)!.length)
+
+    it.each(OLD_NAMES)('draw every block as before: %s', (name) => {
+        for (const [language, source] of blocksOf(name)) {
+            const host = document.body.appendChild(document.createElement('div'))
+            const { el } = renderBlock(language, source, host)
+            const key = `${language}|${source}`
+            const hash = Bun.hash(normalized(el.outerHTML)).toString(36)
+            expect([key, hash]).toEqual([key, ON_MAIN[key]!])
+            document.body.innerHTML = ''
         }
-        expect(count).toBe(Object.keys(ON_MAIN).length)
-        // Hundreds of blocks: a slow CI machine needs more than the 5 s of a spec.
-    }, 30_000)
+    })
+
+    it('are all drawn above, each block that has a hash', () => {
+        expect(OLD_NAMES.flatMap(blocksOf)).toHaveLength(Object.keys(ON_MAIN).length)
+    })
 })

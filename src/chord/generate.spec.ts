@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, setDefaultTimeout, spyOn } from 'bun:test'
+import * as noteSet from '../theory/note-set.js'
+import { countReads, expectCoarse, expectWork, HEAVY_TIMEOUT } from '../test-setup.js'
+import { STANDARD_TUNING } from './guitar.js'
 import { fingerVoicing, generateVoicings, voicingShape, isJazzGrip } from './generate.js'
 import { parseTuning } from '../fretboard/tuning.js'
+
+// Every voicing of 108 chords in one test.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 const frets = (text: string) =>
     (/-/.test(text) ? text.split('-') : [...text]).map((t) => (t === 'x' ? null : Number(t)))
@@ -186,9 +192,27 @@ describe('generateVoicings', () => {
     })
 
     it('stays quick', () => {
-        const start = performance.now()
-        for (const symbol of ['C', 'G13', 'Cmaj9', 'F#m7b5', 'E7#9']) generateVoicings(symbol)
-        expect(performance.now() - start).toBeLessThan(500)
+        // Counted, not timed: most of the time of these five chords is code that runs the first time.
+        const tuning = countReads(STANDARD_TUNING)
+        const lookups = spyOn(noteSet, 'chordNoteSet')
+        const sorts = spyOn(Array.prototype, 'sort')
+        const symbols = ['C', 'G13', 'Cmaj9', 'F#m7b5', 'E7#9']
+        try {
+            for (const symbol of symbols) generateVoicings(symbol, { tuning: tuning.array })
+            // The search and its candidates read the strings' pitches.
+            expectWork(tuning.reads(), 38_384)
+            // The chord, and the CAGED letters' chords of its quality.
+            expectWork(lookups.mock.calls.length, 91)
+            // Each fingering tried for a candidate sorts its fingers.
+            expectWork(sorts.mock.calls.length, 1378)
+        } finally {
+            lookups.mockRestore()
+            sorts.mockRestore()
+        }
+        // What no count sees, three times over: once is short next to the clock's steps.
+        expectCoarse(() => {
+            for (let i = 0; i < 3; i++) for (const symbol of symbols) generateVoicings(symbol)
+        }, 25)
     })
 })
 
@@ -291,9 +315,17 @@ describe('after the review', () => {
 
     it('reads frets past the last fret asked for, and caps the span', () => {
         expect(generateVoicings('A', { area: [16, 20] }).length).toBeGreaterThan(0)
-        const start = performance.now()
-        generateVoicings('Em7', { maxSpan: 50 })
-        expect(performance.now() - start).toBeLessThan(1000)
+        const search = (maxSpan: number) => {
+            const tuning = countReads(STANDARD_TUNING)
+            const voicings = generateVoicings('Em7', { maxSpan, tuning: tuning.array })
+            return { voicings, reads: tuning.reads() }
+        }
+        const widest = search(6)
+        expectWork(widest.reads, 27_848)
+        expect(search(50)).toEqual(widest)
+        expectCoarse(() => {
+            for (let i = 0; i < 4; i++) generateVoicings('Em7', { maxSpan: 50 })
+        }, 20)
     })
 
     it('knows altered chords', () => {
