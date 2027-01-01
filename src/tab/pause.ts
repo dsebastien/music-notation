@@ -18,8 +18,7 @@ export const SLACK = 2
  * Where a pause belongs, when alphaTab went elsewhere (else null): the beat it went to
  * (`api.tickPosition`), the last time it plays at or before `last`, the last position of the music.
  * When that beat is not near `last`, alphaTab's cursor stood still (a hidden page, no frame since a
- * seek): the beat that played last. Inside the range the music was in: never before its start, nor
- * at its end.
+ * seek): the beat that played last. Inside the range: never before its start, nor at its end.
  */
 export function pausedAt(api: AT.AlphaTabApi, last: number): number | null {
     try {
@@ -36,8 +35,10 @@ export function pausedAt(api: AT.AlphaTabApi, last: number): number | null {
             return end <= tick ? lookup.findBeat(tracks, end - 1) : null
         }
         const range = api.playbackRange
-        const from = range && last >= range.startTick ? range.startTick : -Infinity
-        let tick = range ? Math.min(last, range.endTick - 1) : last
+        const from = range?.startTick ?? -Infinity
+        // A range set ahead of the music just before alphaTab said the pause: its start, where a Loop
+        // pressed later goes.
+        let tick = range ? Math.max(from, Math.min(last, range.endTick - 1)) : last
         const back = Math.max(from - 1, tick - BEHIND - 1)
         // Just before the last position, or there: alphaTab is right, whatever its lookup says.
         if (at <= tick && at > back) return null

@@ -212,6 +212,10 @@ describe('where a pause belongs (#241)', () => {
         expect(pausedAt(behind.api as unknown as alphaTab.AlphaTabApi, 2 * BAR + 100)).toBe(
             2 * BAR - 960
         )
+        // A range set ahead of the music, just before the pause: its start, as on an idle page.
+        const ahead = song(TWICE, { range: [5 * BAR, 6 * BAR] })
+        ahead.api.tickPosition = 4800
+        expect(pausedAt(ahead.api as unknown as alphaTab.AlphaTabApi, 13026)).toBe(5 * BAR)
         // Right at its start.
         expect(held.pause(2 * BAR + 1920).to).toBe(2 * BAR + 1920)
     })
@@ -351,6 +355,8 @@ class FakeApi {
     /** The player in its worker. */
     worker = { playing: false, tick: 0, countIn: false }
     cursor: Found | null = null
+    /** When the page hears what the player says: at once, later on a busy page. */
+    hear: (said: () => void) => void = queueMicrotask
     private tick = 0
     constructor(_el: HTMLElement, settings: { player: Record<string, unknown> }) {
         this.settings = { player: { ...settings.player }, core: {} }
@@ -394,7 +400,7 @@ class FakeApi {
     private moves(to: () => number) {
         queueMicrotask(() => {
             const tick = (this.worker.tick = to())
-            if (!this.worker.countIn) queueMicrotask(() => this.position(tick + 1, true))
+            if (!this.worker.countIn) this.hear(() => this.position(tick + 1, true))
         })
     }
     /** The worker says where it is; the cursor follows in the next frame, unless none comes. */
@@ -445,7 +451,7 @@ class FakeApi {
             if (worker.playing === to) return
             const playing = (worker.playing = !worker.playing)
             if (playing) worker.countIn = counts
-            queueMicrotask(() => this.state(playing))
+            this.hear(() => this.state(playing))
         })
     }
     stop(finished = false) {
@@ -453,7 +459,7 @@ class FakeApi {
         queueMicrotask(() => {
             this.worker.playing = false
             const tick = (this.worker.tick = this.playbackRange?.startTick ?? 0)
-            queueMicrotask(() => {
+            this.hear(() => {
                 this.position(tick, true)
                 this.state(false, true)
             })
@@ -661,6 +667,45 @@ describe('Pause in a later pass of a repeat (#241)', () => {
             result.destroy()
         })
 
+    it('the last one counts also when alphaTab has not said the ones before it: a point, a Play', async () => {
+        const { api, play, button, result } = await playing(3 * BAR)
+        const part = () => button('.mn-tab-part-name').click()
+        const end = () => button('.mn-tab-position [role="slider"]').dispatchEvent(END)
+        const stop = () => button('.mn-tab-stop').click()
+        const pause = () => play.click()
+        for (const [orders, tick] of [
+            [[end, pause, stop], 0],
+            [[part, pause, end], 5 * BAR],
+            [[() => api.click(1920), pause, stop], 0],
+            [[pause, pause, pause, stop], 0],
+            [[pause, pause, pause, end], 5 * BAR],
+            // Pause, a point, Play, Pause.
+            [[pause, end, pause, pause], 5 * BAR],
+            // A Stop is no answer to a Play or a Pause.
+            [[stop, pause, pause, end], 5 * BAR],
+            // A new speed is answered as a seek.
+            [[() => (api.playbackSpeed = 0.5), pause, end], 5 * BAR],
+            // Nothing asked after the pause: the beat of the point.
+            [[() => api.click(2400), pause], 1920]
+        ] as const) {
+            api.hear = queueMicrotask
+            api.tickPosition = 3 * BAR
+            api.play()
+            await wait()
+            api.music(13026)
+            // A busy page: it hears nothing until all is pressed.
+            api.hear = (said) => void setTimeout(said, 0)
+            for (const order of orders) {
+                order()
+                for (let i = 0; i < 9; i++) await Promise.resolve()
+            }
+            for (let i = 0; i < 4; i++) await wait()
+            expect(api.worker.playing).toBe(false)
+            expect(api.worker.tick - tick).toBeOneOf([0, 1])
+        }
+        result.destroy()
+    })
+
     it("a point just after the pause counts too when alphaTab's cursor has no beat: it seeks nowhere", async () => {
         // Just after a click in the score, before a frame.
         for (const [, ask, tick] of asked.slice(0, 2)) {
@@ -750,20 +795,21 @@ describe('Pause in a later pass of a repeat (#241)', () => {
         result.destroy()
     })
 
-    it('Loop, or a new speed, just after the pause is no other place: the start of the beat', async () => {
+    it('Loop, or a new speed, just after the pause: the start of the beat, inside the loop', async () => {
         const bar = await playing(0)
         const { api, button, result } = bar
         const loop = button('.mn-tab-loop')
-        for (const [last, to] of [
-            [13026, 12480],
-            [5366, 4800]
+        for (const [last, to, looped] of [
+            // Its range is the bar that plays: alphaTab goes to its start, the library back.
+            [13026, 12480, 12480],
+            // The same range, ahead of the music now: its start.
+            [5366, 4800, 3 * BAR]
         ] as const)
             for (const late of [false, true])
-                for (const ask of [
-                    // Its range is the bar that plays: alphaTab goes to its start, the library back.
-                    () => loop.click(),
-                    () => (api.playbackSpeed = 0.5)
-                ]) {
+                for (const [ask, rests] of [
+                    [() => loop.click(), looped],
+                    [() => (api.playbackSpeed = 0.5), to]
+                ] as const) {
                     api.tickPosition = last - 1500
                     api.play()
                     await wait()
@@ -772,7 +818,8 @@ describe('Pause in a later pass of a repeat (#241)', () => {
                     ask()
                     if (late) api.music(last + 40)
                     await wait()
-                    expect(api.worker).toMatchObject({ playing: false, tick: to })
+                    expect(api.worker.playing).toBe(false)
+                    expect(api.worker.tick).toBe(rests)
                     if (loop.getAttribute('aria-pressed') === 'true') loop.click()
                     await wait()
                 }

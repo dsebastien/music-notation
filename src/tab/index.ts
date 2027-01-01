@@ -896,6 +896,11 @@ function playerBar(
      * there as alphaTab says it is paused: it was asked after the pause (a busy page), so it counts.
      */
     let asked: number | null = null
+    /**
+     * The library's plays and pauses that alphaTab has not said yet (a busy page): `asked` is kept
+     * until then, also past the answer to an older seek (a point, a new speed) or an older Play.
+     */
+    let sent = 0
     /** Where alphaTab went by itself at a pause, until its position event: not shown. */
     let astray: number | null = null
     /** Seeks: never past the end of a loop (`inRange`: alphaTab's Play would hang there). */
@@ -1057,6 +1062,8 @@ function playerBar(
                 if (once) api.countInVolume = 1
                 try {
                     api.playPause()
+                    // A point asked before it is answered before it.
+                    if (!sent++) asked = null
                 } catch {
                     // Another alphaTab: no count-in waits, the settings come back, Play plays again.
                     counting = null
@@ -1175,11 +1182,15 @@ function playerBar(
     )
     api.playerStateChanged.on((e) => {
         const paused = playing && e.stopped === false
+        if (sent && !e.stopped) sent--
         // PlayerState.Playing (the module's enum, compared by value).
         playing = Number(e.state) === Number(alphaTab.synth.PlayerState.Playing)
         if (!playing) passing = false
         // A seek made during a count-in gets no answer.
-        else asked = astray = null
+        else {
+            astray = null
+            if (!sent) asked = null
+        }
         if (counting && playing && ++counting.seen > 1) counted()
         else if (settling && !playing) settled()
         else if (again && !playing) {
@@ -1231,7 +1242,7 @@ function playerBar(
     }
     if (first) first.changed = showStart
     api.playerPositionChanged.on((e) => {
-        if (e.isSeek) asked = null
+        if (e.isSeek && !sent) asked = null
         // alphaTab's own seek, just before the library's: a busy page painted it for a frame.
         if (e.isSeek && astray !== null && Math.abs(e.currentTick - astray) <= SLACK) {
             astray = null
