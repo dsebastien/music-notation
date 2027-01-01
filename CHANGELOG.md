@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.2 (2027-01-01)
+
+- **Fixed: Pause in a repeat went back to the first pass** (#241): pause a tab or a score in the second pass of a repeat, press Play, and the music now goes on in the second pass, from the start of the note that played. Before, it went on in the first pass. The same goes for a third pass, for endings, and for D.C. and D.S. With a loop on a later pass, a pause now stays inside the loop.
+- **Fixed: what you press right after Pause now counts**: on a busy page, a click on a bar, a point of the position bar, a part's name or Stop, pressed just after Pause, could be undone by the pause. Now the last thing you press is the one that counts. Press Loop just after Pause, with its range ahead of the music, and the pause rests at the start of the loop.
+- **For apps and web pages: sizes**: against 0.31.1, `music-notation.tab.min.js` is about 0.5 KB heavier (gzip). The API is the same, and there is nothing to change in your app.
+
 ## 0.31.1 (2026-12-22)
 
 - **Fixed: a tab destroyed while it played stayed in memory**: a tab, a score or the player of the diagrams is now freed when your app calls `destroy()` while it plays, right after Stop or during a count-in, with everything the app gave in its options. Before, each one stayed in memory until the page closed, so an app that opens and closes tabs grew with each one it destroyed that way. Measured in headless Chrome, with 20 tabs made, played and destroyed one after the other: before, all 20 stayed and the page's process ended at 501 MB of private memory; now none stays and it ends at 143 MB. The browser still keeps the closed `AudioContext` objects themselves. When two players share one `AudioContext` and you destroy one, the other plays on with the same sound and keeps its room. The API is the same, and there is nothing to change in your app.
