@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from 'bun:test'
+import { describe, expect, it, setDefaultTimeout, spyOn } from 'bun:test'
 import { expectLinear, expectWork, HEAVY_TIMEOUT, LINEAR_TIMEOUT } from '../test-setup.js'
 import { renderBlock } from '../render/render-block.js'
 import { parseChord } from '../theory/chord-symbol.js'
@@ -9,6 +9,9 @@ import { blockFromProperties, instrumentOf, DEFAULT_PROPERTY_NAMES } from './pro
 import { lookupGuitarVoicing } from '../voicings/index.js'
 import { chordNoteSet, labelOf, scaleNoteSet } from '../theory/note-set.js'
 import { accessibleName } from '../render/dom.js'
+
+// Rows of diagrams, most of them the first ones drawn: no test here waits.
+setDefaultTimeout(HEAVY_TIMEOUT)
 
 const host = () => document.createElement('div')
 const titles = (h: HTMLElement) => [...h.querySelectorAll('.mn-title')].map((t) => t.textContent)
