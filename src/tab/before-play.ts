@@ -288,6 +288,13 @@ export function inRange(api: AT.AlphaTabApi, tick: number): number {
     }
 }
 
+/** The tracks drawn (the mixer's Show, #96); every track when alphaTab doesn't say. */
+export function drawnTracks(api: Partial<AT.AlphaTabApi>): Set<number> {
+    const drawn = new Set((api.tracks ?? []).map((track) => track.index))
+    if (!drawn.size) for (const track of api.score?.tracks ?? []) drawn.add(track.index)
+    return drawn
+}
+
 /** How far (ticks) alphaTab's player may say it is from the tick it was sent to (rounding). */
 const SEEK_SLACK = 10
 /** How long the hand-over waits for alphaTab's player to answer the seek (another alphaTab). */
@@ -355,19 +362,13 @@ export function firstPlay(api: AT.AlphaTabApi, surface: HTMLElement): FirstPlay 
     const drawnBeat = (lookup: AT.rendering.BoundsLookup, beat: AT.model.Beat, tick?: number) => {
         const own = lookup.findBeat(beat)
         if (own) return own
-        const other = api.tickCache?.findBeat(drawnTracks(), tick ?? tickOf(beat))?.beat
+        const other = api.tickCache?.findBeat(drawnTracks(api), tick ?? tickOf(beat))?.beat
         return other ? lookup.findBeat(other) : null
-    }
-    /** The tracks drawn (the mixer's Show, #96); every track when alphaTab doesn't say. */
-    const drawnTracks = () => {
-        const drawn = new Set((events.tracks ?? []).map((track) => track.index))
-        if (!drawn.size) for (const track of api.score?.tracks ?? []) drawn.add(track.index)
-        return drawn
     }
     /** The drawn beat at a tick, before the first Play only. */
     const beatAt = (tick: number): AT.model.Beat | undefined => {
         try {
-            return before ? api.tickCache?.findBeat(drawnTracks(), tick)?.beat : undefined
+            return before ? api.tickCache?.findBeat(drawnTracks(api), tick)?.beat : undefined
         } catch {
             // Another alphaTab: no mark, the start stays.
             return undefined
