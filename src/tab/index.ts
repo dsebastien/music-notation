@@ -35,6 +35,7 @@ import { withAlphaTabWorker } from './worker.js'
 import { alphaTabFiles } from './folder.js'
 import { tempoAt, tempoControl, type TempoUnit } from './tempo.js'
 import { beatTicks, firstPlay, inRange, type FirstPlay } from './before-play.js'
+import { pausedAt, SLACK } from './pause.js'
 import { clock, playedBars, tabPosition, type PositionBar } from './position-bar.js'
 import { songParts, tabParts, type TabParts } from './sections.js'
 import { loopRange, type LoopRange, type Range } from './range.js'
@@ -888,13 +889,33 @@ function playerBar(
      * states end no pause of Follow (owner, 2026-12-20). Until alphaTab next stops or pauses.
      */
     let passing = false
+    /** The last position alphaTab said, of the music or of a seek: the pass of a pause (#241). */
+    let last = 0
+    /**
+     * Where a seek of the reader or the library goes, until alphaTab's player says a seek. Still
+     * there as alphaTab says it is paused: it was asked after the pause (a busy page), so it counts.
+     */
+    let asked: number | null = null
+    /**
+     * The library's plays and pauses that alphaTab has not said yet (a busy page): `asked` is kept
+     * until then, also past the answer to an older seek (a point, a new speed) or an older Play.
+     */
+    let sent = 0
+    /** Where alphaTab went by itself at a pause, until its position event: not shown. */
+    let astray: number | null = null
     /** Seeks: never past the end of a loop (`inRange`: alphaTab's Play would hang there). */
     const seek = (tick: number) => {
         try {
-            api.tickPosition = inRange(api, tick)
+            api.tickPosition = asked = inRange(api, tick)
         } catch {
             // Another alphaTab: it plays from where it is.
         }
+    }
+    /** Seeks after the seek alphaTab makes by itself at a pause, which is not shown. */
+    const seekBack = (tick: number) => {
+        // Where alphaTab said it is: it made none (a stop, or no beat under its cursor).
+        astray = api.tickPosition === last ? null : api.tickPosition
+        seek(tick)
     }
     /**
      * A count-in that plays (#99): alphaTab 1.9.0 does not end one on a pause (the next Play then
@@ -990,7 +1011,7 @@ function playerBar(
     const settled = () => {
         const s = settling!
         settling = null
-        if (s.to !== null) seek(s.to)
+        if (s.to !== null) seekBack(s.to)
         // That count-in never ended: the next Play counts in again.
         if (s.again) countOnce = true
         api.masterVolume = level()
@@ -1040,9 +1061,12 @@ function playerBar(
                 // alphaTab reads the count-in as it starts: this Play only.
                 if (once) api.countInVolume = 1
                 try {
+                    // A point asked before it is answered before it.
+                    if (!sent++) asked = null
                     api.playPause()
                 } catch {
                     // Another alphaTab: no count-in waits, the settings come back, Play plays again.
+                    sent = 0
                     counting = null
                     hold(false)
                 }
@@ -1064,7 +1088,11 @@ function playerBar(
         trainer?.stop()
         if (counting) return press('stop')
         if (settling) settling.play = false
-        else live(() => api.stop())
+        else
+            live(() => {
+                asked = api.playbackRange?.startTick ?? 0
+                api.stop()
+            })
     })
     const toggles = () =>
         live(() => {
@@ -1153,10 +1181,19 @@ function playerBar(
         ],
         level()
     )
+    // A player made again (an app turned it off and on) never answers what the old one was told.
+    api.playerReady.on(() => (sent = 0))
     api.playerStateChanged.on((e) => {
+        const paused = playing && e.stopped === false
+        if (sent && !e.stopped) sent--
         // PlayerState.Playing (the module's enum, compared by value).
         playing = Number(e.state) === Number(alphaTab.synth.PlayerState.Playing)
         if (!playing) passing = false
+        // A seek made during a count-in gets no answer.
+        else {
+            astray = null
+            if (!sent) asked = null
+        }
         if (counting && playing && ++counting.seen > 1) counted()
         else if (settling && !playing) settled()
         else if (again && !playing) {
@@ -1171,6 +1208,11 @@ function playerBar(
                 counting = null
                 hold(false)
             }
+        } else if (paused && !playing && !counting) {
+            // alphaTab went to the first pass (#241): back to the pass that played, or to what was
+            // asked since the pause.
+            const to = asked ?? pausedAt(api, last)
+            if (to !== null && to !== api.tickPosition) seekBack(to)
         }
         look(counting ? counting.then === 'play' : !settling && playing)
     })
@@ -1203,6 +1245,13 @@ function playerBar(
     }
     if (first) first.changed = showStart
     api.playerPositionChanged.on((e) => {
+        if (e.isSeek && !sent) asked = null
+        // alphaTab's own seek, just before the library's: a busy page painted it for a frame.
+        if (e.isSeek && astray !== null && Math.abs(e.currentTick - astray) <= SLACK) {
+            astray = null
+            return
+        }
+        last = e.currentTick
         // The music moves: no count-in plays (an alphaTab that says no second Playing state).
         if (counting && e.isSeek === false) counted()
         // alphaTab says 0:00 / 0:00 until its player runs (also when this listener is added).
@@ -1236,7 +1285,7 @@ function playerBar(
         if (counting) counting.to = tick
         else if (settling && settling.to !== null) settling.to = tick
         // A point outside a loop switches it off first (`PositionBar.seeking`): never past its end.
-        else api.tickPosition = tick
+        else api.tickPosition = asked = tick
     }
     // A click on a beat during a count-in (#228): alphaTab doesn't seek (`hold`), the music goes
     // there at its end, as for a point of the position bar; pressed in one and released after
@@ -1255,6 +1304,8 @@ function playerBar(
         // After alphaTab's own handling of the release, which read the settings.
         skipped = kept !== null
         try {
+            // alphaTab went to the beat clicked.
+            if (api.tickPosition !== last) asked = api.tickPosition
             // A host that turned alphaTab's seek on a click off gets none from the library either.
             if (skipped && kept![0] && beat && !dragged) {
                 const tick = beatTicks(api.tickCache!, beat)[0]
