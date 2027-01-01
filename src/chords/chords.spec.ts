@@ -57,8 +57,12 @@ describe('parseChordPro', () => {
     })
 
     it('parses long malformed lines in linear time', () => {
-        expectLinear((k) => parseChordPro(`{a${' '.repeat(10_000 * k)}x`))
-        expectLinear((k) => parseChordPro(`{title${' '.repeat(10_000 * k)}`))
+        // The short lines first: a reader that backtracks in the cube of the length or worse fails
+        // there in seconds; at 10,000 it would hold the run for hours.
+        for (const spaces of [200, 1000, 10_000]) {
+            expectLinear((k) => parseChordPro(`{a${' '.repeat(spaces * k)}x`))
+            expectLinear((k) => parseChordPro(`{title${' '.repeat(spaces * k)}`))
+        }
     })
 
     it('reads directive values with colons and spaces', () => {
